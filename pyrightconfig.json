@@ -1,0 +1,8 @@
+{
+  "include": ["kalibrag", "tests"],
+  "exclude": ["**/__pycache__", ".pytest_cache", "_local_archive", "web"],
+  "venvPath": ".",
+  "venv": ".venv",
+  "pythonVersion": "3.11",
+  "typeCheckingMode": "basic"
+}

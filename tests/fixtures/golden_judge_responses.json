@@ -1,0 +1,118 @@
+{
+  "extract_content_cases": [
+    {
+      "id": "empty_content_with_reasoning_content",
+      "response": {
+        "choices": [
+          {
+            "message": {
+              "content": "",
+              "reasoning_content": "{\"claims\": [{\"claim\": \"Paris is in France\", \"verdict\": \"SUPPORTED\"}]}"
+            }
+          }
+        ]
+      },
+      "expect_error": "Judge response content was empty"
+    }
+  ],
+  "parse_proof_cases": [
+    {
+      "id": "clean_json_all_supported",
+      "raw": "{\"claims\": [{\"claim\": \"Widget-X runs on 12V DC.\", \"verdict\": \"SUPPORTED\", \"evidence_quote\": \"runs on 12V DC\", \"reasoning\": \"stated\"}, {\"claim\": \"Widget-X weighs 2kg.\", \"verdict\": \"SUPPORTED\", \"evidence_quote\": \"weighs 2kg\", \"reasoning\": \"stated\"}], \"score\": 1.0, \"reasoning\": \"Fully supported.\"}",
+      "mode": "strict",
+      "expect_score": 1.0,
+      "expect_counts": {"supported": 2, "ungrounded": 0, "contradicted": 0}
+    },
+    {
+      "id": "fenced_json_mixed",
+      "raw": "```json\n{\"claims\": [{\"claim\": \"A\", \"verdict\": \"SUPPORTED\"}, {\"claim\": \"B\", \"verdict\": \"UNGROUNDED\"}, {\"claim\": \"C\", \"verdict\": \"CONTRADICTED\"}], \"score\": 0.33, \"reasoning\": \"mixed\"}\n```",
+      "mode": "strict",
+      "expect_score": 0.0833,
+      "expect_counts": {"supported": 1, "ungrounded": 1, "contradicted": 1}
+    },
+    {
+      "id": "think_tag_with_valid_json",
+      "raw": "<think>Verifying claims one by one against context.</think>\n{\"claims\": [{\"claim\": \"Northbridge opened in 2015.\", \"verdict\": \"SUPPORTED\"}, {\"claim\": \"Northbridge uses solar power.\", \"verdict\": \"SUPPORTED\"}], \"score\": 1.0}",
+      "mode": "strict",
+      "expect_score": 1.0,
+      "expect_counts": {"supported": 2, "ungrounded": 0, "contradicted": 0}
+    },
+    {
+      "id": "truncated_claims_json",
+      "raw": "{\"claims\": [{\"claim\": \"Northbridge opened in 2015.\", \"verdict\": \"SUPPORTED\", \"evidence_quote\": \"2015\"}, {\"claim\": \"Northbridge closed in 2018.\", \"verdict\": \"CONTRADICTED\", \"evidence_quote\": \"still active\"}, {\"claim\": \"Third cl",
+      "mode": "strict",
+      "expect_score": 0.125,
+      "expect_salvaged": true,
+      "expect_counts": {"supported": 1, "ungrounded": 0, "contradicted": 1}
+    },
+    {
+      "id": "negated_reasoning_prose",
+      "raw": "Let me check. The answer is not CONTRADICTED by the context; every claim is supported.",
+      "mode": "strict",
+      "expect_error": "could not be parsed unambiguously"
+    },
+    {
+      "id": "pure_meta_abstention_alongside_supported",
+      "raw": "{\"claims\": [{\"claim\": \"Northbridge uses solar power.\", \"verdict\": \"SUPPORTED\"}, {\"claim\": \"The provided context does not mention the founder.\", \"verdict\": \"UNGROUNDED\"}]}",
+      "mode": "strict",
+      "expect_score": 1.0,
+      "expect_counts": {"supported": 2, "ungrounded": 0, "contradicted": 0}
+    },
+    {
+      "id": "hedged_hallucination_not_abstention",
+      "raw": "{\"claims\": [{\"claim\": \"Based on the given passages, it appears the facility opened in 1999.\", \"verdict\": \"UNGROUNDED\"}]}",
+      "mode": "strict",
+      "expect_score": 0.0,
+      "expect_counts": {"supported": 0, "ungrounded": 1, "contradicted": 0}
+    },
+    {
+      "id": "explicit_refusal_marked_contradicted",
+      "raw": "{\"claims\": [{\"claim\": \"Unable to answer based on the given passages because details are absent.\", \"verdict\": \"CONTRADICTED\", \"evidence_quote\": \"Section 2 lists all details.\"}]}",
+      "mode": "strict",
+      "expect_score": 0.0,
+      "expect_counts": {"supported": 0, "ungrounded": 0, "contradicted": 1}
+    },
+    {
+      "id": "out_of_range_high",
+      "raw": "{\"score\": 1.5, \"reasoning\": \"invalid\"}",
+      "mode": "strict",
+      "expect_error": "between 0.0 and 1.0"
+    },
+    {
+      "id": "out_of_range_low",
+      "raw": "{\"score\": -0.1, \"reasoning\": \"invalid\"}",
+      "mode": "strict",
+      "expect_error": "between 0.0 and 1.0"
+    },
+    {
+      "id": "nan_score",
+      "raw": "NaN",
+      "mode": "strict",
+      "expect_error": "between 0.0 and 1.0"
+    },
+    {
+      "id": "boolean_score",
+      "raw": "{\"score\": true, \"reasoning\": \"invalid bool\"}",
+      "mode": "strict",
+      "expect_error": "numeric"
+    }
+  ],
+  "recorded_rag_example": {
+    "description": "Recorded judge payloads for examples/rag_example so the zero-key quickstart exercises the real prompt/parse path without network calls.",
+    "faithfulness": {
+      "What year was the Eiffel Tower completed?": "{\"claims\": [{\"claim\": \"The Eiffel Tower was completed in 1889.\", \"verdict\": \"SUPPORTED\", \"evidence_quote\": \"completed in 1889\", \"reasoning\": \"stated\"}], \"score\": 1.0, \"reasoning\": \"The answer is supported by the context.\"}",
+      "Who wrote the novel Frankenstein?": "{\"claims\": [{\"claim\": \"Frankenstein was written by Mary Shelley.\", \"verdict\": \"SUPPORTED\", \"evidence_quote\": \"written by Mary Shelley\", \"reasoning\": \"stated\"}], \"score\": 1.0, \"reasoning\": \"The answer is supported by the context.\"}",
+      "What is the boiling point of water at sea level?": "{\"claims\": [{\"claim\": \"Water boils at 100 degrees Celsius at sea level.\", \"verdict\": \"SUPPORTED\", \"evidence_quote\": \"water boils at 100 degrees Celsius\", \"reasoning\": \"stated\"}], \"score\": 1.0, \"reasoning\": \"The answer is supported by the context.\"}"
+    },
+    "context_precision": {
+      "What year was the Eiffel Tower completed?": "{\"score\": 1.0, \"reasoning\": \"The retrieved passage directly answers the question.\"}",
+      "Who wrote the novel Frankenstein?": "{\"score\": 1.0, \"reasoning\": \"The retrieved passage directly answers the question.\"}",
+      "What is the boiling point of water at sea level?": "{\"score\": 1.0, \"reasoning\": \"The retrieved passage directly answers the question.\"}"
+    },
+    "answer_relevancy": {
+      "What year was the Eiffel Tower completed?": "{\"score\": 1.0, \"reasoning\": \"The answer directly addresses the question.\"}",
+      "Who wrote the novel Frankenstein?": "{\"score\": 1.0, \"reasoning\": \"The answer directly addresses the question.\"}",
+      "What is the boiling point of water at sea level?": "{\"score\": 1.0, \"reasoning\": \"The answer directly addresses the question.\"}"
+    }
+  }
+}

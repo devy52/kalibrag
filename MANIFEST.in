@@ -1,0 +1,16 @@
+include README.md
+include CHANGELOG.md
+include LICENSE
+include requirements.txt
+include requirements-dev.txt
+include constraints.txt
+include config.yaml
+
+# Self-contained package test suite.
+graft tests
+prune tests/__pycache__
+
+graft examples/rag_example
+prune examples/rag_example/__pycache__
+
+global-exclude *.py[cod]

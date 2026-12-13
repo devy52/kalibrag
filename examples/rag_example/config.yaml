@@ -1,0 +1,19 @@
+# Runs with zero API keys. The `static` adapter reads precomputed outputs from
+# the dataset, and `recorded_judge` replays recorded judge payloads from
+# tests/fixtures/golden_judge_responses.json. Run from the repository root:
+#
+#   kalibrag run --config examples/rag_example/config.yaml
+#
+# For real scoring, swap in `judge_backend: litellm` plus a judge model and
+# provider key; see the README quickstart.
+track: rag
+dataset: dataset.jsonl
+adapter: static
+metrics: [faithfulness, context_precision, answer_relevancy]
+judge_backend: recorded_judge:RecordedJudge
+judge_model: recorded-fixture
+reporter: markdown
+output: report.md
+thresholds:
+  - metric: faithfulness
+    min: 0.3

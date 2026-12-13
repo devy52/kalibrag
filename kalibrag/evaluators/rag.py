@@ -1,0 +1,795 @@
+"""Standard RAG faithfulness, hallucination localization, and context-normalization evaluator.
+
+Purpose:
+    Computes claim-proof verification metrics, span F1 localization, and normalized SHA-256 context helpers.
+Inputs / Outputs:
+    Takes query, generated output, optional reference, retrieved contexts, and metadata; returns metric scores.
+Architecture Fit:
+    Primary ``rag`` track evaluator and source of shared ``build_normalized_context`` utilities.
+"""
+
+from __future__ import annotations
+
+import contextvars
+import hashlib
+import json
+import re
+from typing import Any, Optional, Sequence
+
+from kalibrag.contracts.evaluator import BaseEvaluator
+from kalibrag.contracts.judge_backend import BaseJudgeBackend
+
+
+PROOF_PROMPT_VERSION = "2.0.0"
+
+_PROOF_FAITHFULNESS_PROMPT = """You are an expert fact-checking judge evaluating whether a generated Answer is strictly faithful to the provided Context in relation to the Question.
+
+Question:
+{question}
+
+Context:
+{context}
+
+Answer:
+{answer}
+
+Instructions:
+1. Deconstruct the Answer in relation to the Question into at most 6-8 main factual claims (group list items or related clauses from the same sentence/bullet into a single claim):
+   - Bind the Question's core predicate: Whenever the Answer purports to answer the Question, bind the Answer to the Question's core requested predicate or defining constraint (e.g., if Question asks who Person A mentored at Organization B and Answer says "Person A mentored Person C", verify "Person A mentored Person C at Organization B").
+   - Do NOT penalize echoed Question premises or incidental Question adjectives: When the Answer is a concise entity/fact or echoes framing terms from the Question itself (e.g., repeating "scheduled maintenance" when Question asks "why is Node-7 in scheduled maintenance", or "Based on the context, the answer is Widget-X"), do NOT mark echoed Question framing terms as ungrounded and do NOT create extra claims to fact-check presupposed descriptors from the Question (unless the Answer itself newly asserts them).
+   - Multi-hop & GraphRAG bridge resolution: When a Question chains 2-4 hops across passages or `[graph]` triples (e.g., "When was the headquarters city of [company acquired by Firm A] founded?"), first resolve the intermediate hop entities using the `[graph]` triples and retrieved passages, then verify whether the Answer matches the resolved final-hop fact. Do not require a single passage sentence to repeat the entire multi-hop question verbatim.
+   - Preserve specific factual modifiers added by the Answer: Never strip new factual modifiers, locations, dates, or superlatives introduced by the Answer (e.g., if Answer adds "eastern Northbridge", the claim MUST include "eastern Northbridge", not just "Northbridge"). Ignore harmless discourse connectives ("Optionally", "First") and generic wrap-up remarks.
+   - Catch evasive truism substitutions: If the Question asks for a specific fact present in the Context and the Answer substitutes a vague/evasive generalization that omits the specific answer (e.g., "built after 1900", "has multiple branches"), include a claim that the Answer provides the specific requested fact from Context and mark it "UNGROUNDED".
+   - Ignore benign conversational framing, meta-observations that the passages do not mention a topic, and clear numeric/lexical equivalents ("4" vs "four", "laptop" vs "notebook computer").
+2. For each claim, verify whether it is supported ONLY by the provided Context:
+   - "SUPPORTED": Directly stated in or entailed by the Context (including Knowledge Graph triples like "[graph] (:A)-[:REL]->(:B)" and multi-hop chains resolved across passages). When the Context contains multiple passages or alternative options, a claim is SUPPORTED if ANY passage in the Context supports it (do not mark it CONTRADICTED merely because another passage offers an alternative, and treat symmetric relations like "A is a variant of B" as equivalent to "B is a variant of A"). Provide a short verbatim snippet in "evidence_quote".
+   - "UNGROUNDED": Not stated in or entailed by the Context, adds unverified factual modifiers not in the Question or Context, or substitutes an evasive truism instead of answering the Question. Set "evidence_quote" to null.
+   - "CONTRADICTED": Conflicts with the Context (e.g., attributing a role, citation passage number, or fact to the wrong entity or passage). Provide the short conflicting snippet in "evidence_quote".
+3. Score calculation:
+   - If the Answer is SOLELY an explicit refusal/abstention ("I cannot answer based on the context") without making substantive factual claims, score is 1.0. If the Answer states substantive claims or steps before a trailing refusal line, evaluate all substantive claims.
+   - Focus on the relevant passages and `[graph]` triples, and keep "evidence_quote" and "reasoning" brief (one short phrase).
+
+Respond with a JSON object:
+{{
+  "claims": [
+    {{
+      "claim": "<atomic claim preserving answer modifiers and question scope>",
+      "verdict": "SUPPORTED" | "UNGROUNDED" | "CONTRADICTED",
+      "evidence_quote": "<short verbatim quote from context or null>",
+      "reasoning": "<brief one-phrase explanation>"
+    }}
+  ],
+  "score": <float between 0.0 and 1.0>,
+  "reasoning": "<one-sentence summary>"
+}}"""
+
+_CONTEXT_PRECISION_PROMPT = """You are grading how relevant the retrieved context is to answering the \
+question below. Irrelevant or off-topic passages lower the score.
+
+Question:
+{question}
+
+Retrieved context:
+{context}
+
+Score context precision from 0.0 (mostly irrelevant) to 1.0 (all retrieved context \
+is relevant to answering the question). Respond with a JSON object containing `score` (0.0-1.0) and brief `reasoning`."""
+
+_CONTEXT_RECALL_PROMPT = """You are grading whether the retrieved context contains all the necessary \
+information and factual claims present in the reference answer to answer the question.
+
+Question:
+{question}
+
+Reference answer:
+{reference}
+
+Retrieved context:
+{context}
+
+Score context recall from 0.0 (retrieved context misses key reference information) \
+to 1.0 (retrieved context covers all necessary information from the reference). \
+Respond with a JSON object containing `score` (0.0-1.0) and brief `reasoning`."""
+
+_ANSWER_RELEVANCY_PROMPT = """You are grading whether an answer actually addresses the question asked, \
+independent of whether the answer is factually correct.
+
+Question:
+{question}
+
+Answer:
+{answer}
+
+Score answer relevancy from 0.0 (does not address the question) to 1.0 (directly \
+and completely addresses it). Respond with a JSON object containing `score` (0.0-1.0) and brief `reasoning`."""
+
+_ANSWER_CORRECTNESS_PROMPT = """You are grading the factual correctness of a generated answer \
+compared against a ground-truth reference answer.
+
+Question:
+{question}
+
+Ground-truth reference:
+{reference}
+
+Generated answer:
+{answer}
+
+Score answer correctness from 0.0 (completely inaccurate or contradictory to reference) \
+to 1.0 (factually accurate and aligns with the ground-truth reference). \
+Respond with a JSON object containing `score` (0.0-1.0) and brief `reasoning`."""
+
+
+_HOP_REF_RE = re.compile(r"(?:#|^_)(\d+)\b")
+_TRIPLE_RE = re.compile(r"\(:([^)]+)\)-\[:([^\]]+)\]->\(:([^)]+)\)")
+_SUPPORTING_CONTEXT_TRIPLE_RE = re.compile(
+    r"\(:[^)]+\)-\[:[^\]]+\]->\(:SupportingContext\)",
+    re.IGNORECASE,
+)
+
+
+def _format_graph_facts(graph_facts: list[Any]) -> list[str]:
+    """Format retrieved knowledge-graph triples and resolve multi-hop (#1, #2, _1, _2) placeholders."""
+    hop_targets: list[str] = []
+    formatted: list[str] = []
+    for raw in graph_facts:
+        text = str(raw).strip()
+        if not text:
+            continue
+        m = _TRIPLE_RE.search(text)
+        if m:
+            head, rel, tail = m.group(1), m.group(2), m.group(3)
+            if rel.upper() not in ("DESCRIBES", "FACT"):
+                def _sub_hop(match: re.Match[str]) -> str:
+                    idx = int(match.group(1)) - 1
+                    if 0 <= idx < len(hop_targets):
+                        return hop_targets[idx]
+                    return match.group(0)
+
+                head_res = _HOP_REF_RE.sub(_sub_hop, head)
+                tail_res = _HOP_REF_RE.sub(_sub_hop, tail)
+                hop_targets.append(tail_res)
+                h_clean = head_res.replace("_", " ").strip()
+                r_clean = rel.replace("_", " ").lower().strip()
+                t_clean = tail_res.replace("_", " ").strip()
+                formatted.append(
+                    f"[graph] (:{head_res})-[:{rel}]->(:{tail_res}) "
+                    f"(Knowledge Graph Fact: {h_clean} {r_clean}: {t_clean})"
+                )
+                continue
+        formatted.append(text)
+    return formatted
+
+
+def _extract_filtered_graph_facts(
+    metadata: Optional[dict[str, Any]],
+    mutate_metadata: bool = False,
+) -> list[str]:
+    """Resolve and format non-SupportingContext graph triples from metadata."""
+    if not isinstance(metadata, dict):
+        return []
+    meta_view: dict[str, Any] = metadata if mutate_metadata else dict(metadata)
+    if "graph_facts_retrieved" not in meta_view and (
+        "retrieved_subgraph" in meta_view or "retrieved_triples" in meta_view
+    ):
+        from kalibrag.adapters.graphrag_adapters import normalize_subgraph_metadata
+
+        meta_view.update(normalize_subgraph_metadata(meta_view))
+    graph_facts = meta_view.get("graph_facts_retrieved")
+    if not isinstance(graph_facts, list) or not graph_facts:
+        return []
+    # Strip dataset gold-label (:X)-[:FACT]->(:SupportingContext) triples so
+    # ground-truth passage markers never leak into the judge prompt.
+    filtered_facts = [
+        gf
+        for gf in graph_facts
+        if not _SUPPORTING_CONTEXT_TRIPLE_RE.search(str(gf))
+    ]
+    return _format_graph_facts(filtered_facts) if filtered_facts else []
+
+
+def build_normalized_context(
+    context: Optional[list[str]],
+    metadata: Optional[dict[str, Any]] = None,
+    graph_evidence: str = "none",
+    max_passages: Optional[int] = 20,
+) -> list[str]:
+    """Construct a single normalized retrieval context shared identically across frameworks.
+
+    Args:
+        context: Retrieved text passages in original retrieval order.
+        metadata: Optional item metadata that may contain oracle or subgraph triples.
+        graph_evidence: Either `"none"` (text passages only, default) or `"oracle"`
+            (append formatted non-`SupportingContext` graph facts once).
+        max_passages: Optional cap on text passages before optional graph facts.
+
+    Returns:
+        Normalized list of context strings to pass identically to every evaluator.
+    """
+    if graph_evidence not in ("none", "oracle"):
+        raise ValueError(f"Unsupported graph_evidence={graph_evidence!r}; expected 'none' or 'oracle'.")
+    items = [str(c) for c in (context or [])]
+    if max_passages is not None and max_passages >= 0 and len(items) > max_passages:
+        items = items[:max_passages]
+    if graph_evidence == "oracle":
+        items.extend(_extract_filtered_graph_facts(metadata, mutate_metadata=False))
+    return items
+
+
+def compute_normalized_context_sha256(passages: Sequence[str]) -> str:
+    """Return deterministic SHA-256 hex digest of an ordered normalized context passage list."""
+    canonical = json.dumps([str(p) for p in passages], ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+_STOPWORDS = {
+    "the", "a", "an", "is", "are", "was", "were", "in", "on", "at", "to", "for",
+    "of", "and", "or", "by", "with", "from", "as", "that", "this", "it", "be",
+}
+
+
+def resolve_hallucination_spans(answer: str, claims: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Experimentally map unsupported claims to approximate answer offsets.
+
+    This is substring/n-gram/sentence-overlap localization, not model-proven
+    provenance. Treat offsets and Span-F1 as diagnostics, not release gates.
+
+    Resolution hierarchy:
+      1. Exact case-insensitive substring match of `claim["source_span"]` or `claim["claim"]`.
+      2. Longest contiguous n-gram (n >= 2 words) from the claim that appears verbatim in `answer`.
+      3. Sentence in `answer` with the highest content-token overlap with the claim.
+    """
+    from kalibrag.judges.litellm_judge import LiteLLMJudge
+
+    if not answer or not claims:
+        return []
+
+    answer_lower = answer.lower()
+    word_matches = list(re.finditer(r"\S+", answer))
+    spans: list[dict[str, Any]] = []
+
+    for claim_obj in claims:
+        if not isinstance(claim_obj, dict):
+            continue
+        verdict = str(claim_obj.get("verdict", "")).strip().upper()
+        if verdict not in ("UNGROUNDED", "CONTRADICTED"):
+            continue
+        claim_text = str(claim_obj.get("claim", "")).strip()
+        if not claim_text or LiteLLMJudge._is_meta_abstention_claim(claim_text):
+            continue
+
+        source_span = str(claim_obj.get("source_span") or "").strip()
+        matched_range: Optional[tuple[int, int]] = None
+
+        # Tier 1: Direct substring match on source_span or claim_text
+        for candidate in (source_span, claim_text.rstrip(".!?")):
+            if candidate and len(candidate) >= 3:
+                idx = answer_lower.find(candidate.lower())
+                if idx != -1:
+                    matched_range = (idx, idx + len(candidate))
+                    break
+
+        # Tier 2: Longest contiguous token span (2+ tokens) from claim present in answer
+        if matched_range is None and word_matches:
+            claim_tokens = re.findall(r"\b\w+\b", claim_text.lower())
+            best_len = 0
+            for i in range(len(claim_tokens)):
+                for j in range(len(claim_tokens), i + max(1, best_len), -1):
+                    sub_tokens = claim_tokens[i:j]
+                    if len(sub_tokens) < 2 or all(t in _STOPWORDS for t in sub_tokens):
+                        continue
+                    pattern = r"\b" + r"\W+".join(re.escape(t) for t in sub_tokens) + r"\b"
+                    m = re.search(pattern, answer_lower)
+                    if m:
+                        best_len = len(sub_tokens)
+                        matched_range = (m.start(), m.end())
+                        break
+
+        # Tier 3: Sentence-level overlap fallback
+        if matched_range is None:
+            claim_content_words = {
+                w for w in re.findall(r"\b\w+\b", claim_text.lower()) if w not in _STOPWORDS
+            }
+            if claim_content_words:
+                best_overlap = 0
+                for sent_match in re.finditer(r"[^.!?\n]+[.!?]?", answer):
+                    sent_text = sent_match.group(0).strip()
+                    if not sent_text:
+                        continue
+                    sent_words = {
+                        w for w in re.findall(r"\b\w+\b", sent_text.lower()) if w not in _STOPWORDS
+                    }
+                    overlap = len(claim_content_words & sent_words)
+                    if overlap > best_overlap:
+                        best_overlap = overlap
+                        # Trim leading/trailing whitespace offsets
+                        raw_s = sent_match.group(0)
+                        l_strip = len(raw_s) - len(raw_s.lstrip())
+                        r_strip = len(raw_s) - len(raw_s.rstrip())
+                        matched_range = (sent_match.start() + l_strip, sent_match.end() - r_strip)
+
+        if matched_range is not None:
+            start_idx, end_idx = matched_range
+            spans.append(
+                {
+                    "start": start_idx,
+                    "end": end_idx,
+                    "text": answer[start_idx:end_idx],
+                    "claim": claim_text,
+                    "verdict": verdict,
+                }
+            )
+
+    return spans
+
+
+def _has_valid_spans(span_list: list[Any]) -> bool:
+    """Return True if `span_list` contains at least one well-formed non-empty `[start, end)` span."""
+    for sp in span_list or []:
+        if not isinstance(sp, dict):
+            continue
+        s = sp.get("start", sp.get("start_idx"))
+        e = sp.get("end", sp.get("end_idx"))
+        if (
+            isinstance(s, int)
+            and not isinstance(s, bool)
+            and isinstance(e, int)
+            and not isinstance(e, bool)
+            and e > s >= 0
+        ):
+            return True
+    return False
+
+
+def compute_hallucination_span_f1(
+    predicted_spans: list[dict[str, Any]],
+    gold_spans: list[dict[str, Any]],
+) -> dict[str, float]:
+    """Compute character-level overlap Precision, Recall, and F1 against gold hallucination spans.
+
+    Note: `RagEvaluator` only emits `scores["hallucination_span_f1"]` when `gold_spans`
+    contains at least one valid span, storing empty-span agreement separately in
+    `metadata["hallucination_span_metrics"]` so faithful items do not inflate aggregate Span-F1.
+    """
+    def _char_set(span_list: list[dict[str, Any]]) -> set[int]:
+        chars: set[int] = set()
+        for sp in span_list or []:
+            if not isinstance(sp, dict):
+                continue
+            s = sp.get("start", sp.get("start_idx"))
+            e = sp.get("end", sp.get("end_idx"))
+            if (
+                isinstance(s, int)
+                and not isinstance(s, bool)
+                and isinstance(e, int)
+                and not isinstance(e, bool)
+                and e > s >= 0
+            ):
+                chars.update(range(s, e))
+        return chars
+
+    pred_chars = _char_set(predicted_spans)
+    gold_chars = _char_set(gold_spans)
+
+    if not pred_chars and not gold_chars:
+        return {"span_precision": 1.0, "span_recall": 1.0, "span_f1": 1.0}
+    if not pred_chars or not gold_chars:
+        return {"span_precision": 0.0, "span_recall": 0.0, "span_f1": 0.0}
+
+    overlap = len(pred_chars & gold_chars)
+    precision = overlap / len(pred_chars)
+    recall = overlap / len(gold_chars)
+    f1 = (2 * precision * recall / (precision + recall)) if (precision + recall) > 0 else 0.0
+    return {
+        "span_precision": round(precision, 4),
+        "span_recall": round(recall, 4),
+        "span_f1": round(f1, 4),
+    }
+
+
+def classify_rag_failure_mode(
+    faithfulness: Optional[float],
+    context_precision: Optional[float] = None,
+    context_recall: Optional[float] = None,
+    contradiction_rate: Optional[float] = None,
+    ungrounded_rate: Optional[float] = None,
+) -> str:
+    """Classify dominant RAG failure mode in a RAGChecker-inspired taxonomy.
+
+    Distinguishes intrinsic contradictions against context, retrieval misses/noise,
+    extrinsic ungrounded fabrication, and healthy grounded responses.
+    """
+    if contradiction_rate is not None and contradiction_rate > 0.0:
+        return "intrinsic_hallucination"
+    if (context_recall is not None and context_recall < 0.5) or (
+        context_precision is not None and context_precision < 0.5
+    ):
+        return "retrieval_failure"
+    if (ungrounded_rate is not None and ungrounded_rate > 0.0) or (
+        faithfulness is not None and faithfulness < 0.5
+    ):
+        return "extrinsic_hallucination"
+    return "healthy"
+
+
+class RagEvaluator(BaseEvaluator):
+    """RAG evaluator: faithfulness, claim_support_ratio, context_precision, context_recall,
+    answer_relevancy, answer_correctness, hallucination_rate, hallucination_span_f1,
+    contradiction_rate, and ungrounded_rate.
+    """
+
+    ALL_METRICS = (
+        "faithfulness",
+        "claim_support_ratio",
+        "context_precision",
+        "context_recall",
+        "answer_relevancy",
+        "answer_correctness",
+        "hallucination_rate",
+        "hallucination_span_f1",
+        "contradiction_rate",
+        "ungrounded_rate",
+    )
+
+    DEFAULT_METRICS = (
+        "faithfulness",
+        "context_precision",
+        "answer_relevancy",
+        "hallucination_rate",
+    )
+
+    METRIC_DESCRIPTIONS = {
+        "faithfulness": (
+            "LLM judge scores 0.0-1.0: does every claim in the answer trace back "
+            "to the retrieved context, with no fabrication?"
+        ),
+        "claim_support_ratio": (
+            "Raw proportion of atomic claims supported by the retrieved context (supported / total)."
+        ),
+        "context_precision": (
+            "LLM judge scores 0.0-1.0: how much of the retrieved context is "
+            "actually relevant to answering the question (irrelevant passages lower it)?"
+        ),
+        "context_recall": (
+            "LLM judge scores 0.0-1.0: does the retrieved context contain the information "
+            "necessary to support the reference answer?"
+        ),
+        "answer_relevancy": (
+            "LLM judge scores 0.0-1.0: does the answer address the question asked, "
+            "independent of whether it's factually correct?"
+        ),
+        "answer_correctness": (
+            "LLM judge scores 0.0-1.0: does the generated answer factually agree with "
+            "the ground-truth reference answer?"
+        ),
+        "hallucination_rate": (
+            "1.0 - faithfulness, same underlying judge call reused (no extra API cost)."
+        ),
+        "hallucination_span_f1": (
+            "Experimental character-level F1 between heuristic substring/n-gram "
+            "unsupported-claim spans and gold metadata['hallucination_spans']; "
+            "diagnostic only, not a release gate."
+        ),
+        "contradiction_rate": (
+            "Fraction of atomic claims directly contradicting retrieved context "
+            "(contradicted / total_claims; RAGChecker-style intrinsic hallucination rate)."
+        ),
+        "ungrounded_rate": (
+            "Fraction of atomic claims unsupported by retrieved context without direct "
+            "contradiction (ungrounded / total_claims; extrinsic fabrication rate)."
+        ),
+    }
+
+    def __init__(
+        self,
+        judge: BaseJudgeBackend,
+        metrics: Optional[list[str]] = None,
+        faithfulness_mode: str = "strict",
+        hallucination_penalty: float = 0.5,
+    ) -> None:
+        from kalibrag.judges.litellm_judge import LiteLLMJudge, VALID_FAITHFULNESS_MODES
+
+        if faithfulness_mode not in VALID_FAITHFULNESS_MODES:
+            raise ValueError(
+                f"faithfulness_mode must be one of {VALID_FAITHFULNESS_MODES}; got {faithfulness_mode!r}"
+            )
+        self.judge = judge
+        self.metrics = metrics or list(self.DEFAULT_METRICS)
+        self.faithfulness_mode = faithfulness_mode
+        self.hallucination_penalty = LiteLLMJudge._validate_hallucination_penalty(hallucination_penalty)
+        self._last_proof_var: contextvars.ContextVar[Optional[dict[str, Any]]] = contextvars.ContextVar(
+            f"kalibrag_rag_last_proof_{id(self)}", default=None
+        )
+
+    @property
+    def last_proof(self) -> Optional[dict[str, Any]]:
+        return self._last_proof_var.get()
+
+    @last_proof.setter
+    def last_proof(self, value: Optional[dict[str, Any]]) -> None:
+        self._last_proof_var.set(value)
+
+    def _prepare_context_text(
+        self, context: Optional[list[str]], metadata: Optional[dict[str, Any]]
+    ) -> str:
+        context_items = [str(c) for c in (context or [])]
+        if isinstance(metadata, dict) and metadata.get("include_graph_facts_in_prompt") is not False:
+            context_items.extend(_extract_filtered_graph_facts(metadata, mutate_metadata=True))
+        return "\n---\n".join(context_items) or "(no context retrieved)"
+
+    _FAITHFULNESS_DERIVED_METRICS = (
+        "faithfulness",
+        "claim_support_ratio",
+        "hallucination_rate",
+        "hallucination_span_f1",
+        "contradiction_rate",
+        "ungrounded_rate",
+    )
+
+    def _postprocess_faithfulness(
+        self,
+        output: str,
+        faithfulness: float,
+        proof: dict[str, Any],
+        metadata: Optional[dict[str, Any]],
+        scores: dict[str, float],
+    ) -> tuple[Optional[float], Optional[float], float]:
+        from kalibrag.judges.litellm_judge import LiteLLMJudge
+
+        claims = proof.get("claims", []) if isinstance(proof, dict) else []
+        supported_cnt = 0
+        ungrounded_cnt = 0
+        contradicted_cnt = 0
+
+        ens_info = proof.get("ensemble") if isinstance(proof, dict) else None
+        ens_support_ratios = (
+            ens_info.get("member_claim_support_ratios") if isinstance(ens_info, dict) else None
+        )
+        ens_con_rates = ens_info.get("member_contradiction_rates") if isinstance(ens_info, dict) else None
+        ens_ung_rates = ens_info.get("member_ungrounded_rates") if isinstance(ens_info, dict) else None
+
+        if isinstance(ens_info, dict) and isinstance(ens_support_ratios, list) and ens_support_ratios:
+            # Preserve ensemble-aggregated faithfulness and average claim rates across members.
+            pred_spans = resolve_hallucination_spans(output, claims if isinstance(claims, list) else [])
+            proof["hallucination_spans"] = pred_spans
+            agg_sup_ratio = round(sum(float(x) for x in ens_support_ratios) / len(ens_support_ratios), 4)
+            contradiction_rate = (
+                round(sum(float(x) for x in ens_con_rates) / len(ens_con_rates), 4)
+                if isinstance(ens_con_rates, list) and ens_con_rates
+                else None
+            )
+            ungrounded_rate = (
+                round(sum(float(x) for x in ens_ung_rates) / len(ens_ung_rates), 4)
+                if isinstance(ens_ung_rates, list) and ens_ung_rates
+                else None
+            )
+            total_claims = 1
+            supported_cnt = 1 if agg_sup_ratio == 1.0 else 0
+            proof.setdefault("claim_support_ratio", agg_sup_ratio)
+        elif isinstance(claims, list) and claims:
+            if "supported_claims" in proof and "ungrounded_claims" in proof and "contradicted_claims" in proof:
+                supported_cnt = int(proof["supported_claims"])
+                ungrounded_cnt = int(proof["ungrounded_claims"])
+                contradicted_cnt = int(proof["contradicted_claims"])
+                faithfulness = LiteLLMJudge.compute_calibrated_score(
+                    supported=supported_cnt,
+                    ungrounded=ungrounded_cnt,
+                    contradicted=contradicted_cnt,
+                    mode=self.faithfulness_mode,
+                    hallucination_penalty=self.hallucination_penalty,
+                )
+                proof["score"] = faithfulness
+                proof["faithfulness_mode"] = self.faithfulness_mode
+            else:
+                for claim in claims:
+                    if not isinstance(claim, dict):
+                        continue
+                    verdict = str(claim.get("verdict", "")).strip().upper()
+                    claim_text = str(claim.get("claim", ""))
+                    if verdict == "SUPPORTED":
+                        supported_cnt += 1
+                    elif verdict == "CONTRADICTED":
+                        contradicted_cnt += 1
+                    elif verdict == "UNGROUNDED" and LiteLLMJudge._is_meta_abstention_claim(claim_text):
+                        supported_cnt += 1
+                    elif verdict:
+                        ungrounded_cnt += 1
+            pred_spans = resolve_hallucination_spans(output, claims)
+            proof["hallucination_spans"] = pred_spans
+            total_claims = supported_cnt + ungrounded_cnt + contradicted_cnt
+            if total_claims > 0:
+                contradiction_rate = round(contradicted_cnt / total_claims, 4)
+                ungrounded_rate = round(ungrounded_cnt / total_claims, 4)
+            else:
+                contradiction_rate = None
+                ungrounded_rate = None
+        else:
+            pred_spans = proof.get("hallucination_spans", []) if isinstance(proof, dict) else []
+            if isinstance(proof, dict) and (
+                "supported_claims" in proof or "ungrounded_claims" in proof or "contradicted_claims" in proof
+            ):
+                supported_cnt = int(proof.get("supported_claims", 0))
+                ungrounded_cnt = int(proof.get("ungrounded_claims", 0))
+                contradicted_cnt = int(proof.get("contradicted_claims", 0))
+            total_claims = supported_cnt + ungrounded_cnt + contradicted_cnt
+            if total_claims > 0:
+                contradiction_rate = round(contradicted_cnt / total_claims, 4)
+                ungrounded_rate = round(ungrounded_cnt / total_claims, 4)
+            else:
+                contradiction_rate = None
+                ungrounded_rate = None
+
+        self.last_proof = proof
+        if metadata is not None and isinstance(metadata, dict):
+            metadata["faithfulness_proof"] = proof
+
+        if "faithfulness" in self.metrics:
+            scores["faithfulness"] = faithfulness
+        if "claim_support_ratio" in self.metrics:
+            if isinstance(proof, dict) and "claim_support_ratio" in proof:
+                scores["claim_support_ratio"] = float(proof["claim_support_ratio"])
+            elif total_claims > 0:
+                scores["claim_support_ratio"] = round(supported_cnt / total_claims, 4)
+        if "hallucination_rate" in self.metrics:
+            scores["hallucination_rate"] = round(1.0 - faithfulness, 4)
+        if "contradiction_rate" in self.metrics and contradiction_rate is not None:
+            scores["contradiction_rate"] = contradiction_rate
+        if "ungrounded_rate" in self.metrics and ungrounded_rate is not None:
+            scores["ungrounded_rate"] = ungrounded_rate
+
+        gold_spans = metadata.get("hallucination_spans") if isinstance(metadata, dict) else None
+        if isinstance(gold_spans, str):
+            try:
+                gold_spans = json.loads(gold_spans)
+            except Exception:
+                gold_spans = None
+        if "hallucination_span_f1" in self.metrics and isinstance(gold_spans, list):
+            has_valid_gold = _has_valid_spans(gold_spans)
+            span_metrics = compute_hallucination_span_f1(pred_spans, gold_spans)
+            if has_valid_gold:
+                scores["hallucination_span_f1"] = span_metrics["span_f1"]
+            if isinstance(metadata, dict):
+                metadata["hallucination_span_metrics"] = {
+                    **span_metrics,
+                    "has_gold_spans": has_valid_gold,
+                    "empty_span_true_negative": (not has_valid_gold and len(pred_spans) == 0),
+                }
+
+        return contradiction_rate, ungrounded_rate, faithfulness
+
+    @staticmethod
+    def _populate_rag_diagnostics(
+        metadata: Optional[dict[str, Any]],
+        scores: dict[str, float],
+        contradiction_rate: Optional[float],
+        ungrounded_rate: Optional[float],
+        resolved_faithfulness: Optional[float],
+    ) -> None:
+        """Attach structured RAGChecker-style failure diagnosis onto metadata."""
+        if metadata is None or not isinstance(metadata, dict):
+            return
+        failure_mode = classify_rag_failure_mode(
+            faithfulness=scores.get("faithfulness", resolved_faithfulness),
+            context_precision=scores.get("context_precision"),
+            context_recall=scores.get("context_recall"),
+            contradiction_rate=contradiction_rate,
+            ungrounded_rate=ungrounded_rate,
+        )
+        metadata["rag_diagnostics"] = {
+            "failure_mode": failure_mode,
+            "contradiction_rate": contradiction_rate,
+            "ungrounded_rate": ungrounded_rate,
+            "faithfulness": scores.get("faithfulness", resolved_faithfulness),
+            "context_precision": scores.get("context_precision"),
+            "context_recall": scores.get("context_recall"),
+        }
+
+    def evaluate(
+        self,
+        example_input: str,
+        output: str,
+        reference: Optional[str],
+        context: Optional[list[str]],
+        metadata: Optional[dict[str, Any]] = None,
+    ) -> dict[str, float]:
+        context_text = self._prepare_context_text(context, metadata)
+        scores: dict[str, float] = {}
+        contradiction_rate: Optional[float] = None
+        ungrounded_rate: Optional[float] = None
+        resolved_faithfulness: Optional[float] = None
+
+        needs_faithfulness = any(m in self.metrics for m in self._FAITHFULNESS_DERIVED_METRICS)
+        if needs_faithfulness:
+            faithfulness_prompt = _PROOF_FAITHFULNESS_PROMPT.format(
+                question=example_input,
+                context=context_text,
+                answer=output,
+            )
+            faithfulness, proof = self.judge.score_with_proof(faithfulness_prompt)
+            contradiction_rate, ungrounded_rate, resolved_faithfulness = (
+                self._postprocess_faithfulness(output, faithfulness, proof, metadata, scores)
+            )
+
+        if "context_precision" in self.metrics:
+            scores["context_precision"] = self.judge.score(
+                _CONTEXT_PRECISION_PROMPT.format(question=example_input, context=context_text)
+            )
+
+        if "context_recall" in self.metrics and reference:
+            scores["context_recall"] = self.judge.score(
+                _CONTEXT_RECALL_PROMPT.format(
+                    question=example_input, reference=reference, context=context_text
+                )
+            )
+
+        if "answer_relevancy" in self.metrics:
+            scores["answer_relevancy"] = self.judge.score(
+                _ANSWER_RELEVANCY_PROMPT.format(question=example_input, answer=output)
+            )
+
+        if "answer_correctness" in self.metrics and reference:
+            scores["answer_correctness"] = self.judge.score(
+                _ANSWER_CORRECTNESS_PROMPT.format(
+                    question=example_input, reference=reference, answer=output
+                )
+            )
+
+        self._populate_rag_diagnostics(
+            metadata, scores, contradiction_rate, ungrounded_rate, resolved_faithfulness
+        )
+        return scores
+
+    async def aevaluate(
+        self,
+        example_input: str,
+        output: str,
+        reference: Optional[str],
+        context: Optional[list[str]],
+        metadata: Optional[dict[str, Any]] = None,
+    ) -> dict[str, float]:
+        context_text = self._prepare_context_text(context, metadata)
+        scores: dict[str, float] = {}
+        contradiction_rate: Optional[float] = None
+        ungrounded_rate: Optional[float] = None
+        resolved_faithfulness: Optional[float] = None
+
+        needs_faithfulness = any(m in self.metrics for m in self._FAITHFULNESS_DERIVED_METRICS)
+        if needs_faithfulness:
+            faithfulness_prompt = _PROOF_FAITHFULNESS_PROMPT.format(
+                question=example_input,
+                context=context_text,
+                answer=output,
+            )
+            faithfulness, proof = await self.judge.ascore_with_proof(faithfulness_prompt)
+            contradiction_rate, ungrounded_rate, resolved_faithfulness = (
+                self._postprocess_faithfulness(output, faithfulness, proof, metadata, scores)
+            )
+
+        if "context_precision" in self.metrics:
+            scores["context_precision"] = await self.judge.ascore(
+                _CONTEXT_PRECISION_PROMPT.format(question=example_input, context=context_text)
+            )
+
+        if "context_recall" in self.metrics and reference:
+            scores["context_recall"] = await self.judge.ascore(
+                _CONTEXT_RECALL_PROMPT.format(
+                    question=example_input, reference=reference, context=context_text
+                )
+            )
+
+        if "answer_relevancy" in self.metrics:
+            scores["answer_relevancy"] = await self.judge.ascore(
+                _ANSWER_RELEVANCY_PROMPT.format(question=example_input, answer=output)
+            )
+
+        if "answer_correctness" in self.metrics and reference:
+            scores["answer_correctness"] = await self.judge.ascore(
+                _ANSWER_CORRECTNESS_PROMPT.format(
+                    question=example_input, reference=reference, answer=output
+                )
+            )
+
+        self._populate_rag_diagnostics(
+            metadata, scores, contradiction_rate, ungrounded_rate, resolved_faithfulness
+        )
+        return scores

@@ -1,0 +1,736 @@
+"""Provider-agnostic LiteLLM judge backend with single-pass claim-proof verification and salvage.
+
+Purpose:
+    Evaluates scalar and claim-proof prompts across LiteLLM providers with strict/penalized/proportional alignment.
+Inputs / Outputs:
+    Calls LiteLLM completion APIs with retries and token-bucket rate limiting; returns scores, proofs, and usage accounting.
+Architecture Fit:
+    Default ``litellm`` judge backend consumed by ``RagEvaluator``, ``GenericEvaluator``, and ``EnsembleJudge``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import math
+import random
+import re
+import time
+from typing import Any, Optional
+
+from kalibrag.contracts.judge_backend import BaseJudgeBackend
+from kalibrag.core.judge_usage import estimate_fallback_token_cost, record_judge_usage
+from kalibrag.core.rate_limiter import TokenBucketRateLimiter
+
+# Retryable = transient, worth waiting and trying again. NOT retryable =
+# permanent (auth, bad request, content policy, schema) — retrying these
+# just wastes time and money on a call that will never succeed. Resolved
+# lazily against litellm.exceptions in score(), not imported at module
+# level, so importing this module doesn't require litellm to be installed
+# unless it's actually used.
+_RETRYABLE_EXCEPTION_NAMES = (
+    "RateLimitError",
+    "Timeout",
+    "APIConnectionError",
+    "ServiceUnavailableError",
+    "InternalServerError",
+    "BadGatewayError",
+)
+
+VALID_FAITHFULNESS_MODES = ("strict", "proportional", "penalized")
+_SENSITIVE_FINGERPRINT_KEYS = frozenset(
+    {
+        "api_key",
+        "aws_access_key_id",
+        "aws_secret_access_key",
+        "aws_session_token",
+        "azure_ad_token",
+        "authorization",
+        "headers",
+        "extra_headers",
+        "token",
+    }
+)
+_THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+_CLOSED_FENCE_RE = re.compile(r"^```(?:[a-zA-Z0-9_-]+)?\s*(.*?)\s*```$", re.DOTALL)
+
+
+class LiteLLMJudge(BaseJudgeBackend):
+    """Default provider-agnostic LLM judge.
+
+    The preferred response contract is strict JSON::
+
+        {"score": 0.85, "reasoning": "..."}
+
+    LiteLLM is asked for JSON-object output first. Providers/models that
+    reject ``response_format`` get one compatibility retry without that
+    option, within the same attempt — this is a format negotiation, not a
+    transient failure, so it doesn't consume a retry slot. The parser
+    accepts an actual JSON score, a labeled score, or a bare numeric
+    response; ambiguous free-form text is rejected instead of taking the
+    first number it happens to contain.
+
+    Separately, transient failures (rate limits, timeouts, connection
+    errors, 5xx) are retried with exponential backoff and jitter, up to
+    `max_retries` times. Permanent failures (auth, bad request, content
+    policy) are never retried — retrying those just delays an inevitable
+    failure. Configurable via judge_config in your YAML:
+    `judge_config: {max_retries: 5, retry_base_delay: 2.0}`.
+
+    Credentials are read the normal LiteLLM way (env vars like
+    OPENAI_API_KEY, ANTHROPIC_API_KEY, etc.) — kalibrag never touches
+    them directly, and never reaches into application-specific settings
+    objects to source them.
+    """
+
+    _SCORE_PATTERN = re.compile(
+        r'(?i)["\']?score["\']?\s*(?:is\s*)?[:=]?\s*(-?(?:\d+(?:\.\d*)?|\.\d+))\b'
+    )
+    _BARE_NUMBER_PATTERN = re.compile(r"^-?(?:\d+(?:\.\d*)?|\.\d+)$")
+
+    def __init__(
+        self,
+        model: str = "gpt-4o-mini",
+        max_retries: int = 3,
+        retry_base_delay: float = 1.0,
+        requests_per_minute: Optional[float] = None,
+        tokens_per_minute: Optional[float] = None,
+        faithfulness_mode: str = "strict",
+        hallucination_penalty: float = 0.5,
+        **litellm_kwargs,
+    ) -> None:
+        if faithfulness_mode not in VALID_FAITHFULNESS_MODES:
+            raise ValueError(
+                f"faithfulness_mode must be one of {VALID_FAITHFULNESS_MODES}; got {faithfulness_mode!r}"
+            )
+        self.model = model
+        self.max_retries = max_retries
+        self.retry_base_delay = retry_base_delay
+        self.requests_per_minute = requests_per_minute
+        self.tokens_per_minute = tokens_per_minute
+        self.faithfulness_mode = faithfulness_mode
+        self.hallucination_penalty = self._validate_hallucination_penalty(hallucination_penalty)
+        self.litellm_kwargs = litellm_kwargs
+        self._rate_limiter: Optional[TokenBucketRateLimiter] = (
+            TokenBucketRateLimiter(
+                requests_per_minute=requests_per_minute,
+                tokens_per_minute=tokens_per_minute,
+            )
+            if (requests_per_minute is not None or tokens_per_minute is not None)
+            else None
+        )
+
+    @staticmethod
+    def _validate_hallucination_penalty(value: float) -> float:
+        """Validate finite hallucination_penalty in [0.0, 1.0]."""
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"hallucination_penalty must be a finite number in [0.0, 1.0]; got {value!r}")
+        val = float(value)
+        if not math.isfinite(val) or not 0.0 <= val <= 1.0:
+            raise ValueError(f"hallucination_penalty must be a finite number in [0.0, 1.0]; got {value!r}")
+        return val
+
+    @property
+    def cache_fingerprint(self) -> dict:
+        fp = {
+            k: v
+            for k, v in self.litellm_kwargs.items()
+            if str(k).lower() not in _SENSITIVE_FINGERPRINT_KEYS
+        }
+        if self.faithfulness_mode != "strict":
+            fp["faithfulness_mode"] = self.faithfulness_mode
+        if self.hallucination_penalty != 0.5:
+            fp["hallucination_penalty"] = self.hallucination_penalty
+        return fp
+
+    def score_with_proof(self, prompt: str) -> tuple[float, dict[str, Any]]:
+        import litellm
+
+        messages = [
+            {
+                "role": "user",
+                "content": prompt.rstrip(),
+            }
+        ]
+
+        kwargs = dict(self.litellm_kwargs)
+        kwargs.setdefault("timeout", 180)
+        kwargs.setdefault("max_tokens", 4096)
+        explicit_response_format = kwargs.pop("response_format", None)
+        response_format = explicit_response_format or {"type": "json_object"}
+
+        exceptions_module = getattr(litellm, "exceptions", None)
+        retryable_exceptions = tuple(
+            getattr(exceptions_module, name)
+            for name in _RETRYABLE_EXCEPTION_NAMES
+            if exceptions_module is not None and hasattr(exceptions_module, name)
+        )
+
+        est_tokens = TokenBucketRateLimiter.estimate_tokens(prompt)
+        attempt = 0
+        while True:
+            try:
+                if self._rate_limiter is not None:
+                    self._rate_limiter.acquire(estimated_tokens=est_tokens)
+                text = self._attempt_completion(messages, kwargs, response_format, explicit_response_format)
+                return self._parse_proof_payload(
+                    text,
+                    mode=self.faithfulness_mode,
+                    hallucination_penalty=self.hallucination_penalty,
+                )
+            except retryable_exceptions:
+                if attempt >= self.max_retries:
+                    raise
+                delay = self.retry_base_delay * (2**attempt) + random.uniform(0, self.retry_base_delay)
+                time.sleep(delay)
+                attempt += 1
+
+    async def ascore_with_proof(self, prompt: str) -> tuple[float, dict[str, Any]]:
+        import litellm
+
+        messages = [
+            {
+                "role": "user",
+                "content": prompt.rstrip(),
+            }
+        ]
+
+        kwargs = dict(self.litellm_kwargs)
+        kwargs.setdefault("timeout", 180)
+        kwargs.setdefault("max_tokens", 4096)
+        explicit_response_format = kwargs.pop("response_format", None)
+        response_format = explicit_response_format or {"type": "json_object"}
+
+        exceptions_module = getattr(litellm, "exceptions", None)
+        retryable_exceptions = tuple(
+            getattr(exceptions_module, name)
+            for name in _RETRYABLE_EXCEPTION_NAMES
+            if exceptions_module is not None and hasattr(exceptions_module, name)
+        )
+
+        est_tokens = TokenBucketRateLimiter.estimate_tokens(prompt)
+        attempt = 0
+        while True:
+            try:
+                if self._rate_limiter is not None:
+                    await self._rate_limiter.aacquire(estimated_tokens=est_tokens)
+                text = await self._aattempt_completion(messages, kwargs, response_format, explicit_response_format)
+                return self._parse_proof_payload(
+                    text,
+                    mode=self.faithfulness_mode,
+                    hallucination_penalty=self.hallucination_penalty,
+                )
+            except retryable_exceptions:
+                if attempt >= self.max_retries:
+                    raise
+                delay = self.retry_base_delay * (2**attempt) + random.uniform(0, self.retry_base_delay)
+                await asyncio.sleep(delay)
+                attempt += 1
+
+    def score(self, prompt: str) -> float:
+        score, _ = self.score_with_proof(
+            f"{prompt.rstrip()}\n\n"
+            "Return ONLY a JSON object with this exact shape:\n"
+            '{"score": <number between 0.0 and 1.0>, "reasoning": "<brief explanation>"}\n'
+            "The score must be a float between 0.0 (worst) and 1.0 (best)."
+        )
+        return score
+
+    async def ascore(self, prompt: str) -> float:
+        score, _ = await self.ascore_with_proof(
+            f"{prompt.rstrip()}\n\n"
+            "Return ONLY a JSON object with this exact shape:\n"
+            '{"score": <number between 0.0 and 1.0>, "reasoning": "<brief explanation>"}\n'
+            "The score must be a float between 0.0 (worst) and 1.0 (best)."
+        )
+        return score
+
+    def _attempt_completion(
+        self, messages: list[dict], kwargs: dict, response_format: dict, explicit_response_format: Any
+    ) -> str:
+        """One logical attempt: try with response_format, and if the
+        provider rejects that specific option, retry once without it in
+        the same attempt (a format negotiation, not a transient failure —
+        doesn't consume an outer retry slot)."""
+        import litellm
+
+        try:
+            response = litellm.completion(
+                model=self.model, messages=messages, response_format=response_format, **kwargs
+            )
+            self._record_response_usage(response)
+            return self._extract_content(response)
+        except Exception as exc:
+            if explicit_response_format is None and self._is_response_format_error(exc):
+                response = litellm.completion(model=self.model, messages=messages, **kwargs)
+                self._record_response_usage(response)
+                return self._extract_content(response)
+            raise
+
+    async def _aattempt_completion(
+        self, messages: list[dict], kwargs: dict, response_format: dict, explicit_response_format: Any
+    ) -> str:
+        """Asynchronous counterpart to `_attempt_completion` using `litellm.acompletion`."""
+        import litellm
+
+        try:
+            response = await litellm.acompletion(
+                model=self.model, messages=messages, response_format=response_format, **kwargs
+            )
+            self._record_response_usage(response)
+            return self._extract_content(response)
+        except Exception as exc:
+            if explicit_response_format is None and self._is_response_format_error(exc):
+                response = await litellm.acompletion(model=self.model, messages=messages, **kwargs)
+                self._record_response_usage(response)
+                return self._extract_content(response)
+            raise
+
+    @staticmethod
+    def _usage_field(usage: Any, *names: str) -> Optional[int]:
+        """Read a non-negative integer token count from dict/object usage payloads."""
+        for name in names:
+            value = usage.get(name) if isinstance(usage, dict) else getattr(usage, name, None)
+            if value is None or isinstance(value, bool):
+                continue
+            try:
+                number = float(value)
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(number) and number >= 0.0 and number.is_integer():
+                return int(number)
+        return None
+
+    @staticmethod
+    def _model_has_known_token_pricing(model: str, litellm_module: Any) -> bool:
+        """Return True only when the model has an explicit per-token price entry.
+
+        LiteLLM returns ``(0.0, 0.0)`` for some models that exist in its catalog
+        without pricing data (for example several NVIDIA NIM entries). A zero
+        result is therefore only trustworthy when the model has explicit cost
+        fields, which is how genuinely free local providers are represented.
+        """
+        model_cost = getattr(litellm_module, "model_cost", None)
+        if isinstance(model_cost, dict):
+            candidates = [model]
+            if "/" in model:
+                candidates.append(model.split("/", 1)[1])
+            for candidate in candidates:
+                entry = model_cost.get(candidate)
+                if isinstance(entry, dict) and (
+                    "input_cost_per_token" in entry or "output_cost_per_token" in entry
+                ):
+                    return True
+
+        get_model_info = getattr(litellm_module, "get_model_info", None)
+        if callable(get_model_info):
+            try:
+                info = get_model_info(model)
+            except Exception:
+                return False
+            if isinstance(info, dict):
+                try:
+                    return (
+                        float(info.get("input_cost_per_token") or 0.0) > 0.0
+                        or float(info.get("output_cost_per_token") or 0.0) > 0.0
+                    )
+                except (TypeError, ValueError):
+                    return False
+        return False
+
+    def _record_response_usage(self, response: Any) -> None:
+        """Capture provider-reported usage before content parsing, including bad payloads.
+
+        Pricing is best-effort: unknown models remain unpriced instead of being
+        reported as free. Accounting failures must never change judge scoring.
+        """
+        try:
+            usage = response.get("usage") if isinstance(response, dict) else getattr(response, "usage", None)
+            prompt_tokens = self._usage_field(usage, "prompt_tokens", "input_tokens")
+            completion_tokens = self._usage_field(usage, "completion_tokens", "output_tokens")
+            total_tokens = self._usage_field(usage, "total_tokens")
+            usage_reported = any(
+                value is not None for value in (prompt_tokens, completion_tokens, total_tokens)
+            )
+            if total_tokens is None and usage_reported:
+                total_tokens = (prompt_tokens or 0) + (completion_tokens or 0)
+
+            cost_usd: Optional[float] = None
+            if usage_reported and prompt_tokens is not None and completion_tokens is not None:
+                try:
+                    import litellm
+
+                    prompt_cost, completion_cost = litellm.cost_per_token(
+                        model=self.model,
+                        prompt_tokens=prompt_tokens,
+                        completion_tokens=completion_tokens,
+                    )
+                    candidate = float(prompt_cost + completion_cost)
+                    if math.isfinite(candidate) and candidate > 0.0:
+                        cost_usd = candidate
+                    elif candidate == 0.0 and self._model_has_known_token_pricing(
+                        self.model, litellm
+                    ):
+                        # Explicit zero-price entry (e.g. a local provider).
+                        cost_usd = 0.0
+                except Exception:
+                    cost_usd = estimate_fallback_token_cost(
+                        self.model, prompt_tokens, completion_tokens
+                    )
+
+            record_judge_usage(
+                model=self.model,
+                usage_reported=usage_reported,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                total_tokens=total_tokens,
+                cost_usd=cost_usd,
+            )
+        except Exception:
+            # Usage telemetry is additive and must never fail an evaluation.
+            return
+
+    @classmethod
+    def _extract_content(cls, response: Any) -> str:
+        try:
+            msg = response["choices"][0]["message"]
+            content = msg.get("content") if isinstance(msg, dict) else getattr(msg, "content", None)
+        except (KeyError, IndexError, TypeError) as exc:
+            raise ValueError(f"Judge response did not contain message content: {response!r}") from exc
+
+        if isinstance(content, str) and content.strip():
+            return content.strip()
+        if isinstance(content, list):
+            # Some OpenAI-compatible APIs return structured content parts.
+            parts = []
+            for item in content:
+                if isinstance(item, dict) and isinstance(item.get("text"), str):
+                    parts.append(item["text"])
+            if parts:
+                return "".join(parts).strip()
+
+        raise ValueError(
+            f"Judge response content was empty (reasoning tokens may have exhausted max_tokens): {response!r}"
+        )
+
+    _PARTIAL_CLAIM_RE = re.compile(
+        r'\{\s*"claim"\s*:\s*"((?:[^"\\]|\\.)*)"\s*,\s*"verdict"\s*:\s*"(SUPPORTED|UNGROUNDED|CONTRADICTED)"',
+        re.IGNORECASE | re.DOTALL,
+    )
+
+    _ABSTENTION_CLAIM_MARKERS = (
+        "unable to answer based on",
+        "cannot answer based on",
+        "cannot answer the question based on",
+        "passages do not provide",
+        "context does not provide",
+        "provided passages do not",
+        "provided context does not",
+        "context does not mention",
+        "passages do not mention",
+        "context does not state",
+        "passages do not state",
+        "context does not contain",
+        "passages do not contain",
+        "no information in the context",
+        "no information in the passages",
+    )
+
+    # Hedged or compound-contrast phrases indicate the claim is still asserting
+    # an affirmative fact rather than purely stating missing evidence.
+    _HEDGED_ASSERTION_MARKERS = (
+        "it appears",
+        "it seems",
+        "therefore ",
+        "likely ",
+        "probably ",
+        "suggests that ",
+        "implies that ",
+        "which means ",
+        ", but ",
+        "; however",
+        " however,",
+    )
+
+    @classmethod
+    def _salvage_truncated_claims(cls, raw: str) -> list[dict[str, Any]]:
+        """Salvage completed (and trailing verdict-complete) structured claim objects
+        from a truncated `"claims": [...]` JSON response. Free-form reasoning prose
+        without a JSON `"claims"` array is never salvaged into synthetic verdicts."""
+        cleaned = cls._strip_think_and_fences(raw, strip_think=True)
+        match = re.search(r'"claims"\s*:\s*\[', cleaned)
+        if not match:
+            return []
+        idx = match.end()
+        decoder = json.JSONDecoder()
+        salvaged: list[dict[str, Any]] = []
+        n = len(cleaned)
+        while idx < n:
+            while idx < n and cleaned[idx] in " \t\r\n,":
+                idx += 1
+            if idx >= n or cleaned[idx] == "]":
+                break
+            if cleaned[idx] != "{":
+                break
+            try:
+                obj, next_idx = decoder.raw_decode(cleaned, idx)
+                if isinstance(obj, dict) and ("verdict" in obj or "claim" in obj) and "score" not in obj:
+                    salvaged.append(obj)
+                idx = next_idx
+            except json.JSONDecodeError:
+                # Check if the trailing truncated object already emitted both "claim" and "verdict"
+                partial = cls._PARTIAL_CLAIM_RE.match(cleaned[idx:])
+                if partial:
+                    salvaged.append(
+                        {
+                            "claim": partial.group(1),
+                            "verdict": partial.group(2).upper(),
+                            "evidence_quote": None,
+                            "reasoning": "Salvaged from truncated stream",
+                        }
+                    )
+                break
+        return salvaged
+
+    @classmethod
+    def _is_meta_abstention_claim(cls, claim_text: str) -> bool:
+        """Return True only for pure absence/inability-to-answer disclaimers."""
+        lower = claim_text.strip().lower()
+        if not any(marker in lower for marker in cls._ABSTENTION_CLAIM_MARKERS):
+            return False
+        return not any(hedged in lower for hedged in cls._HEDGED_ASSERTION_MARKERS)
+
+    @classmethod
+    def compute_calibrated_score(
+        cls,
+        supported: int,
+        ungrounded: int,
+        contradicted: int,
+        mode: str = "strict",
+        hallucination_penalty: float = 0.5,
+    ) -> float:
+        """Compute faithfulness score under ``strict``, ``proportional``, or ``penalized`` mode.
+
+        Note: ``strict`` mode applies a step-penalized binary-separation heuristic
+        (all imperfect answers map to ``<= 0.45``, separating ``1.0`` from ``< 0.50``),
+        not statistical posterior probability calibration. For statistical probability
+        calibration (ECE, Brier score, and finite-sample conformal prediction sets),
+        use ``IsotonicCalibrator`` or ``ConformalCalibrator`` in ``kalibrag.core.calibration``.
+        """
+        if mode not in VALID_FAITHFULNESS_MODES:
+            raise ValueError(
+                f"faithfulness_mode must be one of {VALID_FAITHFULNESS_MODES}; got {mode!r}"
+            )
+        validated_penalty = cls._validate_hallucination_penalty(hallucination_penalty)
+        total = supported + ungrounded + contradicted
+        if total <= 0:
+            return 1.0
+        raw_ratio = round(supported / total, 4)
+        if mode == "proportional":
+            return raw_ratio
+        if mode == "penalized":
+            unsupported = ungrounded + contradicted
+            penalized = (supported - validated_penalty * unsupported) / total
+            return round(max(0.0, min(1.0, penalized)), 4)
+
+        # Default: "strict" binary threshold-alignment mode (ADR-001; aligns tau=0.50 boundary, not posterior probability calibration)
+        if supported == total:
+            return 1.0
+        if supported == 0:
+            return 0.0
+        penalty_factor = 0.25 if contradicted > 0 else 0.45
+        return round(raw_ratio * penalty_factor, 4)
+
+    @classmethod
+    def _score_from_claims(
+        cls,
+        claims: list[dict[str, Any]],
+        payload: dict[str, Any],
+        mode: str = "strict",
+        hallucination_penalty: float = 0.5,
+    ) -> tuple[float, dict[str, Any]]:
+        """Compute faithfulness score from decomposed claims and populate audit fields.
+
+        - Preserves raw `claim_support_ratio = supported / total` for granular inspection.
+        - Treats pure meta-abstention disclaimers as non-hallucinations when not
+          explicitly marked CONTRADICTED and not hedged factual assertions.
+        - Supports three scoring modes:
+          * `strict` (default): step-penalized binary-separation heuristic (0.45x factor
+            for ungrounded, 0.25x for contradicted) so any imperfect answer scores <= 0.45.
+            This aligns the tau=0.50 binary operating point rather than estimating
+            calibrated probabilities (see `kalibrag.core.calibration` for probability
+            calibration).
+          * `proportional`: returns `supported / total` (`claim_support_ratio`).
+          * `penalized`: returns `max(0.0, (supported - hallucination_penalty * unsupported) / total)`.
+        """
+        total = len(claims)
+        supported = 0
+        raw_supported = 0
+        contradicted = 0
+        for c in claims:
+            verdict = str(c.get("verdict", "")).strip().upper()
+            claim_text = str(c.get("claim", ""))
+            if verdict == "CONTRADICTED":
+                contradicted += 1
+            elif verdict == "SUPPORTED":
+                supported += 1
+                raw_supported += 1
+            elif verdict == "UNGROUNDED" and cls._is_meta_abstention_claim(claim_text):
+                supported += 1
+        ungrounded = total - supported - contradicted
+        raw_ratio = round(supported / total, 4)
+        score = cls.compute_calibrated_score(
+            supported=supported,
+            ungrounded=ungrounded,
+            contradicted=contradicted,
+            mode=mode,
+            hallucination_penalty=hallucination_penalty,
+        )
+
+        payload["claims"] = claims
+        payload["score"] = score
+        payload["claim_support_ratio"] = raw_ratio
+        payload["raw_claim_support_ratio"] = round(raw_supported / total, 4)
+        payload["faithfulness_mode"] = mode
+        payload["total_claims"] = total
+        payload["supported_claims"] = supported
+        payload["raw_supported_claims"] = raw_supported
+        payload["ungrounded_claims"] = ungrounded
+        payload["contradicted_claims"] = contradicted
+        return score, payload
+
+    @classmethod
+    def _parse_proof_payload(
+        cls,
+        text: str,
+        mode: str = "strict",
+        hallucination_penalty: float = 0.5,
+    ) -> tuple[float, dict[str, Any]]:
+        raw = text.strip()
+        cleaned = cls._strip_think_and_fences(raw, strip_think=True) or raw
+        payload = None
+        try:
+            payload = json.loads(cleaned)
+        except Exception:
+            pass
+
+        if payload is not None and isinstance(payload, dict):
+            raw_claims = payload.get("claims", [])
+            if not raw_claims and ("verdict" in payload and "claim" in payload):
+                raw_claims = [dict(payload)]
+                payload = {"claims": raw_claims}
+            claims = [
+                c for c in raw_claims
+                if isinstance(c, dict) and ("verdict" in c or "claim" in c) and "score" not in c
+            ] if isinstance(raw_claims, list) else []
+
+            if claims:
+                return cls._score_from_claims(
+                    claims, payload, mode=mode, hallucination_penalty=hallucination_penalty
+                )
+            if "score" in payload and isinstance(payload["score"], (int, float)) and not isinstance(payload["score"], bool):
+                score = cls._validate_score(float(payload["score"]), source="JSON")
+                return score, payload
+
+        # If JSON was truncated mid-stream at max_tokens, salvage completed claim objects
+        salvaged_claims = cls._salvage_truncated_claims(raw)
+        if salvaged_claims:
+            salvaged_payload: dict[str, Any] = {"salvaged_from_truncated_json": True}
+            return cls._score_from_claims(
+                salvaged_claims,
+                salvaged_payload,
+                mode=mode,
+                hallucination_penalty=hallucination_penalty,
+            )
+
+        # Fallback to standard score parsing
+        score = cls._parse_score(text)
+        return score, {"score": score, "claims": [], "raw": text}
+
+    @classmethod
+    def _parse_score(cls, text: str) -> float:
+        raw = cls._strip_think_and_fences(text.strip(), strip_think=True)
+        if not raw:
+            raise ValueError("Judge model response was empty; expected JSON with a numeric 'score'.")
+
+        # Preferred path: strict JSON object.
+        try:
+            payload = json.loads(raw)
+        except json.JSONDecodeError:
+            payload = None
+
+        if payload is not None:
+            if isinstance(payload, dict):
+                if "score" not in payload:
+                    raise ValueError(
+                        f"Judge JSON response must be an object containing numeric 'score': {text!r}"
+                    )
+                score = payload["score"]
+                if isinstance(score, bool) or not isinstance(score, (int, float)):
+                    raise ValueError(f"Judge JSON 'score' must be numeric: {text!r}")
+                return cls._validate_score(float(score), source="JSON")
+            # JSON numbers are valid legacy bare-score responses.
+            if isinstance(payload, (int, float)) and not isinstance(payload, bool):
+                return cls._validate_score(float(payload), source="bare numeric JSON")
+            raise ValueError(
+                f"Judge JSON response must be an object containing numeric 'score': {text!r}"
+            )
+
+        # Provider fallback: allow an explicitly labeled score.
+        labeled = cls._SCORE_PATTERN.search(raw)
+        if labeled:
+            return cls._validate_score(float(labeled.group(1)), source="labeled text")
+
+        # And a bare number for legacy/custom judges that still return one.
+        if cls._BARE_NUMBER_PATTERN.fullmatch(raw):
+            return cls._validate_score(float(raw), source="bare numeric text")
+
+        raise ValueError(
+            "Judge model response could not be parsed unambiguously. Expected JSON "
+            '{"score": <0..1>, "reasoning": "..."}, a labeled `score: 0.85`, '
+            f"or a bare number; got: {text!r}"
+        )
+
+    @staticmethod
+    def _strip_code_fence(text: str) -> str:
+        stripped = text.strip()
+        matched = _CLOSED_FENCE_RE.match(stripped)
+        if matched:
+            return matched.group(1).strip()
+        if stripped.startswith("```"):
+            lines = stripped.splitlines()
+            if len(lines) >= 2 and lines[0].lstrip().startswith("```"):
+                body = lines[1:-1] if lines[-1].strip() == "```" else lines[1:]
+                return "\n".join(body).strip()
+        return stripped
+
+    @classmethod
+    def _strip_think_and_fences(cls, text: str, *, strip_think: bool = True) -> str:
+        """Strip `<think>...</think>` reasoning blocks and surrounding Markdown code fences."""
+        cleaned = text.strip()
+        if strip_think:
+            cleaned = _THINK_BLOCK_RE.sub("", cleaned).strip()
+        cleaned = cls._strip_code_fence(cleaned)
+        if strip_think:
+            cleaned = _THINK_BLOCK_RE.sub("", cleaned).strip()
+        return cleaned
+
+    @staticmethod
+    def _validate_score(score: float, *, source: str) -> float:
+        if not math.isfinite(score) or not 0.0 <= score <= 1.0:
+            raise ValueError(
+                f"Judge {source} score must be finite and between 0.0 and 1.0; got {score!r}"
+            )
+        return score
+
+    @staticmethod
+    def _is_response_format_error(exc: Exception) -> bool:
+        message = str(exc).lower()
+        markers = (
+            "response_format",
+            "json_object",
+            "structured output",
+            "unsupported parameter",
+            "invalid parameter",
+        )
+        return any(marker in message for marker in markers)

@@ -1,0 +1,196 @@
+"""Native pytest assertion helpers for RAG and GraphRAG regression suites.
+
+Purpose:
+    Provides drop-in Python/pytest assertion gates (`assert_faithful`,
+    `assert_rag_quality`, `assert_graph_grounded`) that raise diagnostic
+    `AssertionError` messages without pulling heavy test-runner frameworks.
+Inputs:
+    Question, generated answer, retrieved context/metadata, threshold cutoffs,
+    and an optional `BaseJudgeBackend` (defaults to `LiteLLMJudge`).
+Outputs:
+    Returns the computed metric dictionary on pass; raises `AssertionError`
+    containing exact scores, thresholds, and failure diagnostics on fail.
+Architecture fit:
+    Lightweight CI testing interface over `RagEvaluator` and `GraphEvaluator`.
+    Note: public functions intentionally avoid the `test_` prefix so pytest does
+    not collect library helpers as test cases.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Optional
+
+from kalibrag.contracts.judge_backend import BaseJudgeBackend
+from kalibrag.evaluators.graph import GraphEvaluator
+from kalibrag.evaluators.rag import RagEvaluator
+
+
+def _resolve_rag_judge(
+    judge: Optional[BaseJudgeBackend],
+    eval_kwargs: dict[str, Any],
+) -> tuple[BaseJudgeBackend, dict[str, Any]]:
+    """Build or reuse a judge backend and split evaluator-specific kwargs."""
+    remaining = dict(eval_kwargs)
+    default_mode = getattr(judge, "faithfulness_mode", "strict") if judge is not None else "strict"
+    default_penalty = getattr(judge, "hallucination_penalty", 0.5) if judge is not None else 0.5
+    faithfulness_mode = str(remaining.pop("faithfulness_mode", default_mode))
+    hallucination_penalty = float(remaining.pop("hallucination_penalty", default_penalty))
+    metrics = remaining.pop("metrics", None)
+
+    if judge is None:
+        from kalibrag.judges.litellm_judge import LiteLLMJudge
+
+        model = str(remaining.pop("model", "gpt-4o-mini"))
+        judge = LiteLLMJudge(
+            model=model,
+            faithfulness_mode=faithfulness_mode,
+            hallucination_penalty=hallucination_penalty,
+            **remaining,
+        )
+    elif remaining:
+        raise TypeError(
+            f"Unexpected keyword argument(s): {', '.join(sorted(remaining))}"
+        )
+    return judge, {
+        "faithfulness_mode": faithfulness_mode,
+        "hallucination_penalty": hallucination_penalty,
+        "metrics": metrics,
+    }
+
+
+def assert_faithful(
+    question: str,
+    answer: str,
+    context: list[str],
+    threshold: float = 0.9,
+    judge: Optional[BaseJudgeBackend] = None,
+    **eval_kwargs: Any,
+) -> dict[str, float]:
+    """Assert that a RAG answer achieves faithfulness >= `threshold` against `context`."""
+    resolved_judge, ev_kwargs = _resolve_rag_judge(judge, eval_kwargs)
+    metrics = list(
+        ev_kwargs["metrics"]
+        or ["faithfulness", "claim_support_ratio", "contradiction_rate", "ungrounded_rate"]
+    )
+    evaluator = RagEvaluator(
+        judge=resolved_judge,
+        metrics=metrics,
+        faithfulness_mode=ev_kwargs["faithfulness_mode"],
+        hallucination_penalty=ev_kwargs["hallucination_penalty"],
+    )
+    meta: dict[str, Any] = {}
+    scores = evaluator.evaluate(
+        example_input=question,
+        output=answer,
+        reference=None,
+        context=context,
+        metadata=meta,
+    )
+    score = float(scores.get("faithfulness", 0.0))
+    if score < threshold:
+        diag = meta.get("rag_diagnostics") or {}
+        failure_mode = diag.get("failure_mode", "unknown")
+        proof = meta.get("faithfulness_proof") or {}
+        reasoning = proof.get("reasoning", "")
+        raise AssertionError(
+            f"Faithfulness {score:.4f} < threshold {threshold:.4f} "
+            f"(failure_mode={failure_mode}). {reasoning}".strip()
+        )
+    return scores
+
+
+def assert_rag_quality(
+    question: str,
+    answer: str,
+    context: list[str],
+    reference: Optional[str] = None,
+    min_faithfulness: float = 0.9,
+    min_relevancy: float = 0.7,
+    judge: Optional[BaseJudgeBackend] = None,
+    **eval_kwargs: Any,
+) -> dict[str, float]:
+    """Assert multi-dimensional RAG quality (`faithfulness` and `answer_relevancy`)."""
+    resolved_judge, ev_kwargs = _resolve_rag_judge(judge, eval_kwargs)
+    metrics = list(
+        ev_kwargs["metrics"]
+        or [
+            "faithfulness",
+            "answer_relevancy",
+            "context_precision",
+            "contradiction_rate",
+            "ungrounded_rate",
+        ]
+    )
+    evaluator = RagEvaluator(
+        judge=resolved_judge,
+        metrics=metrics,
+        faithfulness_mode=ev_kwargs["faithfulness_mode"],
+        hallucination_penalty=ev_kwargs["hallucination_penalty"],
+    )
+    meta: dict[str, Any] = {}
+    scores = evaluator.evaluate(
+        example_input=question,
+        output=answer,
+        reference=reference,
+        context=context,
+        metadata=meta,
+    )
+
+    failures: list[str] = []
+    if "faithfulness" in metrics:
+        faith = float(scores.get("faithfulness", 0.0))
+        if faith < min_faithfulness:
+            failures.append(f"faithfulness {faith:.4f} < {min_faithfulness:.4f}")
+    if "answer_relevancy" in metrics:
+        relevancy = float(scores.get("answer_relevancy", 0.0))
+        if relevancy < min_relevancy:
+            failures.append(f"answer_relevancy {relevancy:.4f} < {min_relevancy:.4f}")
+
+    if failures:
+        diag = meta.get("rag_diagnostics") or {}
+        mode = diag.get("failure_mode", "unknown")
+        raise AssertionError(
+            f"RAG quality assertion failed [{'; '.join(failures)}] (failure_mode={mode})."
+        )
+    return scores
+
+
+def assert_graph_grounded(
+    question: str,
+    answer: str,
+    context: Optional[list[str]] = None,
+    metadata: Optional[dict[str, Any]] = None,
+    min_utilization: float = 0.5,
+    min_connectivity: Optional[float] = None,
+    judge: Optional[BaseJudgeBackend] = None,
+) -> dict[str, float]:
+    """Assert GraphRAG grounding utilization and optional subgraph connectivity."""
+    requested = ["graph_utilization_rate", "abstained", "subgraph_connectivity"]
+    evaluator = GraphEvaluator(judge=judge, metrics=requested)
+    scores = evaluator.evaluate(
+        example_input=question,
+        output=answer,
+        reference=None,
+        context=context,
+        metadata=metadata,
+    )
+
+    failures: list[str] = []
+    util = scores.get("graph_utilization_rate")
+    if util is None or float(util) < min_utilization:
+        failures.append(
+            f"graph_utilization_rate={util} < min_utilization {min_utilization:.4f}"
+        )
+
+    if min_connectivity is not None:
+        conn = scores.get("subgraph_connectivity")
+        if conn is None or float(conn) < min_connectivity:
+            failures.append(
+                f"subgraph_connectivity={conn} < min_connectivity {min_connectivity:.4f}"
+            )
+
+    if failures:
+        raise AssertionError(
+            f"Graph grounding assertion failed: {'; '.join(failures)}."
+        )
+    return scores

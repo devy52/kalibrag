@@ -1,0 +1,115 @@
+"""HTTP endpoint System-Under-Test (SUT) adapter for KalibRAG.
+
+Purpose:
+    Calls a live REST / FastAPI RAG or GraphRAG endpoint over HTTP(S) using standard-library
+    `urllib.request` (sync) and `asyncio.to_thread` (async), mapping JSON response fields
+    into KalibRAG's canonical `AdapterResponse(output, context, latency_ms, metadata)`.
+Inputs:
+    - url: Target HTTP(S) endpoint URL (required).
+    - method: HTTP method (default: `"POST"`).
+    - headers: Optional dict of HTTP request headers.
+    - timeout: Request timeout in seconds (default: `60.0`).
+    - input_key: JSON request key for the question/query string (default: `"query"`).
+    - output_key: JSON response key for the generated answer string (default: `"answer"`).
+    - context_key: JSON response key for retrieved context chunks (default: `"context"`).
+Outputs:
+    - `AdapterResponse` containing `output`, `context`, `latency_ms`, and `metadata`.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+import urllib.request
+from typing import Any, Optional
+
+from kalibrag.contracts.adapter import AdapterResponse, BaseAdapter
+
+
+class HttpAdapter(BaseAdapter):
+    """Adapter that queries a live HTTP/REST RAG or GraphRAG service."""
+
+    def __init__(
+        self,
+        url: str,
+        method: str = "POST",
+        headers: Optional[dict[str, str]] = None,
+        timeout: float = 60.0,
+        input_key: str = "query",
+        output_key: str = "answer",
+        context_key: str = "context",
+        include_metadata: bool = False,
+        extra_payload: Optional[dict[str, Any]] = None,
+    ) -> None:
+        if not url or not str(url).strip():
+            raise ValueError("HttpAdapter requires a non-empty `url`.")
+        self.url = str(url).strip()
+        self.method = method.upper().strip()
+        self.headers = {"Content-Type": "application/json", **(headers or {})}
+        self.timeout = float(timeout)
+        self.input_key = input_key
+        self.output_key = output_key
+        self.context_key = context_key
+        self.include_metadata = include_metadata
+        self.extra_payload = dict(extra_payload or {})
+
+    def _build_payload(self, example_input: str, metadata: Optional[dict[str, Any]]) -> bytes:
+        body: dict[str, Any] = {**self.extra_payload, self.input_key: example_input}
+        if self.include_metadata and metadata:
+            body["metadata"] = metadata
+        return json.dumps(body).encode("utf-8")
+
+    def _parse_response(self, raw_bytes: bytes, latency_ms: float) -> AdapterResponse:
+        text = raw_bytes.decode("utf-8", errors="replace").strip()
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError:
+            return AdapterResponse(output=text, context=None, latency_ms=latency_ms, metadata={})
+
+        if not isinstance(data, dict):
+            return AdapterResponse(output=str(data), context=None, latency_ms=latency_ms, metadata={})
+
+        output_val = (
+            data.get(self.output_key)
+            or data.get("output")
+            or data.get("answer")
+            or data.get("response")
+            or ""
+        )
+        ctx_val = data.get(self.context_key) or data.get("contexts") or data.get("retrieved_context")
+        if isinstance(ctx_val, str):
+            context_list: Optional[list[str]] = [ctx_val]
+        elif isinstance(ctx_val, list):
+            context_list = [str(c) for c in ctx_val]
+        else:
+            context_list = None
+
+        reserved = {self.output_key, self.context_key, "output", "answer", "response", "contexts", "retrieved_context"}
+        resp_meta = {k: v for k, v in data.items() if k not in reserved}
+        if isinstance(data.get("metadata"), dict):
+            resp_meta.update(data["metadata"])
+
+        return AdapterResponse(
+            output=str(output_val),
+            context=context_list,
+            latency_ms=latency_ms,
+            metadata=resp_meta,
+        )
+
+    def run(self, example_input: str, metadata: Optional[dict[str, Any]] = None) -> AdapterResponse:
+        payload = self._build_payload(example_input, metadata)
+        req = urllib.request.Request(
+            self.url,
+            data=payload,
+            headers=self.headers,
+            method=self.method,
+        )
+        started = time.monotonic()
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            raw_bytes = resp.read()
+        latency_ms = (time.monotonic() - started) * 1000.0
+        return self._parse_response(raw_bytes, latency_ms=latency_ms)
+
+    async def arun(self, example_input: str, metadata: Optional[dict[str, Any]] = None) -> AdapterResponse:
+        return await asyncio.to_thread(self.run, example_input, metadata)

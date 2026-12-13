@@ -1,0 +1,18 @@
+# Default KalibRAG evaluation configuration
+track:
+  - rag
+  - retrieval
+  - text_similarity
+dataset: examples/rag_example/dataset.jsonl
+adapter: static
+judge_backend: dummy
+judge_model: dummy
+faithfulness_mode: strict
+hallucination_penalty: 0.5
+max_concurrency: 2
+cache: true
+cache_dir: .kalibrag/cache
+save_run: true
+runs_dir: .kalibrag/runs
+reporter: json
+output: .kalibrag/latest_report.json

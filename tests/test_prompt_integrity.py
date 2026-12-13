@@ -1,0 +1,63 @@
+"""Prompt integrity and zero-leakage guardrails for `RagEvaluator`."""
+
+from __future__ import annotations
+
+from kalibrag.evaluators.rag import (
+    PROOF_PROMPT_VERSION,
+    RagEvaluator,
+    _PROOF_FAITHFULNESS_PROMPT,
+)
+from kalibrag.judges.dummy_judge import DummyJudgeBackend
+
+
+def test_proof_prompt_contains_no_benchmark_derived_examples() -> None:
+    assert PROOF_PROMPT_VERSION == "2.0.0"
+    leaked_phrases = (
+        "downtown Albany",
+        "Albany",
+        "Tasawwuf",
+        "armored heavy cavalry",
+        "temporarily locked",
+        "Form 1040",
+        "1040",
+        "born before 2000",
+        "has more than one species",
+        "based on a true story",
+        "anemia/disorder",
+    )
+    prompt_lower = _PROOF_FAITHFULNESS_PROMPT.lower()
+    for phrase in leaked_phrases:
+        assert phrase.lower() not in prompt_lower, f"Leaked benchmark phrase found in prompt: {phrase!r}"
+
+
+def test_prepare_context_text_strips_supporting_context_and_preserves_chunk_order() -> None:
+    evaluator = RagEvaluator(judge=DummyJudgeBackend())
+    chunks = [
+        "[DistractorDoc] Distractor passage first in retrieval order.",
+        "[GoldDoc] Actual evidence passage second in retrieval order.",
+    ]
+    metadata = {
+        "graph_facts_retrieved": [
+            "[graph] (:GoldDoc)-[:FACT]->(:SupportingContext)",
+            "[graph] (:Northbridge)-[:LOCATED_IN]->(:Riverland)",
+        ],
+        "retrieved_subgraph": {
+            "nodes": [
+                {"id": "GoldDoc", "properties": {"title": "GoldDoc", "supporting": True}},
+                {"id": "DistractorDoc", "properties": {"title": "DistractorDoc", "supporting": False}},
+            ],
+            "edges": [
+                {"source": "GoldDoc", "type": "FACT", "target": "SupportingContext"},
+                {"source": "Northbridge", "type": "LOCATED_IN", "target": "Riverland"},
+            ],
+        },
+    }
+
+    rendered = evaluator._prepare_context_text(chunks, metadata)
+
+    # Original retrieval order of text chunks must be preserved (no gold-first reordering)
+    assert rendered.index("[DistractorDoc]") < rendered.index("[GoldDoc]")
+    # Gold SupportingContext marker triples must be stripped before reaching the judge
+    assert "SupportingContext" not in rendered
+    # Legitimate domain graph triples remain formatted and appended
+    assert "(:Northbridge)-[:LOCATED_IN]->(:Riverland)" in rendered

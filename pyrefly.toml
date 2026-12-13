@@ -1,0 +1,3 @@
+python-interpreter = ".venv/Scripts/python.exe"
+project-includes = ["kalibrag", "tests"]
+project-excludes = ["docs", "web", "_local_archive", ".pytest_cache"]

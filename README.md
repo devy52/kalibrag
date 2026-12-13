@@ -1,0 +1,814 @@
+# kalibrag
+
+> **Repository navigation**: `docs/README.md` · `docs/PRD.md` · `docs/TRD.md` · `docs/ARCHITECTURE.md` · `docs/DESIGN.md` · `docs/FLOWS.md` · `docs/API-SPEC.md` · `docs/UI-SPEC.md` · `docs/GUARDRAILS.md` · `docs/ONTOLOGY.md` · `docs/CODEBASE_MAP.md` · `docs/DECISIONS.md` · `docs/TASKS.md` · `docs/TESTS-INSTRUCTIONS.md`
+
+A reusable evaluation framework for RAG, agentic, and LLM systems. Write one
+adapter and one dataset per project instead of a new eval suite every time.
+
+```bash
+$ kalibrag run --config config.yaml
+Aggregate scores:
+  faithfulness: 0.31
+  context_precision: 0.70
+  answer_relevancy: 0.43
+Report written to report.md
+```
+
+## Why
+
+Different systems need different tests — a RAG pipeline needs faithfulness
+and context precision, a summarizer needs ROUGE/style checks, a coding agent
+needs pass@k. One static test suite can't cover all of that. But the
+*harness* around those tests — loading a dataset, calling your system,
+scoring it, aggregating results, writing a report — is identical every time.
+kalibrag is that harness, with the track-specific logic as swappable pieces.
+
+## Install
+
+```bash
+pip install kalibrag
+```
+
+For additional Ragas-backed RAG metrics on top of the built-in ones, see
+[Optional: Ragas-backed evaluator](#optional-ragas-backed-rag-evaluator).
+
+## Documentation & Service Architecture
+
+Engineering, API, UI, security, and architecture documentation lives in the source repository under `docs/`:
+- `docs/README.md` — Documentation hub and system context.
+- `docs/PRD.md` & `docs/TRD.md` — Product requirements, stack constraints, and scoring formulas.
+- `docs/ARCHITECTURE.md`, `docs/DESIGN.md`, & `docs/FLOWS.md` — Core + Evaluation-as-a-Service architecture, ORM schema, and execution flows.
+- `docs/API-SPEC.md`, `docs/UI-SPEC.md`, `docs/GUARDRAILS.md`, & `docs/ONTOLOGY.md` — REST API contract, dashboard UI spec, SSRF/RCE/BYOK guardrails, and metric ontology.
+- `docs/TESTS-INSTRUCTIONS.md` & `docs/VALIDATION_PLAN.md` — Local test, type-check, and verification instructions.
+
+---
+
+## Getting started, step by step
+
+This walks through everything needed to evaluate a real project, in order.
+Each step says exactly what file to create and what goes in it.
+
+### 1. Install kalibrag into your project's environment
+
+```bash
+pip install -e /path/to/kalibrag      # from this package, before it's on PyPI
+# or, once published:
+pip install kalibrag
+```
+
+Do this inside the virtualenv your project already uses (or a fresh one —
+kalibrag only needs to be able to reach your system, not live inside its
+codebase). If your project is in a different language (e.g. TypeScript),
+kalibrag still runs as its own Python process alongside it — see step 3.
+
+For a fully pinned development/optional-framework environment, the checked-in
+[`constraints.txt`](constraints.txt) captures the exact dependency set that was
+jointly verified with `pip check` (Python 3.12):
+```bash
+pip install -c constraints.txt -e ".[dev,ragas,text-metrics]"
+```
+The direct-dependency ranges in `pyproject.toml` intentionally have upper
+ceilings, while `constraints.txt` pins the transitive set for reproducibility.
+
+### 2. Build a dataset
+
+Create a file, e.g. `dataset.jsonl` — one JSON object per line. This is the
+set of inputs you're going to test your system against. Full field
+reference is in [Dataset format](#dataset-format) below; minimally, each
+line needs an `input`.
+
+```json
+{"input": "What is our refund policy for orders over 30 days?", "context": ["Refunds are accepted within 30 days of purchase with a receipt."], "metadata": {"precomputed_output": "Refunds are accepted within 30 days of purchase."}}
+```
+
+Start with 10-20 real cases if you have them (logs, saved traces, support
+tickets) rather than inventing synthetic ones — real examples surface real
+weaknesses; made-up ones tend to just confirm what you already believed.
+
+### 3. Write an adapter for your system
+
+This is the one piece of code that's specific to your project. It's a small
+class with one method: take an input, return your system's output as text.
+Full contract details are in [Adapter format](#adapter-format) below.
+
+**If your system is a live Python function or class:**
+```python
+# my_adapter.py — lives in YOUR project's repo, not kalibrag's
+from kalibrag.contracts.adapter import BaseAdapter
+from my_project.pipeline import answer_query   # your actual entrypoint
+
+class MyAdapter(BaseAdapter):
+    def run(self, example_input, metadata=None):
+        return answer_query(example_input)
+```
+
+**If your system is a service reachable over HTTP (any language, including
+TypeScript/Node):**
+```python
+import httpx
+from kalibrag.contracts.adapter import BaseAdapter
+
+class MyAdapter(BaseAdapter):
+    def __init__(self, base_url="http://localhost:3000/api/query"):
+        self.base_url = base_url
+
+    def run(self, example_input, metadata=None):
+        response = httpx.post(self.base_url, json={"query": example_input}, timeout=30)
+        return response.json()["answer"]
+```
+
+**If you already have (input, output) pairs generated offline** (exported
+logs, a batch you ran manually) — skip writing an adapter entirely. Put the
+output in each dataset example's `metadata.precomputed_output` and use the
+built-in `static` adapter (see [Dataset format](#dataset-format)).
+
+### 4. Write a config file
+
+Create `config.yaml` in your project directory (or see the ready-to-run
+smoke configs [`config.yaml`](config.yaml) and
+[`examples/rag_example/config.yaml`](examples/rag_example/config.yaml) —
+`EvalConfig.from_yaml()` resolves a relative `dataset` path against the config
+file's parent directory if it exists there, and otherwise against your current
+working directory). Full field reference is in [Config format](#config-format)
+below.
+
+```yaml
+track: rag                  # rag | graph | retrieval | text_similarity | generic — see "Which track?" below
+dataset: dataset.jsonl
+adapter: my_adapter:MyAdapter
+judge_backend: dummy        # synthetic offline smoke check — no API key needed, see step 5
+judge_model: dummy
+```
+
+The bundled zero-key example at
+[`examples/rag_example/config.yaml`](examples/rag_example/config.yaml) is
+different: it uses `recorded_judge:RecordedJudge` (resolved from the config
+file's directory) to replay recorded judge payloads from
+`tests/fixtures/golden_judge_responses.json`. That exercises the real RAG
+prompt and claim-proof parser end to end without pretending the synthetic
+`dummy` score is a quality measurement. Run it from the repository root:
+`kalibrag run --config examples/rag_example/config.yaml`.
+
+**Which track?** Use `rag` if your system retrieves text context before
+answering (`faithfulness`, `context_precision`, `answer_relevancy`), and add
+`graph` for GraphRAG subgraphs/triples. Use `generic` otherwise (overall
+quality and fluency). See [Metric reference](#metric-reference) for deterministic
+built-ins — `text_similarity` (requires a `reference`) and `retrieval` (requires
+retrieved context) — and [Computing every possible metric](#computing-every-possible-metric)
+for running several evaluators together.
+
+### 5. Run it with the synthetic dummy judge first
+
+```bash
+kalibrag run --config config.yaml
+```
+
+`judge_backend: dummy` produces deterministic pseudo-scores with zero API
+calls and zero cost — the point of this first run isn't the numbers, it's
+confirming the whole pipeline actually works end to end (dataset loads,
+your adapter runs without errors, the report gets written) before you spend
+anything on real scoring. Those scores are a hash of the prompt, **not** a
+quality signal. If this run fails, the error is in your adapter or dataset,
+not in judging.
+
+### 6. Read the report
+
+Open the generated `report.md`. It's a full write-up: what was tested, how
+each metric is computed, and the complete per-example breakdown — not just
+the aggregate numbers the terminal showed you. See
+[Report formats](#report-formats) for what's in it and why.
+
+### 7. Switch to real scoring (the validated judge profile)
+
+Edit `config.yaml`:
+```yaml
+judge_backend: litellm
+judge_model: nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b
+judge_config:
+  temperature: 0.0
+  max_tokens: 8192
+  timeout: 180
+```
+Set the provider credential LiteLLM expects for that model —
+`NVIDIA_NIM_API_KEY` for the NVIDIA NIM endpoint — and run again:
+```bash
+kalibrag run --config config.yaml
+```
+This is the one judge profile exercised by the project's benchmark/audit
+work. Other LiteLLM model strings are supported mechanically, but their
+score distributions, JSON adherence, and failure modes are **not** validated
+by this release; treat them as bring-your-own-judge. The default
+`gpt-4o-mini` remains a compatibility fallback, not a validated profile.
+Now the scores mean something. Read the report again.
+
+`cost` in the report is the cost of your system-under-test adapter's LLM
+calls. Judge spend is tracked separately as `judge_usage` (live calls only;
+cache hits are not charged again) in the terminal summary, Markdown/HTML
+reports, saved runs, and the Python API. Provider-reported tokens are used
+when available; missing usage or unknown pricing is reported as
+missing/unpriced, never as zero spend.
+
+### 8. Set thresholds and gate CI on them
+
+Once you have real scores to use as a baseline, add:
+```yaml
+thresholds:
+  - metric: faithfulness
+    min: 0.8
+```
+Then in CI:
+```bash
+kalibrag assert --config config.yaml    # exits 1 on threshold or example-error failure
+```
+A prompt or model change that quietly tanks quality now fails the build
+instead of shipping. Errored examples fail by default even when no
+`max_error_rate` is set: unset means a 0.0 error budget, and
+`max_error_rate` is the explicit opt-in tolerance.
+
+### 9. Compare before/after a change
+
+Before changing a prompt or swapping a model, keep the current config.
+After the change, save a second copy and:
+```bash
+kalibrag compare --config-a before.yaml --config-b after.yaml
+```
+Gives you a direct score diff instead of eyeballing two separate reports.
+
+---
+
+## File formats
+
+### Dataset format
+
+A `.jsonl` file — one JSON object per line, no wrapping array, no commas
+between lines.
+
+|  Field  |  Type  |  Required  |  Meaning  |
+| ----- | ----- | ----- | ----- |
+| `input` | string | **yes** | What's given to your system. |
+| `reference` | string | no | A ground-truth answer. Required by `text_similarity`'s metrics; some other evaluators use it when present. |
+| `context` | list of strings | no | Retrieved passages — only relevant for RAG/retrieval tracks. Omit entirely for non-RAG evaluation. |
+| `metadata` | object | no | Anything else. Two reserved keys: `precomputed_output` (required for the built-in `static` adapter — see below) and `relevant_chunks` (required for `retrieval` track's `precision_at_k`/`recall_at_k`/`mrr` — a list of strings that must exactly match entries in `context` to count as relevant; see [Metric reference](#metric-reference)). |
+
+Full example using every field:
+```json
+{"input": "What year was the Eiffel Tower completed?", "reference": "1889", "context": ["The Eiffel Tower was completed in 1889 as the entrance arch for the 1889 World's Fair."], "metadata": {"precomputed_output": "It was completed in 1889.", "source": "faq_export_2026"}}
+```
+Minimal example (no live adapter needed — just scoring existing outputs):
+```json
+{"input": "What is your return policy?", "metadata": {"precomputed_output": "Returns are accepted within 30 days."}}
+```
+Blank lines are skipped. A malformed line fails loudly with the exact line
+number, not a silent skip.
+
+### Config format
+
+`config.yaml`, loaded by `EvalConfig.from_yaml`. Full field reference:
+
+| Field | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `track` | string, or list of strings | **yes** | — | Which evaluator(s) to run. Built-in: `rag`, `graph`, `retrieval`, `text_similarity`, `generic` (`ragas` too when `kalibrag[ragas]` + `openai` are installed). Or a dotted path to your own: `"my_eval:MyEvaluator"`. A list runs every one listed and merges their metrics — see [below](#computing-every-possible-metric). |
+| `dataset` | string | **yes** | — | Path to your `.jsonl` file. `EvalConfig.from_yaml()` resolves relative paths against the YAML config directory when present, falling back to your current working directory. |
+| `adapter` | string | **yes** | — | Built-in: `static`, `http`, `callable`. Or a dotted path to your own: `"my_adapter:MyAdapter"`. |
+| `adapter_config` | object | no | `{}` | Extra kwargs passed straight to your adapter's constructor, e.g. `{url: "..."}` (`http`) or `{fn: "pkg.mod:fn"}` (`callable`). |
+| `evaluator_config` | object | no | `{}` | Extra kwargs for the evaluator's constructor. Single `track`: flat kwargs. List `track`: keyed by track name, e.g. `{ragas: {ragas_model: gpt-4o-mini}}` — a track needing no extra config just omits its key. |
+| `metrics` | list of strings | no | `[]` (= evaluator defaults) | Restrict which metrics run, e.g. `[faithfulness]` to skip the others (note: opt-in metrics like `bleu`/`rouge_l`/`bert_score`/`embedding_similarity`, `context_recall`, `answer_correctness` run when explicitly listed). Applies independently to each evaluator when `track` is a list. |
+| `judge_backend` | string | no | `litellm` | Built-in: `litellm` (real scoring, any provider), `dummy` (synthetic offline smoke test, no API key), `ensemble` (multi-judge aggregation). Or a dotted path to your own `BaseJudgeBackend` (the bundled example uses `recorded_judge:RecordedJudge`, resolved from the config file's directory). |
+| `judge_model` | string | no | `gpt-4o-mini` | Any LiteLLM model string — only used by the `litellm` judge backend. |
+| `judge_config` | object | no | `{}` | Extra kwargs passed to the judge constructor (e.g. `temperature`, `timeout`, `max_tokens`). |
+| `ensemble_models` | list of strings \| null | no | `null` | Optional list of 2+ LiteLLM model IDs; overrides single `judge_backend` with `EnsembleJudge` and records `ensemble_agreement` (Cohen's $\kappa$ / Krippendorff's $\alpha$). |
+| `ensemble_aggregation` | string (`"mean"` \| `"median"` \| `"majority_vote"` \| `"weighted"`) | no | `"mean"` | Aggregation strategy across `ensemble_models`. |
+| `faithfulness_mode` | string (`"strict"` \| `"proportional"` \| `"penalized"`) | no | `"strict"` | `"strict"` applies a step-penalized binary-separation heuristic (`<= 0.45` whenever any claim is unsupported, separating `1.0` from `< 0.50` rather than estimating calibrated probabilities — use `IsotonicCalibrator` / `ConformalCalibrator` in `kalibrag.core.calibration` for probability calibration); `"proportional"` returns `supported / total`; `"penalized"` subtracts `hallucination_penalty * unsupported`. |
+| `hallucination_penalty` | float (`[0.0, 1.0]`) | no | `0.5` | Penalty weight $\alpha$ used when `faithfulness_mode: penalized`. |
+| `requests_per_minute` | float \| null | no | `null` | Optional RPM token-bucket rate limit across judge calls. |
+| `tokens_per_minute` | float \| null | no | `null` | Optional TPM token-bucket rate limit across judge calls. |
+| `max_concurrency` | integer (`>= 1`) | no | `1` | Number of dataset examples evaluated concurrently. Set `> 1` for parallel execution. |
+| `on_error` | string (`"record"` \| `"raise"`) | no | `"record"` | Isolate per-example adapter/evaluator failures (`"record"`) or fail fast on the first example error (`"raise"`). |
+| `max_error_rate` | float \| null | no | `null` (= `0.0`) | Explicit opt-in error tolerance in `[0.0, 1.0]`. Unset means no example errors are allowed. Errored examples fail both `kalibrag assert` (exit `1`) and `kalibrag run` (exit `3`) when the error rate exceeds this budget. |
+| `cache` | boolean | no | `true` | Enable SHA-256 disk caching in `cache_dir` (schema version `v2`, atomic temp-file writes). |
+| `cache_store_prompts` | boolean | no | `false` | Persist raw prompt text alongside `prompt_sha256` inside cache entries (disabled by default to avoid writing sensitive prompts in plaintext). |
+| `save_run` | boolean | no | `true` | Persist historical run JSON into `runs_dir` (`.kalibrag/runs`) for `kalibrag runs list` / `kalibrag diff`. |
+| `isolated` | boolean | no | `false` | When `true`, forces `cache: false` and `save_run: false` in one setting. |
+| `telemetry_output` | string \| null | no | `null` | Optional path to export OpenInference-compatible JSONL span traces. |
+| `reporter` | string | no | `markdown` | Built-in: `markdown`, `html`, `json`. |
+| `output` | string | no | `report.md` | Path the report gets written to. |
+| `thresholds` | list of `{metric, min?, max?, ...}` | no | `[]` | Used by `kalibrag assert` to gate CI (`min`/`max` for mean, plus optional `worst_case_*`, `tail_*`, `max_failure_rate`/`failure_below`). |
+
+Full annotated example:
+```yaml
+track: rag
+dataset: dataset.jsonl
+adapter: my_adapter:MyAdapter
+adapter_config:
+  base_url: "http://localhost:3000/api/query"
+metrics: [faithfulness, context_precision, answer_relevancy]   # omit this line entirely for "all metrics"
+judge_backend: litellm
+judge_model: gpt-4o-mini
+reporter: markdown
+output: report.md
+thresholds:
+  - metric: faithfulness
+    min: 0.8
+```
+
+### Adapter format
+
+A Python class in *your* project (never inside kalibrag itself), implementing
+one method. Returning a plain string remains fully supported:
+
+```python
+from kalibrag.contracts.adapter import BaseAdapter
+
+class MyAdapter(BaseAdapter):
+    def run(self, example_input: str, metadata: dict | None = None) -> str:
+        # call your system however it's actually invoked, return its output as text
+        ...
+```
+
+For RAG/GraphRAG systems, return `AdapterResponse` to expose the context actually
+retrieved at runtime:
+
+```python
+from kalibrag.contracts.adapter import AdapterResponse, BaseAdapter
+
+class MyAdapter(BaseAdapter):
+    def run(self, example_input: str, metadata: dict | None = None) -> AdapterResponse:
+        answer, chunks = my_system(example_input)
+        return AdapterResponse(
+            output=answer,
+            context=chunks,
+            metadata={"retrieval_mode": "hybrid"},
+        )
+```
+
+`example_input` is the dataset row's `input` field. `metadata` is that row's
+`metadata` object, if any. If `AdapterResponse.context` is provided, it takes
+precedence over the dataset row's static `context`; otherwise kalibrag falls back
+to the dataset context. `latency_ms` is optional — kalibrag measures adapter wall
+time automatically when it is omitted.
+
+Constructor args are up to you; whatever you put in config's
+`adapter_config` gets passed to them as keyword arguments.
+
+**Built-in adapters** — no custom subclass needed for common workflows:
+- `adapter: static` — reads `metadata.precomputed_output` from each dataset row and returns it directly (no `adapter_config` required).
+- `adapter: http` (`HttpAdapter`) — sends JSON requests to any REST/FastAPI endpoint (`adapter_config: {url: "http://localhost:3000/query", input_key: "query", output_key: "answer", context_key: "context"}`).
+- `adapter: callable` (`PythonCallableAdapter`) — wraps an in-process sync or async Python function (`adapter_config: {fn: "my_pkg.pipeline:answer_query"}`).
+
+---
+
+## Metric reference
+
+Every metric every built-in evaluator can compute, what it needs, and what
+it costs. "Cost" means LLM API calls — deterministic metrics are free and
+instant; judge-based ones cost one call per metric per example (except
+where noted as shared).
+
+### `track: rag` — LLM-judge, provider-agnostic via LiteLLM
+
+| Metric | Needs | Cost |
+|---|---|---|
+| `faithfulness` | `context` | 1 judge call |
+| `claim_support_ratio` | `context` | shares `faithfulness` call — free when requested together |
+| `contradiction_rate` | `context` | shares `faithfulness` call — intrinsic contradiction claim ratio |
+| `ungrounded_rate` | `context` | shares `faithfulness` call — extrinsic ungrounded claim ratio |
+| `context_precision` | `context` | 1 judge call |
+| `context_recall` | `context` + `reference` | 1 judge call (opt-in via `metrics`) |
+| `answer_relevancy` | nothing extra | 1 judge call |
+| `answer_correctness` | `reference` | 1 judge call (opt-in via `metrics`) |
+| `hallucination_rate` | `context` | shares the `faithfulness` call — free if you also request `faithfulness` |
+| `hallucination_span_f1` | `context` + `metadata.hallucination_spans` | shares `faithfulness` call — **experimental** character-level span F1 |
+
+> [!NOTE]
+> Character offsets and `hallucination_span_f1` are experimental
+> substring/n-gram/sentence-overlap localization, not model-proven
+> provenance. Use them as diagnostics, not release gates.
+
+> [!IMPORTANT]
+> The default `strict` faithfulness score is a **decision rule**, not a
+> calibrated probability. It deliberately separates fully supported answers
+> from answers with any unsupported claim. If you need probability estimates,
+> fit `IsotonicCalibrator` or `ConformalCalibrator` from
+> `kalibrag.core.calibration` on your own labelled data; kalibrag does not
+> silently calibrate the printed score.
+
+### `track: ragas` — same four metrics via peer-reviewed Ragas implementations, requires `pip install kalibrag[ragas]`
+
+Same names and requirements as `rag` above, computed by Ragas instead of
+kalibrag's hand-rolled prompts — see
+[Optional: Ragas-backed evaluator](#optional-ragas-backed-rag-evaluator) for
+the provider tradeoff.
+
+### `track: generic` — LLM-judge, any track without a specialized evaluator
+
+| Metric | Needs | Cost |
+|---|---|---|
+| `quality` | nothing (uses `reference` if present) | 1 judge call |
+| `fluency` | nothing | 1 judge call |
+
+### `track: text_similarity` — deterministic, requires `reference`
+
+| Metric | Needs | Cost |
+|---|---|---|
+| `exact_match` | `reference` | free, instant |
+| `f1` | `reference` | free, instant |
+| `bleu` | `reference` + `pip install kalibrag[text-metrics]` (opt-in) | free, instant |
+| `rouge_l` | `reference` + `pip install kalibrag[text-metrics]` (opt-in) | free, instant |
+| `bert_score` | `reference` + `pip install kalibrag[bertscore]` (opt-in) | PyTorch + model download |
+| `embedding_similarity` | `reference` (opt-in) | 1 embedding call (cheaper than a judge call, still an API call) |
+
+> Note: By default, `TextSimilarityEvaluator` runs strictly offline metrics (`exact_match`, `f1`) with zero network calls or optional packages. `bleu` and `rouge_l` (`pip install kalibrag[text-metrics]`), `bert_score` (`pip install kalibrag[bertscore]`, PyTorch + model download), and `embedding_similarity` (API call) are all opt-in and computed when explicitly listed in `metrics`.
+
+Examples with no `reference` score nothing for this track — not an error,
+just no signal to compare against.
+
+### `track: retrieval` — deterministic, no LLM calls at all
+
+| Metric | Needs | Cost |
+|---|---|---|
+| `precision_at_k` | `context` + `metadata.relevant_chunks` | free, instant |
+| `recall_at_k` | `context` + `metadata.relevant_chunks` | free, instant |
+| `mrr` | `context` + `metadata.relevant_chunks` | free, instant |
+| `ndcg_at_k` | `context` + `metadata.relevant_chunks` (optional graded `metadata.relevance_scores`) | free, instant |
+| `chunk_utilization` | `context` only | free, instant |
+
+`relevant_chunks` is a list of chunk strings or explicit provenance chunk IDs
+(e.g., exact text strings, `[chunk: <id>]`, `[chunk_...]`, `doc_...`, or token-bounded
+IDs) matched against `context`. Example:
+```json
+{"input": "...", "context": ["Paris is the capital of France.", "The Eiffel Tower is in Paris."], "metadata": {"relevant_chunks": ["Paris is the capital of France."]}}
+```
+Examples without `relevant_chunks` skip `precision_at_k`, `recall_at_k`, `mrr`, and `ndcg_at_k` silently — most
+datasets won't have ranked ground truth on day one, so this degrades
+gracefully rather than erroring.
+
+`chunk_utilization` needs no ground truth: it's a word-overlap heuristic
+between each retrieved chunk and the final output, approximating whether
+the generator actually used what was retrieved. Treat it as a rough signal,
+not a precise measure — it's lexical overlap, not semantic understanding.
+
+`ndcg_at_k` supports both binary relevance (via `metadata.relevant_chunks`) and graded relevance (via `metadata.relevance_scores` mapping chunk text to numeric gain). Citation coverage
+needs your system to emit citations in a specific parseable format, which
+varies per project — build it as a custom evaluator (see
+[Extending kalibrag](#extending-kalibrag)) once your citation format is
+settled, rather than kalibrag guessing at one.
+
+### `track: graph` — experimental GraphRAG relational diagnostics (deterministic + LLM judge)
+
+> [!WARNING]
+> The graph track is **experimental**. It normalizes caller-supplied
+> subgraphs, triples, and community metadata; it does not build, query, or
+> validate a GraphRAG index. Several metrics are lexical/heuristic
+> diagnostics. Do not use them as release gates or as evidence that your
+> GraphRAG system is grounded; pair them with retrieval and end-to-end answer
+> checks.
+
+| Metric | Needs | Cost |
+|---|---|---|
+| `graph_utilization_rate` | `context` (or `metadata.graph_facts_retrieved`) | free, deterministic |
+| `abstained` | `output` | free, deterministic |
+| `abstention_correct` | `metadata.answerable` | free, deterministic |
+| `community_coherence` | `context` (or `metadata.community_chunks` / `metadata.grouped_facts`) + judge | 1 judge call |
+| `global_diversity` | `output` | free, deterministic |
+| `entity_relation_coverage` | `reference` (or `metadata.gold_entities` / `metadata.gold_relations`) | free if sets provided, 1 judge call if unanchored |
+| `entity_coverage` | `metadata.gold_entities` (or `expected_entities`) | free, deterministic (omitted when absent) |
+| `subgraph_connectivity` | `metadata.retrieved_subgraph` / `nodes` + `edges` | free, deterministic (BFS LCC ratio) |
+| `multi_hop_path_coverage` | `metadata.gold_paths` + subgraph edges | free, deterministic |
+| `cypher_validity` | `metadata.cypher_queries` / `metadata.cypher` | free, deterministic |
+
+- `graph_utilization_rate`: computes the fraction of retrieved graph edges or facts utilized in the final output. Omitted on abstentions/pure refusals or when no graph facts were retrieved.
+- `abstained`: 1.0 if the model refused/abstained due to insufficient evidence without citing chunks or utilizing graph facts; 0.0 otherwise.
+- `abstention_correct`: 1.0 if model correctly abstained on unanswerable queries or answered answerable queries based on `metadata.answerable` (`1.0 if (abstained == True) == (answerable == False) else 0.0`); omitted if `answerable` is missing from metadata.
+- `community_coherence`: prompts the judge to evaluate whether a community summary coherently represents its grouped member chunks without apparent hallucination. Omitted if no judge is configured (`judge is None`).
+- `global_diversity`: evaluates distinct unigram and bigram coverage across distinct themes for global/aggregation queries. Note that `global_diversity` is a lexical heuristic whose value falls with answer length; don't gate CI on it alone.
+- `entity_relation_coverage`: compares extracted entities and relationships against gold reference sets or source reference text. Omitted when neither gold entities/relations nor reference/judge are available.
+
+> [!NOTE]
+> Report false-refusal rate separately from abstention rate; don't gate on `abstained` alone. A model that refuses all questions achieves an abstention rate of 1.0, but will score 0.0 on `abstention_correct` for all answerable queries.
+
+Context markers are configurable via constructor args or `evaluator_config`: `graph_fact_prefix` (default `"[graph]"`) and `community_report_prefix` (default `"Community Report"`).
+
+#### Graph track metadata keys
+
+| Key | Type | Metric | Description | Fallback |
+|---|---|---|---|---|
+| `graph_facts_retrieved` | list of strings | `graph_utilization_rate` | Graph statements/triplets retrieved for the query | Context lines matching `graph_fact_prefix` (default `[graph]`) or Cypher syntax |
+| `graph_facts_used` | list of strings | `graph_utilization_rate` | Retrieved facts explicitly cited or incorporated | Heuristic statement/entity matching against `output` |
+| `citations` | list of strings | `graph_utilization_rate`, `abstained` | Explicit citations present in output | Extracted from output via `[chunk_id]` bracketed syntax |
+| `answerable` | boolean | `abstention_correct` | Whether the question has sufficient evidence to answer | None (omits `abstention_correct` if missing) |
+| `route_taken` / `route` | string | `graph_utilization_rate` | Selected routing decision (`graph`, `both`, `vector`) | Inferred from presence of retrieved facts |
+| `expected_themes` / `communities` | list of strings | `global_diversity` | Expected thematic concepts or community labels | Lexical unigram/bigram diversity alone |
+| `community_summary` | string | `community_coherence` | Community summary text to evaluate | Generated `output` |
+| `community_chunks` / `grouped_facts` | list of strings | `community_coherence` | Member chunks synthesized into the summary | Context entries not starting with `community_report_prefix` |
+| `gold_entities` | list of strings | `entity_relation_coverage` | Ground truth entities expected in extraction | Evaluated against `reference` via judge |
+| `extracted_entities` | list of strings | `entity_relation_coverage` | Entities extracted by the system | Evaluated against `reference` via judge |
+| `gold_relations` | list of tuples / strings | `entity_relation_coverage` | Ground truth relationships expected | Evaluated against `reference` via judge |
+| `extracted_relations` | list of tuples / strings | `entity_relation_coverage` | Relationships extracted by the system | Evaluated against `reference` via judge |
+
+
+### Always present, any track: `latency_ms` and `cost`
+
+**`latency_ms`**:
+Wall-clock time for your adapter's `run()` call, in milliseconds — measures
+your system's response time, not evaluator overhead. Not a 0.0-1.0 score:
+shown in its own format in reports, no pass/fail marker, and gated with
+`max` (not `min`) in thresholds:
+```yaml
+thresholds:
+  - metric: latency_ms
+    max: 3000
+```
+
+**`cost`**:
+Estimated monetary cost of the system-under-test adapter's LLM generation
+calls (USD), computed via LiteLLM (`litellm.cost_per_token`) using
+`metadata.model` and token counts (`metadata.prompt_tokens` /
+`metadata.completion_tokens`), or directly from `metadata.cost`. It does
+**not** include judge spend. Omitted when no cost data is provided or when
+the model is unknown (no fabricated 0.0). Gated with `max` in thresholds:
+```yaml
+thresholds:
+  - metric: cost
+    max: 0.05
+```
+
+**Judge spend (`judge_usage`)**:
+Metered separately from adapter `cost` for live judge calls. It reports
+prompt/completion/total tokens and a best-effort estimated USD cost, and is
+surfaced in the CLI summary, Markdown/HTML reports, `RunStore` records, and
+`EvaluationResult.judge_usage`. Cache hits are not charged again; missing
+provider usage and unknown model pricing are reported as unavailable or
+unpriced, never as zero.
+
+---
+
+## Computing every possible metric
+
+Two independent knobs control this — use either or both:
+
+**Every metric one evaluator supports:** leave `metrics` out of config
+entirely (or set it to `[]`). This is already the default — you don't have
+to opt into it, you have to opt *out* by listing a subset.
+
+**Every metric from every evaluator you have:** set `track` to a list
+instead of a single name:
+```yaml
+track: [rag, ragas]         # requires: pip install kalibrag[ragas]
+```
+Every evaluator listed runs against the same dataset, and their scores are
+merged into one report — metric names get prefixed with the track name
+(`rag.faithfulness`, `ragas.faithfulness`) so two evaluators computing a
+metric with the same name never collide. This is how you see the hand-rolled
+RAG metrics *and* the peer-reviewed Ragas ones side by side, in one report,
+instead of picking one evaluator's view of the project.
+
+`evaluator_config` becomes nested in this mode — keyed by track name:
+```yaml
+track: [rag, ragas]
+evaluator_config:
+  ragas:
+    ragas_model: gpt-4o-mini
+    # "rag" needs no extra config, so it's simply omitted here
+```
+
+## Report formats
+
+The CLI's terminal output is always short — aggregate scores and the report
+path, nothing else. The report **file** is the full write-up:
+
+- **`markdown`** (default) — run metadata, a summary table, a methodology
+  section explaining how each metric is computed, and the complete,
+  untruncated per-example breakdown (input, output, reference, retrieved
+  context, scores). Meant to be read as documentation and diffed in a PR —
+  this is the git-diffable artifact the `compare` command is built around.
+- **`html`** — compact single-file visual summary with pass/fail coloring,
+  truncated cells. Good for a quick glance or a README screenshot.
+- **`json`** — raw per-example results, for piping into your own tooling.
+
+If a run used the `dummy` judge backend, the markdown report says so
+explicitly at the top — those scores are a deterministic test signal, not a
+real quality measurement. The bundled zero-key example instead replays
+recorded judge payloads through the real RAG parser; it is offline but still
+not a substitute for scoring your own data with a validated judge.
+
+The Markdown/HTML reports also show live judge token usage and estimated
+judge cost when a real judge backend was called. JSON reports keep
+per-example `metadata.judge_usage`; run-level usage is in saved runs and the
+Python API because the legacy JSON array shape stays unchanged.
+
+## CLI
+
+```bash
+# Core execution
+kalibrag run --config config.yaml                      # score a run, write report, and persist run
+kalibrag run --config config.yaml --isolated           # run in isolation: disables caching and run persistence
+kalibrag run --config config.yaml --no-cache           # run with fresh judge calls (no cache hits)
+kalibrag run --config config.yaml --no-save-run        # run without saving historical run record
+kalibrag run --config config.yaml --async --concurrency 4 --rpm 30 --tpm 100000
+kalibrag run --config config.yaml --faithfulness-mode penalized --hallucination-penalty 0.5
+
+# CI assertions
+kalibrag assert --config config.yaml                   # exit 1 on threshold or example-error failure (exit 2 config error)
+
+# Diffing & regression analysis
+kalibrag runs list                                     # list all saved historical runs
+kalibrag diff <run_id_a> <run_id_b>                    # compare two saved runs without re-executing
+kalibrag compare --config-a a.yaml --config-b b.yaml  # run two configs and diff scores
+
+# Cache management
+kalibrag cache clear                                   # clear all cached judge scores
+```
+
+Runtime override flags shared across `run`, `assert`, and `compare`:
+- `--faithfulness-mode {strict,proportional,penalized}` and `--hallucination-penalty FLOAT` (`[0.0, 1.0]`)
+- `--concurrency INT` (`>= 1`), `--async` (`Runner.arun` coroutine engine), `--rpm FLOAT`, `--tpm FLOAT`
+- `--isolated`, `--no-cache`, and `--no-save-run` (`run`)
+- **Exit codes**: `0` = success, `1` = `assert` threshold/error-budget failure, `2` = configuration error, `3` = `run` example-error gate failure (any errored example not permitted by `max_error_rate`) or execution error.
+
+## Caching & Isolated Execution
+
+To reduce remote LLM judge latency and API calls, evaluations cache judge scores by default:
+- **Location**: Cached as SHA-256 keyed JSON payloads in `.kalibrag/cache` (atomic temp-file writes, `CACHE_SCHEMA_VERSION = "v2"`, and `prompt_sha256` metadata by default; set `cache_store_prompts: true` to store raw prompt text).
+- **Invalidation**: Same schema version, judge model, backend, config fingerprint, and prompt reuse the cached evaluation.
+- **Disabling Cache**: Pass `--no-cache` via the CLI or set `cache: false` in YAML.
+- **Clearing Cache**: `kalibrag cache clear` removes all cached responses.
+
+### Single-Parameter Isolation (`isolated: true`)
+
+When testing a pipeline in complete isolation without reusing previous judge calls or writing run records to disk:
+```yaml
+# In config.yaml
+isolated: true    # Disables both cache and save_run in one setting
+```
+Or via the command line:
+```bash
+kalibrag run --config config.yaml --isolated
+```
+This single setting disables judge cache reuse and avoids saving run records to `.kalibrag/runs`.
+
+---
+
+## Run Storage & Historical Diffing (`kalibrag diff`)
+
+Every evaluation is saved by default to `.kalibrag/runs/<run_id>.json` (timestamped ID by default, or customized via `--run-id`). This enables offline comparative diffing without re-executing model calls:
+
+1. **List past runs**:
+   ```bash
+   kalibrag runs list
+   ```
+2. **Diff two runs**:
+   ```bash
+   kalibrag diff 2026-10-06_run_baseline 2026-10-07_run_candidate --regression-threshold 0.05
+   ```
+   Reports aggregate score shifts and lists any per-example regressions exceeding the threshold.
+
+To disable run saving for disposable or testing runs, set `save_run: false` or pass `--no-save-run`.
+
+## Optional: Ragas-backed RAG evaluator
+
+The built-in `rag` track uses hand-rolled LLM-judge prompts — reasonable,
+fully provider-agnostic, zero extra dependencies. For research-grade metrics
+instead, install the optional extra and switch tracks:
+
+```bash
+pip install kalibrag[ragas]
+```
+
+```yaml
+track: ragas          # instead of: rag — or track: [rag, ragas] for both, see above
+dataset: dataset.jsonl
+adapter: static
+metrics: [faithfulness, context_precision, answer_relevancy]
+evaluator_config:
+  ragas_model: gpt-4o-mini          # any OpenAI model; see provider note below
+  ragas_embedding_model: text-embedding-3-small
+```
+
+Same `BaseEvaluator` contract, same config shape — `evaluator_config` passes
+extra kwargs straight to the evaluator's constructor (mirrors `adapter_config`
+for adapters).
+
+**Provider note:** unlike the built-in `rag` track (fully provider-agnostic
+via LiteLLM), the ragas-backed evaluator manages its own LLM/embedding calls
+and defaults to OpenAI. For another provider, pass your own `ragas_client`
+via `evaluator_config`, pointed at any OpenAI-compatible endpoint — see
+[ragas's LLM Adapters guide](https://docs.ragas.io/en/stable/howtos/llm-adapters/).
+This is the real tradeoff of using ragas's metrics instead of kalibrag's own:
+less provider-agnostic, in exchange for peer-reviewed metric implementations.
+
+**Known current upstream issue (as of ragas 0.4.3):** a fresh `pip install
+ragas` pulls in the latest `langchain-community`, which has removed a module
+ragas still imports unconditionally — this breaks *all* of ragas on import,
+regardless of which provider you use. kalibrag's `ragas` extra pins
+`langchain-community<0.4` to work around it. If you see a `ModuleNotFoundError`
+mentioning `langchain_community.chat_models.vertexai` anyway, you've got an
+unpinned ragas install elsewhere in your environment — check
+[ragas's GitHub](https://github.com/vibrantlabsai/ragas) for a fix before
+assuming it's kalibrag's bug.
+
+## Python SDK (`kalibrag.api`)
+
+Run single- or multi-track evaluations and cross-framework comparisons programmatically:
+
+```python
+from kalibrag import aevaluate, compare, evaluate
+
+rows = [
+    {
+        "input": "What year was the Eiffel Tower completed?",
+        "context": ["The Eiffel Tower was completed in 1889."],
+        "reference": "1889",
+        "metadata": {"precomputed_output": "It was completed in 1889."},
+    }
+]
+
+result = evaluate(
+    rows,
+    track=["rag", "text_similarity"],
+    judge_backend="dummy",
+    judge_model="dummy",
+)
+print(result.aggregate)
+```
+
+- `evaluate(...)` / `await aevaluate(...)`: accept a `.jsonl` path, list of dicts, or list of `EvalExample`s, returning an `EvaluationResult` (`.aggregate`, `.per_example`, `.to_dataframe()`).
+- `compare(data, frameworks=None, ...)`: evaluates shared text-only contexts via `build_normalized_context(..., graph_evidence="none")` across installed frameworks (`kalibrag`, `ragas`, `deepeval`, `trulens`, `ragchecker`) and returns a `ComparisonResult`.
+
+## Statistical Calibration & Pytest CI Helpers
+
+- **Probability calibration & ARES PPI (`kalibrag.core.calibration`)**: `compute_brier_score`, `compute_ece`, `IsotonicCalibrator` (PAVA), `ConformalCalibrator` (marginal and Mondrian split conformal prediction sets), and `ppi_confidence_interval` are re-exported directly from `kalibrag`.
+- **Pytest helpers (`kalibrag.pytest_plugin`)**: import `assert_faithful` (`threshold=0.9`), `assert_rag_quality` (`min_faithfulness=0.9`, `min_relevancy=0.7`), and `assert_graph_grounded` (`min_utilization=0.5`, optional `min_connectivity`) for diagnostic CI test assertions.
+
+## Extending kalibrag
+
+Every piece is swappable the same way — a dotted path in config, pointing at
+a class in *your* repo:
+
+| Extension point | Contract | Config key |
+|---|---|---|
+| New track | `kalibrag.contracts.BaseEvaluator` | `track` |
+| Your own system | `kalibrag.contracts.BaseAdapter` | `adapter` |
+| Custom judge logic | `kalibrag.contracts.BaseJudgeBackend` | `judge_backend` |
+| Custom output format | `kalibrag.contracts.BaseReporter` | `reporter` |
+
+Each contract has exactly one required method. Implement it, reference it by
+dotted path, done. Dotted paths are resolved with the config file's own
+directory on `sys.path`, so an extension module can sit next to
+`config.yaml` even when kalibrag is launched through its console script from
+another working directory.
+
+```python
+# my_eval.py
+from kalibrag.contracts.evaluator import BaseEvaluator
+
+class SummarizationEvaluator(BaseEvaluator):
+    METRIC_DESCRIPTIONS = {"length_ratio": "Output length / reference length."}  # optional, shows up in the report
+
+    def __init__(self, judge, metrics=None):
+        self.judge = judge
+
+    def evaluate(self, example_input, output, reference, context, metadata):
+        # your metrics here — length ratio, ROUGE against reference, a
+        # judge call via self.judge.score(prompt), whatever the track needs
+        ...
+```
+```yaml
+track: my_eval:SummarizationEvaluator
+```
+
+### Why no plugin ecosystem (entry-points, `pip install kalibrag-*`)
+
+On purpose. Auto-discovered third-party packages mean kalibrag ends up
+implicitly responsible for other people's code breaking on a new release —
+that's not sustainable for a project maintained by one person. Dotted-path
+config gives you the same practical extensibility (write a class, point
+config at it) without kalibrag ever importing code it doesn't own. If you
+want to share an evaluator, publish it as a normal package and tell people
+its dotted path.
+
+## Contract stability
+
+`BaseEvaluator`, `BaseAdapter`, `BaseJudgeBackend`, and `BaseReporter` each
+still have one required method, but the package is **pre-1.0 and the
+contracts are still evolving**. Required signatures have changed before and
+may change again before 1.0. Pin the kalibrag version used by your project,
+keep custom extensions small, and read the release notes when upgrading.
+There is no frozen 1.x compatibility promise yet.
+
+## Status
+
+Active (`v0.3.1`) — six built-in evaluation tracks (`rag`, `graph`,
+`retrieval`, `text_similarity`, `generic`, plus optional `ragas`), three
+built-in adapters (`static`, `http`, `callable`), `EnsembleJudge`,
+separate judge-usage metering, standalone statistical calibration/PPI,
+OpenInference telemetry, and the `pytest` CI assertion plugin. The graph track
+and span-offset metrics are experimental diagnostics, not release gates.
+
+## Contributing
+
+Issues and PRs welcome. No SLA on response time — this is maintained by one
+person alongside other work.
+
+## License
+
+MIT — see [`LICENSE`](LICENSE).

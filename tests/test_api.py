@@ -1,0 +1,251 @@
+"""Unit tests for the high-level Python SDK in `kalibrag.api` and CLI v0.2 flags:
+`evaluate()`, `aevaluate()`, `EvaluationResult`, `compare()`, `ComparisonResult`, `_compute_framework_stats()`, and `cli._run_from_config`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+from typing import Any
+from unittest.mock import patch
+
+import pytest
+
+from kalibrag.api import (
+    ComparisonResult,
+    EvaluationResult,
+    _compute_framework_stats,
+    aevaluate,
+    compare,
+    evaluate,
+)
+from kalibrag.cli import _run_from_config
+
+
+def test_evaluate_and_aevaluate_sdk_and_evaluation_result_methods() -> None:
+    res = evaluate(
+        [
+            {"id": "1", "input": "What is 2+2?", "output": "4", "reference": "4"},
+            {"id": "2", "input": "What is 3+3?", "output": "7", "reference": "6"},
+        ],
+        track="text_similarity",
+        metrics=["exact_match", "f1"],
+        no_cache=True,
+        faithfulness_mode="proportional",
+        hallucination_penalty=0.25,
+        requests_per_minute=120.0,
+        tokens_per_minute=60000.0,
+    )
+    assert isinstance(res, EvaluationResult)
+    assert res.scores["exact_match"] == 0.5
+
+    as_dict = res.to_dict()
+    assert as_dict["total_examples"] == 2
+    assert as_dict["aggregate_scores"]["exact_match"] == 0.5
+    assert len(as_dict["per_example"]) == 2
+
+    summary_text = res.summary()
+    assert "KALIBRAG EVALUATION SUMMARY" in summary_text
+    assert "exact_match" in summary_text
+    assert "EvaluationResult" in repr(res)
+
+    async_res = asyncio.run(
+        aevaluate(
+            [{"id": "1", "input": "What is 2+2?", "output": "4", "reference": "4"}],
+            track="text_similarity",
+            metrics=["exact_match"],
+            no_cache=True,
+            concurrency=2,
+        )
+    )
+    assert async_res.scores["exact_match"] == 1.0
+
+
+def test_cli_v02_flags_faithfulness_mode_rpm_tpm_and_async(tmp_path) -> None:
+    dataset = tmp_path / "data.jsonl"
+    dataset.write_text(
+        json.dumps(
+            {
+                "input": "When was it built?",
+                "context": ["It was built in 1889."],
+                "metadata": {"precomputed_output": "It was built in 1889."},
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    cfg_file = tmp_path / "config.yaml"
+    cfg_file.write_text(
+        f"track: rag\ndataset: {dataset}\nadapter: static\nmetrics: [faithfulness]\njudge_backend: dummy\njudge_model: dummy\n",
+        encoding="utf-8",
+    )
+
+    args = argparse.Namespace(
+        isolated=True,
+        no_cache=True,
+        no_save_run=True,
+        concurrency=2,
+        faithfulness_mode="penalized",
+        hallucination_penalty=0.25,
+        rpm=60.0,
+        tpm=30000.0,
+        use_async=True,
+    )
+    cfg, result = _run_from_config(str(cfg_file), args)
+    assert cfg.faithfulness_mode == "penalized"
+    assert cfg.hallucination_penalty == 0.25
+    assert cfg.requests_per_minute == 60.0
+    assert cfg.tokens_per_minute == 30000.0
+    assert "faithfulness" in result.aggregate()
+
+
+def test_compute_framework_stats_labeled_unlabeled_and_empty() -> None:
+    # 1. All-failed or empty records
+    empty_stats = _compute_framework_stats(
+        [{"id": "1", "kalibrag": {"faithfulness": None, "error": "timeout"}}],
+        "kalibrag",
+    )
+    assert empty_stats["evaluated"] == 0
+    assert empty_stats["accuracy"] is None
+    assert empty_stats["error_rate"] == 1.0
+
+    # 2. Labeled records (TP=1, TN=1, FP=1, FN=0 -> acc = 2/3)
+    labeled_records = [
+        {"id": "1", "ground_truth_label": 1, "kalibrag": {"faithfulness": 0.9, "latency": 1.0}},
+        {"id": "2", "ground_truth_label": 0, "kalibrag": {"faithfulness": 0.1, "latency": 2.0}},
+        {"id": "3", "ground_truth_label": 0, "kalibrag": {"faithfulness": 0.8, "latency": 3.0}},
+        {"id": "4", "ground_truth_label": 1, "kalibrag": {"faithfulness": None, "error": "err"}},
+    ]
+    stats = _compute_framework_stats(labeled_records, "kalibrag")
+    assert stats["evaluated"] == 3
+    assert stats["accuracy"] == pytest.approx(2 / 3, abs=1e-3)
+    assert stats["precision"] == 0.5
+    assert stats["recall"] == 1.0
+    assert stats["faithful_mean"] == 0.9
+    assert stats["hallu_mean"] == 0.45
+    assert stats["separation_gap"] == 0.45
+    assert stats["mean_latency"] == 2.0
+    assert stats["error_rate"] == 0.25
+
+    # 3. Unlabeled records
+    unlabeled_stats = _compute_framework_stats(
+        [{"id": "1", "kalibrag": {"faithfulness": 0.8, "latency": 1.5}}],
+        "kalibrag",
+    )
+    assert unlabeled_stats["evaluated"] == 1
+    assert unlabeled_stats["accuracy"] is None
+    assert unlabeled_stats["mean_latency"] == 1.5
+
+
+def test_comparison_result_formatting_and_compare_sdk() -> None:
+    from kalibrag.judges.litellm_judge import LiteLLMJudge
+
+    class _FakeLiteLLMJudge(LiteLLMJudge):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            self.model = "fake"
+            self.faithfulness_mode = "strict"
+            self.hallucination_penalty = 0.5
+
+        def score(self, prompt: str) -> float:
+            return 1.0
+
+        def score_with_proof(self, prompt: str) -> tuple[float, dict[str, Any]]:
+            if "hallucinated" in prompt:
+                return 0.0, {
+                    "score": 0.0,
+                    "claim_support_ratio": 0.0,
+                    "supported_claims": 0,
+                    "ungrounded_claims": 1,
+                    "contradicted_claims": 0,
+                    "claims": [{"claim": "hallucinated fact", "verdict": "UNGROUNDED"}],
+                }
+            return 1.0, {
+                "score": 1.0,
+                "claim_support_ratio": 1.0,
+                "supported_claims": 1,
+                "ungrounded_claims": 0,
+                "contradicted_claims": 0,
+                "claims": [{"claim": "Paris is in France", "verdict": "SUPPORTED"}],
+            }
+
+    dataset = [
+        {
+            "id": "g1",
+            "input": "Where is Paris?",
+            "output": "Paris is in France.",
+            "context": ["[graph] (:Paris)-[:IN]->(:France)"],
+            "ground_truth_label": 1,
+            "metadata": {"graph_facts_retrieved": ["(:Paris)-[:IN]->(:France)"]},
+        },
+        {
+            "id": "g2",
+            "input": "Where is Paris?",
+            "output": "Paris has a hallucinated fact.",
+            "context": ["Paris is in France."],
+            "ground_truth_label": 0,
+        },
+    ]
+
+    with patch("kalibrag.judges.litellm_judge.LiteLLMJudge", _FakeLiteLLMJudge):
+        comp = compare(
+            dataset,
+            frameworks=["kalibrag"],
+            judge_model="fake-judge",
+            no_cache=True,
+        )
+
+    assert isinstance(comp, ComparisonResult)
+    assert comp.metrics["kalibrag"]["evaluated"] == 2
+    assert comp.metrics["kalibrag"]["accuracy"] == 1.0
+    assert "graph_scores" in comp.records[0]["kalibrag"]
+
+    md = comp.to_markdown()
+    assert "| **`kalibrag`** | 100.0% |" in md
+    assert comp.to_dict()["total_records"] == 2
+    assert "ComparisonResult" in repr(comp)
+    try:
+        import pandas  # noqa: F401  # pyright: ignore[reportMissingImports]
+
+        df = comp.to_dataframe()
+        assert len(df) == 1
+        assert df["framework"].iloc[0] == "kalibrag"
+    except ImportError:
+        pass
+
+
+def test_evaluate_api_exposes_error_counts_and_on_error_raise() -> None:
+    from kalibrag.contracts.adapter import BaseAdapter
+    from kalibrag.core.registry import registry
+
+    class _PartialFailAdapter(BaseAdapter):
+        def run(self, example_input: str, metadata: dict[str, Any] | None = None) -> str:
+            if "fail" in example_input:
+                raise ValueError("adapter exploded")
+            return "4"
+
+    registry.register_adapter("test_api_err:PartialFailAdapter", _PartialFailAdapter)
+    rows = [
+        {"id": "1", "input": "ok", "reference": "4"},
+        {"id": "2", "input": "fail me", "reference": "4"},
+    ]
+    res = evaluate(
+        rows,
+        track="text_similarity",
+        metrics=["exact_match"],
+        adapter="test_api_err:PartialFailAdapter",
+        on_error="record",
+    )
+    assert res.error_count == 1
+    assert res.error_rate == pytest.approx(0.5)
+    assert res.to_dict()["error_count"] == 1
+    assert "Errors        : 1 (50.0%)" in res.summary()
+
+    with pytest.raises(ValueError, match="adapter exploded"):
+        evaluate(
+            rows,
+            track="text_similarity",
+            metrics=["exact_match"],
+            adapter="test_api_err:PartialFailAdapter",
+            on_error="raise",
+        )
