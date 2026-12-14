@@ -1,7 +1,7 @@
 name: Metric Disagreement
 description: Report a case where a KalibRAG score or proof looks wrong or misleading
 title: "[Metric]: "
-labels: ["metrics"]
+labels: ["triage", "metrics"]
 body:
   - type: markdown
     attributes:
@@ -11,7 +11,7 @@ body:
     id: kalibrag_version
     attributes:
       label: KalibRAG version
-      placeholder: "0.3.5"
+      placeholder: "0.3.6"
     validations:
       required: true
   - type: input
@@ -61,3 +61,12 @@ body:
       render: shell
     validations:
       required: true
+  - type: checkboxes
+    id: safety_check
+    attributes:
+      label: Before submitting
+      options:
+        - label: This is not a security vulnerability or data leak (report those privately via Security Advisories).
+          required: true
+        - label: I removed all API keys, bearer tokens, and private/proprietary document content.
+          required: true

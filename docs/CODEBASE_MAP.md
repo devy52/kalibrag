@@ -8,8 +8,10 @@
 kalibrag/
 ├── .github/
 │   ├── ISSUE_TEMPLATE/
-│   │   ├── bug_report.yml              # Structured bug report form (version, OS, framework, repro, redacted logs)
-│   │   ├── config.yml                  # Disables blank issues; routes security reports privately
+│   │   ├── beta_feedback.yml           # General-purpose beta test feedback form (`triage`, `beta-feedback`)
+│   │   ├── bug_report.yml              # Structured bug report form (version, OS, severity, framework, repro, redacted logs)
+│   │   ├── config.yml                  # Disables blank issues; routes security privately & Q&A to Discussions
+│   │   ├── docs_or_other.yml           # Documentation, packaging, example, and general non-bug issue form
 │   │   ├── feature_request.yml         # Feature request form
 │   │   ├── integration_failure.yml     # Framework integration failure form (LangChain/LlamaIndex/Haystack/API)
 │   │   ├── metric_disagreement.yml     # Metric scoring/proof disagreement form
@@ -17,6 +19,7 @@ kalibrag/
 │   └── workflows/
 │       ├── ci.yml                      # GitHub Actions CI matrix (Python 3.10–3.13, optional extras, security/packaging audits)
 │       ├── publish.yml                 # PyPI & TestPyPI Trusted Publishing workflow (`workflow_dispatch` manual trigger only)
+│       ├── stale-needs-repro.yml       # Auto-warns (7d) and closes (14d) issues labeled `needs-repro`
 │       └── testpypi-smoke.yml          # Cross-OS (Ubuntu/Windows/macOS x Python 3.10–3.13) & real-framework TestPyPI smoke matrix
 ├── SECURITY.md                         # Private vulnerability disclosure policy & public issue redaction rules
 ├── pyproject.toml                      # Package metadata (`kalibrag`), dependencies, `[audit]`/`[dev]`/`[ragas]`/`[text-metrics]` extras, pytest config

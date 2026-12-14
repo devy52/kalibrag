@@ -4,7 +4,7 @@
 
 ## Current State / Next Step
 
-- **Current State**: `kalibrag v0.3.6` committed and pushed to `origin/main` (`pyproject.toml`, `kalibrag/__init__.py`, `CHANGELOG.md`, `ADR-010`, `dist/kalibrag-0.3.6-py3-none-any.whl`, `dist/kalibrag-0.3.6.tar.gz`, `_local_archive/kalibrag_v0.3.6_audit_bundle.zip` + `.sha256`; old `0.3.4`/`0.3.5` bundles and dists removed), incorporating telemetry threshold propagation (`ADR-009`), cross-OS TestPyPI smoke workflow (`.github/workflows/testpypi-smoke.yml`), integration/metric-correctness/resilience suites, and RepoSage field-audit fixes (`ADR-010`).
+- **Current State**: `kalibrag v0.3.6` committed and pushed to `origin/main` (`pyproject.toml`, `kalibrag/__init__.py`, `CHANGELOG.md`, `ADR-010`, `dist/kalibrag-0.3.6-py3-none-any.whl`, `dist/kalibrag-0.3.6.tar.gz`, `_local_archive/kalibrag_v0.3.6_audit_bundle.zip` + `.sha256`; old `0.3.4`/`0.3.5` bundles and dists removed), incorporating telemetry threshold propagation (`ADR-009`), cross-OS TestPyPI smoke workflow (`.github/workflows/testpypi-smoke.yml`), integration/metric-correctness/resilience suites, and RepoSage field-audit fixes (`ADR-010`). Also committed and pushed updated `.github/ISSUE_TEMPLATE/` (Discussions routing, `beta_feedback.yml`, `docs_or_other.yml`, `triage` labels, severity & safety checks), expanded `SECURITY.md` (supported versions + response SLAs), and `.github/workflows/stale-needs-repro.yml`.
 - **Next Step**: Run `publish.yml` (`target=testpypi` -> `testpypi-smoke.yml` `version=0.3.6`), and cut `v0.3.6` on PyPI once smoke checks pass. On every future version bump: bump version, sync docs, rebuild `dist/` + audit bundle, delete old bundles/dists, and commit & push to `origin/main`.
 
 ---

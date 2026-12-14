@@ -1,0 +1,27 @@
+name: Stale Needs-Repro Cleanup
+
+on:
+  schedule:
+    - cron: "0 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+jobs:
+  stale:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/stale@v9
+        with:
+          only-labels: "needs-repro"
+          days-before-issue-stale: 7
+          days-before-issue-close: 7
+          close-issue-reason: "not_planned"
+          days-before-pr-stale: -1
+          days-before-pr-close: -1
+          remove-stale-when-updated: true
+          stale-issue-message: |
+            This issue is marked `needs-repro` and has had no activity for 7 days. Please share a minimal reproducible example so we can investigate, otherwise it will be closed as `not planned` in 7 days (you can reopen it anytime once reproduction details are added).
+          close-issue-message: |
+            Closing as `not planned` due to missing reproduction details after 14 days without activity. Please feel free to reopen this issue or file a new one with a minimal reproducible example.

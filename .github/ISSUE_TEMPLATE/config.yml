@@ -3,3 +3,6 @@ contact_links:
   - name: Security & Privacy Vulnerability Report (Private)
     url: https://github.com/devy52/kalibrag/security/advisories/new
     about: Privately report security vulnerabilities, credential leaks, or sensitive data-handling issues (do not post in public issues; see SECURITY.md).
+  - name: Questions, Usage Help & General Discussions
+    url: https://github.com/devy52/kalibrag/discussions
+    about: Ask usage questions, share ideas, or get help with your setup (please use Discussions instead of opening an issue).

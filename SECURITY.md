@@ -1,5 +1,12 @@
 # Security & Privacy Policy
 
+## Supported Versions
+
+| Version | Supported |
+| :--- | :--- |
+| `0.3.x` | Yes |
+| `< 0.3.0` | No |
+
 ## Reporting a Vulnerability or Data-Leakage Issue
 
 Please **do not** open a public GitHub issue for security vulnerabilities, credential leaks, or unsafe data-handling bugs.
@@ -13,6 +20,13 @@ When submitting a private report, please include:
 2. Affected module, CLI command, or adapter/judge configuration.
 3. Minimal reproduction steps or proof-of-concept (with real credentials and sensitive enterprise documents redacted).
 4. Expected vs. actual security or data-handling behavior.
+5. Estimated impact, severity, and whether the issue is known to be actively exploited.
+
+## Response & Disclosure Timeline
+
+- **Acknowledgment**: within 72 hours.
+- **Initial triage & severity assessment**: within 7 days.
+- **Coordinated disclosure**: target 90 days or upon release of a verified fix, whichever comes first.
 
 We will acknowledge reports, verify and document a fix, and coordinate disclosure before publishing details.
 
