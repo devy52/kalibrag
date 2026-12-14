@@ -30,6 +30,19 @@ from kalibrag.contracts.adapter import AdapterResponse, BaseAdapter
 from kalibrag.core.context import normalize_context
 
 
+def _normalize_key_arg(value: Union[str, Sequence[str]], param_name: str) -> tuple[str, ...]:
+    """Normalize a single key or non-empty sequence of keys into a stripped tuple."""
+    if isinstance(value, str):
+        cleaned = (value.strip(),) if value.strip() else ()
+    elif isinstance(value, Sequence):
+        cleaned = tuple(str(k).strip() for k in value if str(k).strip())
+    else:
+        cleaned = ()
+    if not cleaned:
+        raise ValueError(f"HttpAdapter requires a non-empty `{param_name}` string or sequence of keys.")
+    return cleaned
+
+
 class HttpAdapter(BaseAdapter):
     """Adapter that queries a live HTTP/REST RAG or GraphRAG service."""
 
@@ -41,7 +54,7 @@ class HttpAdapter(BaseAdapter):
         timeout: float = 60.0,
         input_key: str = "query",
         output_key: Union[str, Sequence[str]] = "answer",
-        context_key: str = "context",
+        context_key: Union[str, Sequence[str]] = "context",
         include_metadata: bool = False,
         extra_payload: Optional[dict[str, Any]] = None,
         context_text_key: Optional[str] = None,
@@ -53,14 +66,8 @@ class HttpAdapter(BaseAdapter):
         scheme = urllib.parse.urlparse(cleaned_url).scheme.lower()
         if scheme not in ("http", "https"):
             raise ValueError(f"HttpAdapter requires an http:// or https:// URL; got scheme {scheme!r}.")
-        if isinstance(output_key, str):
-            cleaned_output_keys = (output_key.strip(),) if output_key.strip() else ()
-        elif isinstance(output_key, Sequence):
-            cleaned_output_keys = tuple(str(k).strip() for k in output_key if str(k).strip())
-        else:
-            cleaned_output_keys = ()
-        if not cleaned_output_keys:
-            raise ValueError("HttpAdapter requires a non-empty `output_key` string or sequence of keys.")
+        cleaned_output_keys = _normalize_key_arg(output_key, "output_key")
+        cleaned_context_keys = _normalize_key_arg(context_key, "context_key")
         self.url = cleaned_url
         self.method = method.upper().strip()
         self.headers = {"Content-Type": "application/json", **(headers or {})}
@@ -68,7 +75,9 @@ class HttpAdapter(BaseAdapter):
         self.input_key = input_key
         self.output_keys: tuple[str, ...] = cleaned_output_keys
         self.output_key: str = self.output_keys[0]
-        self.context_key = context_key
+        self.context_keys: tuple[str, ...] = cleaned_context_keys
+        self.context_key: str = self.context_keys[0]
+        self._multi_context_keys: bool = not isinstance(context_key, str) and len(self.context_keys) > 1
         self.include_metadata = include_metadata
         self.extra_payload = dict(extra_payload or {})
         cleaned_context_text_key = context_text_key.strip() if isinstance(context_text_key, str) else None
@@ -107,19 +116,36 @@ class HttpAdapter(BaseAdapter):
             "passages",
             "chunks",
         )
-        ctx_val: Any = None
-        for key in ctx_aliases:
-            if key in data and data[key] is not None:
-                ctx_val = data[key]
-                break
         extra_fields = (self.context_text_key,) if self.context_text_key else ()
-        context_list, context_meta = normalize_context(ctx_val, extra_text_fields=extra_fields)
+        if self._multi_context_keys:
+            merged_texts: list[str] = []
+            merged_meta: list[dict[str, Any]] = []
+            saw_any = False
+            for key in self.context_keys:
+                if key in data and data[key] is not None:
+                    part_texts, part_meta = normalize_context(
+                        data[key], extra_text_fields=extra_fields
+                    )
+                    if part_texts is not None:
+                        saw_any = True
+                        merged_texts.extend(part_texts)
+                        merged_meta.extend(part_meta)
+            context_list = merged_texts if saw_any else None
+            context_meta = merged_meta
+        else:
+            ctx_val: Any = None
+            for key in ctx_aliases:
+                if key in data and data[key] is not None:
+                    ctx_val = data[key]
+                    break
+            context_list, context_meta = normalize_context(ctx_val, extra_text_fields=extra_fields)
 
         reserved = {
             *self.output_keys,
             "output",
             "answer",
             "response",
+            *self.context_keys,
             *ctx_aliases,
         }
         resp_meta: dict[str, Any] = {k: v for k, v in data.items() if k not in reserved}

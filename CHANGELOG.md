@@ -8,9 +8,9 @@ semantic versioning, with pre-1.0 behavior changes called out explicitly.
 ### Fixed
 
 - **Threshold-Driven OpenInference Telemetry (`kalibrag/core/runner.py`, `telemetry.py`)**: Separated per-example hard bounds (`worst_case_min`, `worst_case_max` -> `eval.passed`, `eval.threshold_failures`) from aggregate run gates (`min`, `max`, `tail_min`, `tail_max`, `max_failure_rate` -> `eval.run_passed`, `eval.run_threshold_failures`), surfaced `failure_below` only as advisory `eval.row_diagnostics`, and omitted `eval.passed` when no per-example bound is configured (`ADR-009`).
-- **Context & HTTP Adapter Compatibility (`kalibrag/core/context.py`, `kalibrag/adapters/http.py`)**: Added `"excerpt"` and `"snippet"` to `_TEXT_FIELDS` plus `extra_text_fields` in `normalize_context()`; added `output_key` sequence support (e.g. `["text", "reason", "question"]`), `context_text_key`, and `trust_env=False` (`ProxyHandler({})` bypass) in `HttpAdapter`.
-- **Retrieval & Graph Refusal Detection (`kalibrag/evaluators/retrieval.py`, `kalibrag/evaluators/graph.py`)**: Updated `_extract_chunk_ids()` to fall through from `[chunk: <id>]` to token matching when the explicit chunk ID is not in `relevant_chunks`; expanded `REFUSAL_MARKERS` with `"sufficient information"`, `"insufficient information"`, `"request refused"`, `"blocked by"`, and `"below threshold"`.
-- **Regression Severity Ranking (`kalibrag/core/regression.py`)**: Ranked unit-scale quality/error regressions ahead of raw `latency_ms`/`cost` regressions in `detect_regressions()` so latency jitter cannot crowd quality drops past `REGRESSION_DISPLAY_LIMIT`.
+- **Context & HTTP Adapter Compatibility (`kalibrag/core/context.py`, `kalibrag/adapters/http.py`)**: Added `"excerpt"` and `"snippet"` to `_TEXT_FIELDS` plus `extra_text_fields` in `normalize_context()`; added `output_key` sequence support (e.g. `["text", "reason", "question"]`), multi-key `context_key` sequence support (e.g. `["citations", "similar"]`), `context_text_key`, and `trust_env=False` (`ProxyHandler({})` bypass) in `HttpAdapter`.
+- **Retrieval & Graph Refusal Detection (`kalibrag/evaluators/retrieval.py`, `kalibrag/evaluators/graph.py`)**: Updated `_extract_chunk_ids()` to fall through from `[chunk: <id>]` to token matching when the explicit chunk ID is not in `relevant_chunks`, and added aligned `metadata["context_metadata"]` ID/slug matching (`chunkId`, `chunk_id`, `doc_id`, `id`, `source`, `url`, `path`, `heading_path`); expanded `REFUSAL_MARKERS` with `"sufficient information"`, `"insufficient information"`, `"request refused"`, `"blocked by"`, and `"below threshold"`.
+- **Regression Severity Ranking & Split CLI Counts (`kalibrag/core/regression.py`, `kalibrag/cli.py`)**: Ranked unit-scale quality/error regressions ahead of raw `latency_ms`/`cost` regressions in `detect_regressions()` and split quality vs. latency/cost regression counts in `kalibrag diff` / `compare` output so latency jitter cannot inflate quality regression counts or crowd quality drops past `REGRESSION_DISPLAY_LIMIT`.
 - **LiteLLM Error Banner Noise (`kalibrag/judges/litellm_judge.py`)**: Set `litellm.suppress_debug_info = True` on lazy `litellm` imports.
 
 ### Added
@@ -22,7 +22,7 @@ semantic versioning, with pre-1.0 behavior changes called out explicitly.
 
 ### Verification
 
-- `pytest -q` (`418 passed`, `0` failed, `0` skipped), `pyright` (`0 errors, 0 warnings, 0 informations`), `bandit -r kalibrag -ll` (`0` Medium/High), `python -m build`, `twine check --strict dist/*`, and `check-wheel-contents dist/kalibrag-0.3.6-py3-none-any.whl`.
+- `pytest -q` (`420 passed`, `0` failed, `0` skipped), `pyright` (`0 errors, 0 warnings, 0 informations`), `bandit -r kalibrag -ll` (`0` Medium/High), `python -m build`, `twine check --strict dist/*`, and `check-wheel-contents dist/kalibrag-0.3.6-py3-none-any.whl`.
 
 ## 0.3.5 (2026-12-14)
 

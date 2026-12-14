@@ -41,6 +41,42 @@ def _matches_relevant_token(context_item: str, rel: str) -> bool:
     return re.search(f"{prefix}{re.escape(rel)}{suffix}", context_item) is not None
 
 
+_METADATA_ID_FIELDS = (
+    "chunkId",
+    "chunk_id",
+    "doc_id",
+    "id",
+    "source",
+    "url",
+    "path",
+    "heading_path",
+)
+_EXPLICIT_METADATA_ID_FIELDS = ("chunkId", "chunk_id", "doc_id", "id")
+
+
+def _extract_metadata_ids(meta: dict[str, Any], relevant: Sequence[str]) -> list[str]:
+    """Extract matching relevant IDs or explicit chunk identifiers from aligned context metadata."""
+    matched: list[str] = []
+    for field in _METADATA_ID_FIELDS:
+        val = meta.get(field)
+        if val is None:
+            continue
+        val_str = str(val)
+        for rel in relevant:
+            if rel in matched:
+                continue
+            if val_str == rel or _matches_relevant_token(val_str, rel):
+                matched.append(rel)
+    if matched:
+        return matched
+
+    for field in _EXPLICIT_METADATA_ID_FIELDS:
+        val = meta.get(field)
+        if val is not None and str(val).strip():
+            return [str(val).strip()]
+    return []
+
+
 def _extract_chunk_ids(context_item: str, relevant: Sequence[str]) -> list[str]:
     """Extracts explicit chunk identifiers from a retrieved context entry in deterministic order.
 
@@ -157,9 +193,24 @@ class RetrievalEvaluator(BaseEvaluator):
                     dict.fromkeys(relevant_list + [str(k) for k in graded_scores.keys()])
                 )
                 # Deduplicate source chunk IDs preserving first-seen ranking order
+                raw_ctx_meta = meta_dict.get("context_metadata")
+                ctx_meta_list = raw_ctx_meta if isinstance(raw_ctx_meta, list) else []
                 unique_retrieved_ids: list[str] = []
-                for c in context:
+                for idx, c in enumerate(context):
                     ids = _extract_chunk_ids(c, match_vocab)
+                    item_meta = ctx_meta_list[idx] if idx < len(ctx_meta_list) else None
+                    if isinstance(item_meta, dict):
+                        meta_ids = _extract_metadata_ids(item_meta, match_vocab)
+                        has_text_hit = any(
+                            cid in relevant_set or cid in graded_scores for cid in ids
+                        )
+                        has_meta_hit = any(
+                            cid in relevant_set or cid in graded_scores for cid in meta_ids
+                        )
+                        if has_meta_hit and not has_text_hit:
+                            ids = meta_ids
+                        elif ids == [c] and meta_ids:
+                            ids = meta_ids
                     for cid in ids:
                         if cid not in unique_retrieved_ids:
                             unique_retrieved_ids.append(cid)

@@ -21,7 +21,7 @@ from kalibrag.core.cache import FileCache
 from kalibrag.core.config import EvalConfig
 from kalibrag.core.dataset import load_dataset
 from kalibrag.core.registry import registry
-from kalibrag.core.regression import detect_regressions
+from kalibrag.core.regression import _HIGHER_IS_WORSE_RELATIVE, _bare_metric, detect_regressions
 from kalibrag.core.report import _format_metric_value, build_run_info, render_report
 from kalibrag.core.run_store import RunStore
 from kalibrag.core.runner import EvalResult, Runner, validate_metrics_for_tracks
@@ -108,11 +108,29 @@ def _print_regressions(regressions: list[dict], threshold: float) -> None:
     if not regressions:
         print("\nNo per-example regressions found.")
         return
-    print(f"\n{len(regressions)} regression(s) found (threshold: {threshold}):")
-    for r in regressions[:REGRESSION_DISPLAY_LIMIT]:
-        print(f"  [{r['metric']}] {r['before']:.3f} -> {r['after']:.3f}  \"{r['input'][:60]}\"")
-    if len(regressions) > REGRESSION_DISPLAY_LIMIT:
-        print(f"  ... and {len(regressions) - REGRESSION_DISPLAY_LIMIT} more")
+
+    quality_regs = [
+        r for r in regressions if _bare_metric(r["metric"]) not in _HIGHER_IS_WORSE_RELATIVE
+    ]
+    perf_regs = [
+        r for r in regressions if _bare_metric(r["metric"]) in _HIGHER_IS_WORSE_RELATIVE
+    ]
+
+    if quality_regs:
+        print(f"\n{len(quality_regs)} quality regression(s) found (threshold: {threshold}):")
+        for r in quality_regs[:REGRESSION_DISPLAY_LIMIT]:
+            print(f"  [{r['metric']}] {r['before']:.3f} -> {r['after']:.3f}  \"{r['input'][:60]}\"")
+        if len(quality_regs) > REGRESSION_DISPLAY_LIMIT:
+            print(f"  ... and {len(quality_regs) - REGRESSION_DISPLAY_LIMIT} more")
+    else:
+        print(f"\nNo quality regressions found (threshold: {threshold}).")
+
+    if perf_regs:
+        print(f"\n{len(perf_regs)} latency/cost regression(s) found (>20% and >5ms / >$0.001):")
+        for r in perf_regs[:REGRESSION_DISPLAY_LIMIT]:
+            print(f"  [{r['metric']}] {r['before']:.3f} -> {r['after']:.3f}  \"{r['input'][:60]}\"")
+        if len(perf_regs) > REGRESSION_DISPLAY_LIMIT:
+            print(f"  ... and {len(perf_regs) - REGRESSION_DISPLAY_LIMIT} more")
 
 
 def cmd_run(args: argparse.Namespace) -> int:

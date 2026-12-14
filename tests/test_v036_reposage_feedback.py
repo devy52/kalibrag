@@ -278,3 +278,76 @@ def test_litellm_judge_suppresses_debug_info_banners() -> None:
         score = judge.score("Evaluate quality")
     assert score == 0.9
     assert fake_litellm.suppress_debug_info is True
+
+
+def test_http_adapter_multi_context_keys_and_retrieval_context_metadata_ids() -> None:
+    adapter = HttpAdapter(
+        "http://127.0.0.1:8099/v1/ask",
+        output_key=["text", "reason"],
+        context_key=["citations", "similar"],
+        trust_env=False,
+    )
+    payload = json.dumps(
+        {
+            "text": "Use Path() for path parameters.",
+            "citations": [
+                {"excerpt": "Path parameters use curly braces.", "chunkId": "c-101", "url": "tutorial/path-params"}
+            ],
+            "similar": [
+                {"excerpt": "Query parameters follow ?.", "chunkId": "c-202", "url": "tutorial/query-params"}
+            ],
+        }
+    ).encode("utf-8")
+    resp = adapter._parse_response(payload, latency_ms=5.0)
+    assert resp.context == [
+        "Path parameters use curly braces.",
+        "Query parameters follow ?.",
+    ]
+    assert "similar" not in (resp.metadata or {})
+    assert (resp.metadata or {})["context_metadata"] == [
+        {"chunkId": "c-101", "url": "tutorial/path-params"},
+        {"chunkId": "c-202", "url": "tutorial/query-params"},
+    ]
+
+    evaluator = RetrievalEvaluator()
+    slug_scores = evaluator.evaluate(
+        "How do query params work?",
+        resp.output,
+        reference=None,
+        context=resp.context,
+        metadata={**(resp.metadata or {}), "relevant_chunks": ["tutorial/query-params"]},
+    )
+    assert slug_scores["recall_at_k"] == 1.0
+    assert slug_scores["mrr"] == 0.5
+
+    uuid_scores = evaluator.evaluate(
+        "How do path params work?",
+        resp.output,
+        reference=None,
+        context=resp.context,
+        metadata={**(resp.metadata or {}), "relevant_chunks": ["c-101"]},
+    )
+    assert uuid_scores["recall_at_k"] == 1.0
+    assert uuid_scores["mrr"] == 1.0
+
+
+def test_cli_print_regressions_splits_quality_and_latency_counts(capsys: pytest.CaptureFixture[str]) -> None:
+    from kalibrag.cli import _print_regressions
+
+    mixed = [
+        {"metric": "faithfulness", "before": 1.0, "after": 0.0, "delta": -1.0, "input": "q1"},
+        {"metric": "latency_ms", "before": 20.0, "after": 300.0, "delta": 280.0, "input": "q1"},
+        {"metric": "latency_ms", "before": 25.0, "after": 280.0, "delta": 255.0, "input": "q2"},
+    ]
+    _print_regressions(mixed, threshold=0.1)
+    out = capsys.readouterr().out
+    assert "1 quality regression(s) found (threshold: 0.1):" in out
+    assert "2 latency/cost regression(s) found" in out
+
+    latency_only = [
+        {"metric": "latency_ms", "before": 20.0, "after": 300.0, "delta": 280.0, "input": "q1"},
+    ]
+    _print_regressions(latency_only, threshold=0.1)
+    out2 = capsys.readouterr().out
+    assert "No quality regressions found (threshold: 0.1)." in out2
+    assert "1 latency/cost regression(s) found" in out2
