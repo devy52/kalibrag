@@ -28,6 +28,7 @@ Engineering teams building RAG and GraphRAG pipelines need a lightweight, `pip`-
 - **FR-6 (Safe `compare()` Provider Routing)**: Default `kalibrag.compare()` to standard `"gpt-4o-mini"` and native LiteLLM routing (`api_base=None` unless explicitly passed or configured via `OPENAI_API_BASE` / `OPENAI_BASE_URL`), never routing OpenAI credentials to third-party endpoints silently.
 - **FR-7 (Python SDK Parity)**: Expose `thresholds`, `evaluator_config`, `cache_dir`, `save_run`, `run_id`, and `runs_dir` in `evaluate()` / `aevaluate()`, plus `EvaluationResult.passed`, `threshold_failures`, and `save_report()`.
 - **FR-8 (CLI Ergonomics & Async `pytest` Helpers)**: Provide `kalibrag --version`, `kalibrag validate --config ...` (zero LLM calls), `kalibrag runs show|delete <run_id>`, and `async` `aassert_faithful` / `aassert_rag_quality` / `aassert_graph_grounded` helpers.
+- **FR-9 (Cross-Framework Shadow Comparison & Pre-Publish Gates)**: Expose `coverage`, `itt_accuracy`, `roc_auc`, `ece`, `brier_score`, structured `failure_counts`, matched-completion pairwise metrics (`pearson_r`, `spearman_rho`, `cohens_kappa`, `mcnemar_test`, `paired_bootstrap_test`), built-in `zero_shot` + thinking-safe `deepeval` v2 / optional `ragchecker` harnesses in `compare()` and `kalibrag compare --dataset`, out-of-scope abstention robustness, and automated `bandit`/`twine`/`check-wheel-contents` pre-publish audits.
 
 ---
 

@@ -11,6 +11,7 @@
   - `kalibrag[bertscore]`: `bert-score>=0.3`.
   - `kalibrag[ragas]`: `ragas>=0.4,<0.5`, `langchain-community>=0.3,<0.4`.
   - `kalibrag[dev]`: `pytest>=7.0`, `pytest-cov>=5.0`, `pyright>=1.1`, `build>=1.0`.
+  - `kalibrag[audit]`: `bandit>=1.7`, `twine>=5.0`, `check-wheel-contents>=0.6`, `pip-audit>=2.7`, `ruff>=0.4`.
 
 ---
 
@@ -35,4 +36,5 @@ Given supported claims $S$, ungrounded claims $U$, and contradicted claims $K$, 
 ## 3. Quality & Packaging Targets
 
 - **Type Safety**: `pyright` MUST pass with `0 errors, 0 warnings, 0 informations` across `kalibrag/` and `tests/`.
+- **Security & Packaging Hygiene**: `bandit -r kalibrag -ll -ii` MUST report `0` medium/high issues, `twine check --strict dist/*` MUST pass, `check-wheel-contents dist/*.whl` MUST report `OK`, and `pip-audit` runs in CI.
 - **Packaging**: Isolated PEP 517 `python -m build` MUST produce clean wheel (`kalibrag/` only) and self-contained sdist (`kalibrag/`, `tests/`, `examples/rag_example/`, `constraints.txt`).

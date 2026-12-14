@@ -28,9 +28,12 @@ Run static type verification (`0 errors, 0 warnings, 0 informations` via `pyrigh
 .\.venv\Scripts\pyright.exe
 ```
 
-Verify isolated wheel and sdist builds:
+Verify isolated wheel and sdist builds and pre-publish packaging/security audits:
 ```powershell
+.\.venv\Scripts\bandit.exe -r kalibrag -ll -ii
 .\.venv\Scripts\python.exe -m build
+.\.venv\Scripts\twine.exe check --strict dist/*
+.\.venv\Scripts\check-wheel-contents.exe dist/*.whl
 ```
 
 Reproduce the jointly verified optional-dependency environment (`pip check` clean):

@@ -94,3 +94,16 @@ sequenceDiagram
     Regr-->>CLI: "Regressions list (unit error rates/latency/cost lower-is-better)"
     CLI-->>CI: "Metric delta table + regressions summary"
 ```
+
+---
+
+## 5. Cross-Framework Shadow Comparison Flow (`kalibrag compare --dataset`)
+
+```mermaid
+flowchart LR
+    DS["Dataset (.jsonl with outputs + optional ground_truth_label)"] --> Norm["build_normalized_context(graph_evidence='none')"]
+    Norm --> Frameworks["kalibrag + zero_shot + optional deepeval v2 / ragas / trulens / ragchecker"]
+    Frameworks --> Stats["_compute_framework_stats() (Coverage, ITT Acc, Complete Acc, ROC-AUC, ECE, Brier, failures)"]
+    Frameworks --> Pairwise["_compute_pairwise_comparisons() (Matched Pearson r, Spearman rho, Agreement, Kappa, McNemar p)"]
+    Stats & Pairwise --> Out["ComparisonResult (to_markdown / to_dict / to_dataframe / --output)"]
+```

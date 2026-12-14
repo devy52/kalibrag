@@ -619,7 +619,8 @@ kalibrag runs list                                     # list all saved historic
 kalibrag runs show <run_id>                            # print summary and aggregate scores (--json for raw snapshot)
 kalibrag runs delete <run_id>                          # delete a saved historical run
 kalibrag diff <run_id_a> <run_id_b>                    # compare two saved runs without re-executing
-kalibrag compare --config-a a.yaml --config-b b.yaml  # run two configs and diff scores
+kalibrag compare --config-a a.yaml --config-b b.yaml   # run two configs and diff scores
+kalibrag compare --dataset data.jsonl --frameworks kalibrag,zero_shot --output comp.md  # cross-framework shadow comparison
 
 # Cache management
 kalibrag cache clear                                   # clear all cached judge scores
@@ -738,12 +739,14 @@ print(result.scores)
 ```
 
 - `evaluate(...)` / `await aevaluate(...)`: accept a `.jsonl` path, list of dicts, or list of `EvalExample`s, returning an `EvaluationResult` (`.scores`, `.passed`, `.threshold_failures`, `.per_example`, `.save_report()`, `.to_dataframe()`). Also accepts `thresholds`, `evaluator_config`, `cache_dir`, `save_run`, `run_id`, and `runs_dir`.
-- `compare(data, frameworks=None, ...)`: evaluates shared text-only contexts via `build_normalized_context(..., graph_evidence="none")` across installed frameworks (`kalibrag`, `ragas`, `deepeval`, `trulens`) and returns a `ComparisonResult`.
+- `compare(data, frameworks=None, ...)`: evaluates shared text-only contexts via `build_normalized_context(..., graph_evidence="none")` across `kalibrag`, built-in `zero_shot`, and installed optional frameworks (`deepeval` v2 thinking-safe, `ragas`, `trulens`, `ragchecker`). Returns a `ComparisonResult` with `coverage`, `itt_accuracy`, `accuracy_ci_95`, `roc_auc`, `ece`, `brier_score`, `failure_counts`, and matched-completion `pairwise` agreement/correlation metrics (`pearson_r`, `spearman_rho`, `cohens_kappa`, `mcnemar_p_value`).
 
-## Statistical Calibration & Pytest CI Helpers
+## Statistical Calibration, Comparison Metrics, & Pytest CI Helpers
 
 - **Probability calibration & ARES PPI (`kalibrag.core.calibration`)**: `compute_brier_score`, `compute_ece`, `IsotonicCalibrator` (PAVA), `ConformalCalibrator` (marginal and Mondrian split conformal prediction sets), and `ppi_confidence_interval` are re-exported directly from `kalibrag`.
+- **Statistical comparison primitives (`kalibrag.core.stats`)**: `roc_auc_score`, `wilson_ci`, `mcnemar_test`, `cohens_kappa`, `pearson_r`, `spearman_rho`, and `paired_bootstrap_test` are zero-dependency and re-exported directly from `kalibrag`.
 - **Pytest helpers (`kalibrag.pytest_plugin`)**: import `assert_faithful` / `aassert_faithful` (`threshold=0.9`), `assert_rag_quality` / `aassert_rag_quality` (`min_faithfulness=0.9`, `min_relevancy=0.7`), and `assert_graph_grounded` / `aassert_graph_grounded` (`min_utilization=0.5`, optional `min_connectivity`) for diagnostic sync/async CI test assertions.
+- **Pre-publish audit extra (`kalibrag[audit]`)**: includes `bandit`, `twine`, `check-wheel-contents`, `pip-audit`, and `ruff`; CI enforces static security scans, strict distribution metadata checks, wheel layout checks, and zero-skip tests before TestPyPI/PyPI publication.
 
 ## Extending kalibrag
 
@@ -803,7 +806,7 @@ There is no frozen 1.x compatibility promise yet.
 
 ## Status
 
-Active (`v0.3.2`) — six built-in evaluation tracks (`rag`, `graph`,
+Active (`v0.3.3`) — six built-in evaluation tracks (`rag`, `graph`,
 `retrieval`, `text_similarity`, `generic`, plus optional `ragas`), three
 built-in adapters (`static`, `http`, `callable`), `EnsembleJudge`,
 separate judge-usage metering, standalone statistical calibration/PPI,

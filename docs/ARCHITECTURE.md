@@ -26,11 +26,12 @@ flowchart TB
         Store["RunStore (.kalibrag/runs)"]
         Report["Reporters & build_run_info"]
         Regr["detect_regressions & Thresholds"]
+        Stats["stats & calibration (ROC-AUC, Wilson, McNemar, κ, r/ρ, ECE, Brier)"]
     end
 
     subgraph Implementations["Adapters, Evaluators, & Judges"]
         Adapters["StaticAdapter, HttpAdapter, PythonCallableAdapter"]
-        Evaluators["Rag, Graph, Retrieval, TextSimilarity, Generic, Ragas"]
+        Evaluators["Rag, Graph, Retrieval, TextSimilarity, Generic, Ragas, BaselineHarnesses"]
         Judges["LiteLLMJudge, EnsembleJudge, DummyJudgeBackend"]
     end
 
@@ -41,6 +42,7 @@ flowchart TB
     Runner --> Reg --> Adapters & Evaluators & Judges
     Cache --> Limiter --> Judges
     Runner --> Cache & Report & Regr
+    API --> Stats & Evaluators
 ```
 
 ---

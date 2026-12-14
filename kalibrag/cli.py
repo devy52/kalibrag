@@ -168,6 +168,47 @@ def _format_comparison_row(
 
 
 def cmd_compare(args: argparse.Namespace) -> int:
+    dataset_path = getattr(args, "dataset", None)
+    if dataset_path and not args.config_a and not args.config_b:
+        try:
+            examples = load_dataset(dataset_path)
+        except Exception as exc:
+            raise ConfigError(str(exc)) from exc
+        raw_fws = getattr(args, "frameworks", None)
+        fw_list = [f.strip() for f in raw_fws.split(",") if f.strip()] if raw_fws else None
+        try:
+            comp = kalibrag.compare(
+                examples,
+                frameworks=fw_list,
+                judge_model=getattr(args, "judge_model", "gpt-4o-mini"),
+                api_base=getattr(args, "api_base", None),
+                no_cache=not getattr(args, "cache", False),
+            )
+        except Exception as exc:
+            raise ExecutionError(str(exc)) from exc
+        md_output = comp.to_markdown()
+        print(md_output)
+        output_path = getattr(args, "output", None)
+        if output_path:
+            out_dir = os.path.dirname(os.path.abspath(output_path))
+            if out_dir:
+                os.makedirs(out_dir, exist_ok=True)
+            content = (
+                json.dumps(comp.to_dict(), indent=2)
+                if str(output_path).lower().endswith(".json")
+                else md_output
+            )
+            with open(output_path, "w", encoding="utf-8") as fh:
+                fh.write(content)
+            print(f"Comparison report written to: {output_path}")
+        return 0
+
+    if not args.config_a or not args.config_b or dataset_path:
+        raise ConfigError(
+            "Specify either (--config-a and --config-b) for two-config diffing, "
+            "or --dataset for cross-framework comparison."
+        )
+
     _, result_a = _run_from_config(args.config_a, args)
     _, result_b = _run_from_config(args.config_b, args)
     agg_a, agg_b = result_a.aggregate(), result_b.aggregate()
@@ -334,10 +375,19 @@ def main() -> None:
     _add_run_flags(p_assert)
     p_assert.set_defaults(func=cmd_assert)
 
-    p_compare = sub.add_parser("compare", help="Run two configs and diff their aggregate + per-example scores")
-    p_compare.add_argument("--config-a", required=True, dest="config_a")
-    p_compare.add_argument("--config-b", required=True, dest="config_b")
+    p_compare = sub.add_parser(
+        "compare",
+        help="Compare two configs OR run cross-framework comparison on a dataset",
+    )
+    p_compare.add_argument("--config-a", required=False, default=None, dest="config_a")
+    p_compare.add_argument("--config-b", required=False, default=None, dest="config_b")
     p_compare.add_argument("--regression-threshold", type=float, default=0.1, dest="regression_threshold")
+    p_compare.add_argument("--dataset", default=None, help="JSONL dataset path for cross-framework comparison")
+    p_compare.add_argument("--frameworks", default=None, help="Comma-separated frameworks (e.g. kalibrag,zero_shot,deepeval,ragas)")
+    p_compare.add_argument("--judge-model", default="gpt-4o-mini", dest="judge_model")
+    p_compare.add_argument("--api-base", default=None, dest="api_base")
+    p_compare.add_argument("--output", default=None, help="Write dataset comparison report to .md or .json")
+    p_compare.add_argument("--cache", action="store_true", help="Enable judge response cache in dataset comparison mode")
     _add_run_flags(p_compare)
     p_compare.set_defaults(func=cmd_compare)
 

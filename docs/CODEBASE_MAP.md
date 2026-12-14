@@ -8,9 +8,9 @@
 kalibrag/
 ├── .github/
 │   └── workflows/
-│       ├── ci.yml                      # GitHub Actions CI matrix (Python 3.10–3.13, optional extras, sdist/wheel smoke tests)
-│       └── publish.yml                 # PyPI Trusted Publishing workflow (`release: published` / `workflow_dispatch`)
-├── pyproject.toml                      # Package metadata (`kalibrag`), dependencies, optional extras, pytest config
+│       ├── ci.yml                      # GitHub Actions CI matrix (Python 3.10–3.13, optional extras, security/packaging audits)
+│       └── publish.yml                 # PyPI & TestPyPI Trusted Publishing workflow (`release: published` / `workflow_dispatch`)
+├── pyproject.toml                      # Package metadata (`kalibrag`), dependencies, `[audit]`/`[dev]`/`[ragas]`/`[text-metrics]` extras, pytest config
 ├── constraints.txt                     # Jointly verified optional/dev dependency pins (`pip check` clean)
 ├── MANIFEST.in                         # Sdist packaging manifest (tests, fixtures, example assets)
 ├── pyrefly.toml                        # Pyrefly configuration (`.venv/Scripts/python.exe`)
@@ -50,9 +50,10 @@ kalibrag/
 │   │   ├── report.py                   # JSON, Markdown, and HTML reporters + run info metadata builder
 │   │   ├── run_store.py                # Local JSON run history persistence
 │   │   ├── runner.py                   # Runner (`run()` thread-pool + `arun()` asyncio + per-example error isolation)
-│   │   ├── stats.py                    # Percentile & failure-rate statistics
+│   │   ├── stats.py                    # Percentile, failure-rate, ROC-AUC, Wilson CI, McNemar, Cohen's kappa, Pearson/Spearman, bootstrap, error taxonomy
 │   │   └── telemetry.py                # OpenInference-compatible JSONL span exporter
 │   ├── evaluators/
+│   │   ├── baseline_harnesses.py       # Thinking-safe DeepEval v1/v2, ZeroShotFaithfulnessAdapter, & OfficialRAGCheckerAdapter
 │   │   ├── generic.py                  # GenericEvaluator (quality, fluency)
 │   │   ├── graph.py                    # GraphEvaluator (entity/relation/path/Cypher grounding)
 │   │   ├── rag.py                      # RagEvaluator (claim-proof faithfulness, failure diagnostics, Span-F1)

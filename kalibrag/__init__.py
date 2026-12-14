@@ -26,6 +26,15 @@ from kalibrag.core.config import EvalConfig, ThresholdConfig
 from kalibrag.core.dataset import EvalExample, load_dataset, to_eval_examples
 from kalibrag.core.registry import registry
 from kalibrag.core.report import HTMLReporter, JSONReporter, MarkdownReporter
+from kalibrag.core.stats import (
+    cohens_kappa,
+    mcnemar_test,
+    paired_bootstrap_test,
+    pearson_r,
+    roc_auc_score,
+    spearman_rho,
+    wilson_ci,
+)
 from kalibrag.core.telemetry import export_openinference_jsonl, format_openinference_span
 from kalibrag.evaluators.generic import GenericEvaluator
 from kalibrag.evaluators.graph import (
@@ -99,6 +108,13 @@ __all__ = [
     "IsotonicCalibrator",
     "ConformalCalibrator",
     "ppi_confidence_interval",
+    "roc_auc_score",
+    "wilson_ci",
+    "mcnemar_test",
+    "cohens_kappa",
+    "pearson_r",
+    "spearman_rho",
+    "paired_bootstrap_test",
     "classify_rag_failure_mode",
     "build_normalized_context",
     "compute_normalized_context_sha256",
@@ -115,4 +131,4 @@ __all__ = [
     "aassert_rag_quality",
     "aassert_graph_grounded",
 ]
-__version__ = "0.3.2"
+__version__ = "0.3.3"

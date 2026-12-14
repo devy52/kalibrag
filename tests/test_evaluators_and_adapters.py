@@ -200,7 +200,7 @@ def test_kalibrag_package_alias_and_dataframe_latency():
         track="text_similarity",
         metrics=["exact_match"],
     )
-    assert kalibrag.__version__ == "0.3.2"
+    assert kalibrag.__version__ == "0.3.3"
     assert res.per_example[0]["scores"]["latency_ms"] is not None
     try:
         import pandas  # noqa: F401  # pyright: ignore[reportMissingImports]

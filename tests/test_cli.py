@@ -332,3 +332,63 @@ def test_cli_runs_show_and_delete(rag_project):
     missing_res = _run_cli("runs", "show", "inspect-me", "--runs-dir", runs_dir)
     assert missing_res.returncode == 2
     assert "Config error:" in missing_res.stderr
+
+
+def test_cli_compare_dataset_mode_and_arg_validation(tmp_path, monkeypatch):
+    import kalibrag
+    from kalibrag.api import ComparisonResult
+
+    ds_path = tmp_path / "shadow.jsonl"
+    ds_path.write_text(
+        json.dumps({"id": "1", "input": "Q?", "output": "A.", "context": ["A."], "ground_truth_label": 1}) + "\n",
+        encoding="utf-8",
+    )
+    out_json = tmp_path / "comp.json"
+
+    captured_calls: list[dict[str, object]] = []
+
+    def _fake_compare(examples, **kwargs):
+        captured_calls.append({"n": len(examples), **kwargs})
+        metrics = {
+            "kalibrag": {
+                "total": 1,
+                "evaluated": 1,
+                "coverage": 1.0,
+                "accuracy": 1.0,
+                "itt_accuracy": 1.0,
+                "roc_auc": None,
+                "ece": 0.0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0,
+                "faithful_mean": 1.0,
+                "hallu_mean": None,
+                "separation_gap": None,
+                "mean_latency": 0.1,
+                "error_rate": 0.0,
+            }
+        }
+        return ComparisonResult(metrics, [])
+
+    monkeypatch.setattr(kalibrag, "compare", _fake_compare)
+
+    res = _run_cli(
+        "compare",
+        "--dataset",
+        str(ds_path),
+        "--frameworks",
+        "kalibrag,zero_shot",
+        "--judge-model",
+        "gpt-4o-mini",
+        "--output",
+        str(out_json),
+    )
+    assert res.returncode == 0, res.stderr
+    assert "| **`kalibrag`** | 100.0% |" in res.stdout
+    assert out_json.is_file()
+    assert json.loads(out_json.read_text(encoding="utf-8"))["framework_metrics"]["kalibrag"]["coverage"] == 1.0
+    assert captured_calls[0]["frameworks"] == ["kalibrag", "zero_shot"]
+
+    bad_args = _run_cli("compare")
+    assert bad_args.returncode == 2
+    assert "Config error:" in bad_args.stderr

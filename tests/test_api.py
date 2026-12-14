@@ -376,3 +376,90 @@ def test_sdk_thresholds_save_run_and_save_report(tmp_path) -> None:
         max_error_rate=0.5,
     )
     assert tolerant_res.passed is True
+
+
+def test_compare_rich_stats_pairwise_zeroshot_and_deepeval_v2() -> None:
+    from kalibrag.evaluators.baseline_harnesses import ZeroShotFaithfulnessAdapter
+    from kalibrag.judges.litellm_judge import LiteLLMJudge
+
+    # 1. Verify rich failure/coverage/calibration/AUC metrics on mixed-outcome records
+    mixed_records = [
+        {"id": "1", "ground_truth_label": 1, "kalibrag": {"faithfulness": 0.95, "latency": 1.0}},
+        {"id": "2", "ground_truth_label": 1, "kalibrag": {"faithfulness": 0.85, "latency": 1.0}},
+        {"id": "3", "ground_truth_label": 0, "kalibrag": {"faithfulness": 0.15, "latency": 1.0}},
+        {"id": "4", "ground_truth_label": 0, "kalibrag": {"faithfulness": None, "error": "Reasoning block truncated before closing </think> tag."}},
+    ]
+    rich = _compute_framework_stats(mixed_records, "kalibrag")
+    assert rich["total"] == 4
+    assert rich["evaluated"] == 3
+    assert rich["coverage"] == 0.75
+    assert rich["accuracy"] == 1.0
+    assert rich["itt_accuracy"] == 0.75
+    assert rich["roc_auc"] == 1.0
+    assert rich["ece"] is not None and rich["ece"] < 0.2
+    assert rich["brier_score"] is not None and rich["brier_score"] < 0.05
+    assert len(rich["accuracy_ci_95"]) == 2
+    assert rich["failure_counts"] == {"thinking_truncation": 1}
+
+    # 2. Verify kalibrag vs zero_shot pairwise shadow metrics in compare()
+    class _StubLitellm(LiteLLMJudge):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            self.model = "fake"
+            self.faithfulness_mode = "strict"
+            self.hallucination_penalty = 0.5
+
+        def score(self, prompt: str) -> float:
+            return 1.0
+
+        def score_with_proof(self, prompt: str) -> tuple[float, dict[str, Any]]:
+            if "unsupported" in prompt:
+                return 0.0, {
+                    "score": 0.0,
+                    "supported_claims": 0,
+                    "ungrounded_claims": 1,
+                    "contradicted_claims": 0,
+                    "claims": [{"claim": "unsupported claim", "verdict": "UNGROUNDED"}],
+                }
+            return 1.0, {
+                "score": 1.0,
+                "supported_claims": 1,
+                "ungrounded_claims": 0,
+                "contradicted_claims": 0,
+                "claims": [{"claim": "grounded claim", "verdict": "SUPPORTED"}],
+            }
+
+    def _fake_zs_eval(self: ZeroShotFaithfulnessAdapter, question: str, output: str, retrieval_context: Any) -> dict[str, Any]:
+        score = 0.1 if "unsupported" in output else 0.9
+        return {
+            "faithfulness": score,
+            "verdict": "FAITHFUL" if score >= 0.5 else "HALLUCINATED",
+            "llm_call_count": 1,
+            "adapter_version": "zeroshot_faithfulness_thinking_safe_v1",
+            "error": None,
+        }
+
+    ds = [
+        {"id": "a", "input": "Q1?", "output": "grounded claim", "context": ["grounded claim"], "ground_truth_label": 1},
+        {"id": "b", "input": "Q2?", "output": "unsupported claim", "context": ["grounded claim"], "ground_truth_label": 0},
+    ]
+
+    with (
+        patch("kalibrag.judges.litellm_judge.LiteLLMJudge", _StubLitellm),
+        patch.object(ZeroShotFaithfulnessAdapter, "evaluate_item", _fake_zs_eval),
+    ):
+        comp = compare(ds, frameworks=["kalibrag", "zero_shot"], no_cache=True)
+
+    assert "kalibrag_vs_zero_shot" in comp.pairwise
+    pair = comp.pairwise["kalibrag_vs_zero_shot"]
+    assert pair["common_evaluated"] == 2
+    assert pair["pearson_r"] == 1.0
+    assert pair["spearman_rho"] == 1.0
+    assert pair["agreement"] == 1.0
+    assert pair["cohens_kappa"] == 1.0
+    assert pair["accuracy_delta"] == 0.0
+    assert pair["mcnemar_p_value"] == 1.0
+
+    md = comp.to_markdown()
+    assert "Pairwise Comparison (Matched Completions)" in md
+    assert "`kalibrag_vs_zero_shot`" in md
+    assert "pairwise" in comp.to_dict()

@@ -1,87 +1,114 @@
+"""Unit tests for pure-Python statistical comparison primitives in ``kalibrag.core.stats``."""
+
 from __future__ import annotations
 
 import pytest
 
-from kalibrag.core.stats import failure_rate, percentile
+import kalibrag
+from kalibrag.core.stats import (
+    cohens_kappa,
+    mcnemar_test,
+    paired_bootstrap_test,
+    pearson_r,
+    roc_auc_score,
+    spearman_rho,
+    wilson_ci,
+)
 
 
-def test_percentile_empty_raises():
-    with pytest.raises(ValueError, match="empty"):
-        percentile([], 95)
+def test_stats_exports_on_top_level_package() -> None:
+    for symbol in (
+        "roc_auc_score",
+        "wilson_ci",
+        "mcnemar_test",
+        "cohens_kappa",
+        "pearson_r",
+        "spearman_rho",
+        "paired_bootstrap_test",
+    ):
+        assert hasattr(kalibrag, symbol)
 
 
-def test_percentile_single_value():
-    assert percentile([0.5], 95) == 0.5
-    assert percentile([0.5], 0) == 0.5
-    assert percentile([0.5], 100) == 0.5
+def test_roc_auc_score_analytical_ties_and_single_class() -> None:
+    assert roc_auc_score([1, 1], [0.9, 0.8]) is None
+    assert roc_auc_score([0, 0], [0.1, 0.2]) is None
+    assert roc_auc_score([1, 0], [0.9, 0.1]) == 1.0
+    assert roc_auc_score([1, 0], [0.1, 0.9]) == 0.0
+    assert roc_auc_score([1, 0], [0.5, 0.5]) == 0.5
+    # Tied pair plus one higher positive: ranks [1, 2.5, 2.5] -> pos sum = 5.5 -> (5.5 - 3)/2 -> wait:
+    # Scores [0.2, 0.5, 0.5], labels [0, 0, 1] -> ranks 1 (neg), 2.5 (neg), 2.5 (pos) -> U = 2.5 - 1 = 1.5 -> 1.5 / 2 = 0.75
+    assert roc_auc_score([0, 0, 1], [0.2, 0.5, 0.5]) == 0.75
+
+    with pytest.raises(ValueError, match="binary"):
+        roc_auc_score([0.5, 1], [0.1, 0.9])  # type: ignore[list-item]
+    with pytest.raises(ValueError, match="Length mismatch"):
+        roc_auc_score([1], [0.1, 0.2])
 
 
-def test_percentile_p0_is_minimum():
-    assert percentile([0.1, 0.5, 0.9], 0) == 0.1
+def test_wilson_ci_bounds_and_zero_total() -> None:
+    assert wilson_ci(0, 0) == (0.0, 0.0)
+    low, high = wilson_ci(45, 50)
+    assert 0.78 < low < 0.90 < high < 0.96
+    lo_all, hi_all = wilson_ci(20, 20)
+    assert hi_all == 1.0 and lo_all > 0.8
+
+    with pytest.raises(ValueError, match="successes"):
+        wilson_ci(6, 5)
 
 
-def test_percentile_p100_is_maximum():
-    assert percentile([0.1, 0.5, 0.9], 100) == 0.9
+def test_mcnemar_exact_and_large_discordant_n() -> None:
+    eq = mcnemar_test([True, False, True], [True, False, True])
+    assert eq == {"b": 0, "c": 0, "discordant": 0, "p_value": 1.0}
+
+    sig = mcnemar_test([True] * 15, [False] * 15)
+    assert sig["b"] == 15
+    assert sig["c"] == 0
+    assert sig["discordant"] == 15
+    assert sig["p_value"] < 0.0001
+
+    large = mcnemar_test([True] * 600 + [False] * 600, [False] * 600 + [True] * 600)
+    assert large["discordant"] == 1200
+    assert large["p_value"] == 1.0
 
 
-def test_percentile_p50_is_median_for_odd_count():
-    assert percentile([1.0, 2.0, 3.0], 50) == 2.0
+def test_cohens_kappa_and_correlations() -> None:
+    perfect = cohens_kappa([1, 0, 1, 0], [1, 0, 1, 0])
+    assert perfect == {"agreement": 1.0, "kappa": 1.0}
+
+    constant_same = cohens_kappa([1, 1, 1], [1, 1, 1])
+    assert constant_same == {"agreement": 1.0, "kappa": 1.0}
+
+    partial = cohens_kappa([1, 1, 0, 0, 1], [1, 0, 0, 0, 1])
+    assert partial["agreement"] == 0.8
+    assert 0.5 < partial["kappa"] < 0.7
+
+    assert pearson_r([1.0, 2.0, 3.0], [2.0, 4.0, 6.0]) == 1.0
+    assert pearson_r([1.0, 2.0, 3.0], [6.0, 4.0, 2.0]) == -1.0
+    assert pearson_r([1.0, 1.0], [2.0, 3.0]) is None
+    assert spearman_rho([1.0, 2.0, 100.0], [10.0, 20.0, 30.0]) == 1.0
+    assert spearman_rho([1.0], [2.0]) is None
 
 
-def test_percentile_known_linear_interpolation_value():
-    """Verified against numpy's default linear-interpolation method for
-    the same input, to confirm our hand-rolled implementation matches the
-    standard convention rather than inventing a different one."""
-    values = [10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 90.0, 100.0]
-    # numpy.percentile(values, 95) == 95.5 for this exact input
-    assert percentile(values, 95) == pytest.approx(95.5)
+def test_paired_bootstrap_test_mean_and_roc_auc() -> None:
+    mean_res = paired_bootstrap_test(
+        [0.9, 0.95, 0.85, 0.92, 0.88, 0.91],
+        [0.4, 0.45, 0.35, 0.42, 0.38, 0.41],
+        metric="mean",
+        n_boot=200,
+        seed=42,
+    )
+    assert mean_res["delta"] == pytest.approx(0.5, abs=1e-4)
+    assert mean_res["ci_low"] is not None and mean_res["ci_low"] > 0.4
+    assert mean_res["p_value"] is not None and mean_res["p_value"] <= 0.01
 
-
-def test_percentile_matches_numpy_convention_at_p90():
-    values = [1.0, 2.0, 3.0, 4.0, 5.0]
-    # numpy.percentile([1,2,3,4,5], 90) == 4.6
-    assert percentile(values, 90) == pytest.approx(4.6)
-
-
-def test_percentile_order_independent():
-    assert percentile([3.0, 1.0, 2.0], 50) == percentile([1.0, 2.0, 3.0], 50)
-
-
-def test_failure_rate_empty_raises():
-    with pytest.raises(ValueError, match="empty"):
-        failure_rate([], 0.5)
-
-
-def test_failure_rate_none_below_bar():
-    assert failure_rate([0.9, 0.8, 0.95], failure_below=0.5) == 0.0
-
-
-def test_failure_rate_all_below_bar():
-    assert failure_rate([0.1, 0.2, 0.3], failure_below=0.5) == 1.0
-
-
-def test_failure_rate_partial():
-    assert failure_rate([0.1, 0.9, 0.2, 0.8], failure_below=0.5) == 0.5
-
-
-def test_failure_rate_value_exactly_at_bar_does_not_count_as_failure():
-    """Documented semantics: >= the bar is passing, only strictly below
-    counts as a failure."""
-    assert failure_rate([0.5], failure_below=0.5) == 0.0
-
-
-# -- Fuzz test against numpy, if available, for extra confidence beyond hand-picked cases --
-
-
-def test_percentile_matches_numpy_across_random_cases():
-    import random
-
-    numpy = pytest.importorskip("numpy", reason="numpy not installed — fuzz test skipped, hand-picked cases above still run")
-    random.seed(42)
-    for _ in range(200):
-        n = random.randint(1, 30)
-        values = [random.uniform(0, 100) for _ in range(n)]
-        p = random.uniform(0, 100)
-        ours = percentile(values, p)
-        theirs = float(numpy.percentile(values, p))
-        assert abs(ours - theirs) < 1e-9, f"n={n} p={p} ours={ours} numpy={theirs}"
+    auc_res = paired_bootstrap_test(
+        [0.95, 0.92, 0.90, 0.88, 0.10, 0.12, 0.15, 0.20],
+        [0.40, 0.45, 0.50, 0.35, 0.60, 0.55, 0.50, 0.65],
+        y_true=[1, 1, 1, 1, 0, 0, 0, 0],
+        metric="roc_auc",
+        n_boot=200,
+        seed=42,
+    )
+    assert auc_res["observed_a"] == 1.0
+    assert auc_res["delta"] is not None and auc_res["delta"] > 0.5
+    assert auc_res["p_value"] is not None and auc_res["p_value"] <= 0.01

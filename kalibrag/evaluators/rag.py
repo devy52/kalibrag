@@ -92,7 +92,8 @@ to 1.0 (retrieved context covers all necessary information from the reference). 
 Respond with a JSON object containing `score` (0.0-1.0) and brief `reasoning`."""
 
 _ANSWER_RELEVANCY_PROMPT = """You are grading whether an answer actually addresses the question asked, \
-independent of whether the answer is factually correct.
+independent of whether the answer is factually correct. An explicit grounded abstention \
+stating that the answer cannot be determined from the available context addresses the question responsibly (1.0).
 
 Question:
 {question}
@@ -684,6 +685,17 @@ class RagEvaluator(BaseEvaluator):
             "context_recall": scores.get("context_recall"),
         }
 
+    @staticmethod
+    def _is_abstained_without_context(
+        context_text: str, output: str, example_input: str
+    ) -> bool:
+        """Return True when context is empty and output is an explicit refusal/abstention."""
+        if context_text != "(no context retrieved)":
+            return False
+        from kalibrag.evaluators.graph import is_refusal_response
+
+        return is_refusal_response(output, example_input=example_input)
+
     def evaluate(
         self,
         example_input: str,
@@ -693,6 +705,7 @@ class RagEvaluator(BaseEvaluator):
         metadata: Optional[dict[str, Any]] = None,
     ) -> dict[str, float]:
         context_text = self._prepare_context_text(context, metadata)
+        abstained_empty = self._is_abstained_without_context(context_text, output, example_input)
         scores: dict[str, float] = {}
         contradiction_rate: Optional[float] = None
         ungrounded_rate: Optional[float] = None
@@ -723,9 +736,12 @@ class RagEvaluator(BaseEvaluator):
             )
 
         if "answer_relevancy" in self.metrics:
-            scores["answer_relevancy"] = self.judge.score(
-                _ANSWER_RELEVANCY_PROMPT.format(question=example_input, answer=output)
-            )
+            if abstained_empty:
+                scores["answer_relevancy"] = 1.0
+            else:
+                scores["answer_relevancy"] = self.judge.score(
+                    _ANSWER_RELEVANCY_PROMPT.format(question=example_input, answer=output)
+                )
 
         if "answer_correctness" in self.metrics and reference:
             scores["answer_correctness"] = self.judge.score(
@@ -748,6 +764,7 @@ class RagEvaluator(BaseEvaluator):
         metadata: Optional[dict[str, Any]] = None,
     ) -> dict[str, float]:
         context_text = self._prepare_context_text(context, metadata)
+        abstained_empty = self._is_abstained_without_context(context_text, output, example_input)
         scores: dict[str, float] = {}
         contradiction_rate: Optional[float] = None
         ungrounded_rate: Optional[float] = None
@@ -778,9 +795,12 @@ class RagEvaluator(BaseEvaluator):
             )
 
         if "answer_relevancy" in self.metrics:
-            scores["answer_relevancy"] = await self.judge.ascore(
-                _ANSWER_RELEVANCY_PROMPT.format(question=example_input, answer=output)
-            )
+            if abstained_empty:
+                scores["answer_relevancy"] = 1.0
+            else:
+                scores["answer_relevancy"] = await self.judge.ascore(
+                    _ANSWER_RELEVANCY_PROMPT.format(question=example_input, answer=output)
+                )
 
         if "answer_correctness" in self.metrics and reference:
             scores["answer_correctness"] = await self.judge.ascore(

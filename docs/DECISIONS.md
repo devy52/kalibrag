@@ -109,3 +109,25 @@
 - **Decision & Rationale**: Adopt **Option 2** across Features 2–5 for `kalibrag 0.3.2`.
 - **Consequences**: Python SDK, CLI, and `pytest` plugin support sync and async workflows cleanly, ready for PyPI Trusted Publishing.
 - **Supersedes / Superseded-by**: None.
+
+---
+
+## ADR-006: Statistical Comparison Metrics, Thinking-Safe Baseline Harnesses, Critical Edge-Case Hardening, & Pre-Publish Packaging/Security Gates
+
+- **Date**: 2026-12-14
+- **Status**: `accepted`
+- **Context**: As an installable Python library and CLI tool, `kalibrag` needs trustworthy cross-framework comparison telemetry (avoiding complete-case selection bias when external baselines fail mid-run), hardening against real-world RAG failure modes (`None`/empty context, `429` rate limits, malformed JSON, out-of-scope `"I don't know"` abstentions, `file://` SSRF schemes), and automated pre-publish security and wheel hygiene gates in CI before PyPI / TestPyPI publication.
+- **Options Considered**:
+  1. Leave `kalibrag.compare()` limited to basic thresholded complete-case accuracy and rely solely on manual `pytest`/`pyright` checks before publishing.
+  2. Promote dependency-free comparison statistics (`roc_auc_score`, `wilson_ci`, `mcnemar_test`, `cohens_kappa`, `pearson_r`, `spearman_rho`, `paired_bootstrap_test`, `classify_baseline_error`), add hardened thinking-safe baseline harnesses (`kalibrag/evaluators/baseline_harnesses.py`) with matched-completion `ComparisonResult.pairwise` and `kalibrag compare --dataset` CLI support, harden empty-context/abstention/`HttpAdapter` edge cases, and add `kalibrag[audit]` + CI/publish gates (`bandit`, `twine check --strict`, `check-wheel-contents`, `pip-audit`, TestPyPI `workflow_dispatch`).
+- **Trade-off Matrix**:
+
+| Criterion | Option 1 (Minimal Complete-Case & Manual Release) | Option 2 (Full Comparison Stats, Edge Hardening, & CI Audits) |
+|---|---|---|
+| Selection-Bias & Agreement Visibility | Poor (hides crashes & ties) | High (`coverage`, `itt_accuracy`, `roc_auc`, `ece`, `brier_score`, `pairwise` stats) |
+| Core Runtime Dependency Footprint | Zero new deps | Zero new core deps (pure stdlib math; audit tools isolated in `[audit]`) |
+| Pre-Publish Safety & Packaging Hygiene | Manual checks only | Automated `bandit`, `twine`, `check-wheel-contents`, `pip-audit`, & TestPyPI |
+
+- **Decision & Rationale**: Adopt **Option 2** in `kalibrag 0.3.3`. Pure-Python comparison primitives keep minimal installs dependency-light while exposing industry-standard statistical comparison, calibration, and security checks.
+- **Consequences**: Callers gain built-in `zero_shot` shadow comparison, hardened v2 DeepEval handling, edge-case coverage, and automated PyPI/TestPyPI verification gates in GitHub Actions.
+- **Supersedes / Superseded-by**: None.

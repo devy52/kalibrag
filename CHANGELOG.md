@@ -3,6 +3,33 @@
 All notable changes to `kalibrag` are documented here. The project follows
 semantic versioning, with pre-1.0 behavior changes called out explicitly.
 
+## 0.3.3 (2026-12-14)
+
+### Added
+
+- Dependency-free statistical comparison primitives (`roc_auc_score`, `wilson_ci`,
+  `mcnemar_test`, `cohens_kappa`, `pearson_r`, `spearman_rho`,
+  `paired_bootstrap_test`) exported from `kalibrag` (`kalibrag.core.stats`).
+- Thinking-safe baseline harnesses (`kalibrag.evaluators.baseline_harnesses`):
+  built-in `zero_shot` judge, hardened DeepEval v2 adapter (`16,384` max tokens,
+  truncated JSON array salvage, `reasoning_effort` fallback), and optional
+  `ragchecker` adapter wired into `kalibrag.compare()`.
+- Rich shadow-comparison telemetry in `ComparisonResult` (`coverage`,
+  `itt_accuracy`, `accuracy_ci_95`, `roc_auc`, `ece`, `brier_score`,
+  `failure_counts`, and matched-completion `ComparisonResult.pairwise` with
+  `pearson_r`, `spearman_rho`, `cohens_kappa`, and `mcnemar_p_value`) plus
+  `kalibrag compare --dataset <path.jsonl>` CLI mode.
+- `kalibrag[audit]` optional extra (`bandit`, `twine`, `check-wheel-contents`,
+  `pip-audit`, `ruff`), automated CI `security-and-package-audit` job, and
+  TestPyPI `workflow_dispatch` staging in `.github/workflows/publish.yml`.
+
+### Fixed
+
+- Edge-case and security hardening: natural `"I don't know"` refusal markers in
+  `GraphEvaluator`, unpenalized empty-context abstention handling in
+  `RagEvaluator.answer_relevancy`, and `http://`/`https://` scheme enforcement
+  in `HttpAdapter`.
+
 ## 0.3.2 (2026-12-13)
 
 ### Fixed

@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+import urllib.parse
 import urllib.request
 from typing import Any, Optional
 
@@ -44,7 +45,11 @@ class HttpAdapter(BaseAdapter):
     ) -> None:
         if not url or not str(url).strip():
             raise ValueError("HttpAdapter requires a non-empty `url`.")
-        self.url = str(url).strip()
+        cleaned_url = str(url).strip()
+        scheme = urllib.parse.urlparse(cleaned_url).scheme.lower()
+        if scheme not in ("http", "https"):
+            raise ValueError(f"HttpAdapter requires an http:// or https:// URL; got scheme {scheme!r}.")
+        self.url = cleaned_url
         self.method = method.upper().strip()
         self.headers = {"Content-Type": "application/json", **(headers or {})}
         self.timeout = float(timeout)
@@ -98,6 +103,8 @@ class HttpAdapter(BaseAdapter):
         )
 
     def run(self, example_input: str, metadata: Optional[dict[str, Any]] = None) -> AdapterResponse:
+        if urllib.parse.urlparse(self.url).scheme.lower() not in ("http", "https"):
+            raise ValueError(f"HttpAdapter only permits http:// or https:// URLs; got {self.url!r}.")
         payload = self._build_payload(example_input, metadata)
         req = urllib.request.Request(
             self.url,
@@ -106,7 +113,8 @@ class HttpAdapter(BaseAdapter):
             method=self.method,
         )
         started = time.monotonic()
-        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+        # http/https scheme enforced above and in __init__
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:  # nosec B310
             raw_bytes = resp.read()
         latency_ms = (time.monotonic() - started) * 1000.0
         return self._parse_response(raw_bytes, latency_ms=latency_ms)
