@@ -1,18 +1,19 @@
 """Native pytest assertion helpers for RAG and GraphRAG regression suites.
 
 Purpose:
-    Provides drop-in Python/pytest assertion gates (`assert_faithful`,
-    `assert_rag_quality`, `assert_graph_grounded`) that raise diagnostic
-    `AssertionError` messages without pulling heavy test-runner frameworks.
+    Provides drop-in sync and async Python/pytest assertion gates
+    (``assert_faithful``, ``assert_rag_quality``, ``assert_graph_grounded`` and
+    ``aassert_*`` counterparts) that raise diagnostic ``AssertionError``
+    messages without pulling heavy test-runner frameworks.
 Inputs:
     Question, generated answer, retrieved context/metadata, threshold cutoffs,
-    and an optional `BaseJudgeBackend` (defaults to `LiteLLMJudge`).
+    and an optional ``BaseJudgeBackend`` (defaults to ``LiteLLMJudge``).
 Outputs:
-    Returns the computed metric dictionary on pass; raises `AssertionError`
+    Returns the computed metric dictionary on pass; raises ``AssertionError``
     containing exact scores, thresholds, and failure diagnostics on fail.
 Architecture fit:
-    Lightweight CI testing interface over `RagEvaluator` and `GraphEvaluator`.
-    Note: public functions intentionally avoid the `test_` prefix so pytest does
+    Lightweight CI testing interface over ``RagEvaluator`` and ``GraphEvaluator``.
+    Note: public functions intentionally avoid the ``test_`` prefix so pytest does
     not collect library helpers as test cases.
 """
 
@@ -58,34 +59,28 @@ def _resolve_rag_judge(
     }
 
 
-def assert_faithful(
-    question: str,
-    answer: str,
-    context: list[str],
-    threshold: float = 0.9,
-    judge: Optional[BaseJudgeBackend] = None,
-    **eval_kwargs: Any,
-) -> dict[str, float]:
-    """Assert that a RAG answer achieves faithfulness >= `threshold` against `context`."""
+def _build_faithful_evaluator(
+    judge: Optional[BaseJudgeBackend],
+    eval_kwargs: dict[str, Any],
+) -> RagEvaluator:
     resolved_judge, ev_kwargs = _resolve_rag_judge(judge, eval_kwargs)
     metrics = list(
         ev_kwargs["metrics"]
         or ["faithfulness", "claim_support_ratio", "contradiction_rate", "ungrounded_rate"]
     )
-    evaluator = RagEvaluator(
+    return RagEvaluator(
         judge=resolved_judge,
         metrics=metrics,
         faithfulness_mode=ev_kwargs["faithfulness_mode"],
         hallucination_penalty=ev_kwargs["hallucination_penalty"],
     )
-    meta: dict[str, Any] = {}
-    scores = evaluator.evaluate(
-        example_input=question,
-        output=answer,
-        reference=None,
-        context=context,
-        metadata=meta,
-    )
+
+
+def _check_faithful_scores(
+    scores: dict[str, float],
+    meta: dict[str, Any],
+    threshold: float,
+) -> dict[str, float]:
     score = float(scores.get("faithfulness", 0.0))
     if score < threshold:
         diag = meta.get("rag_diagnostics") or {}
@@ -99,17 +94,10 @@ def assert_faithful(
     return scores
 
 
-def assert_rag_quality(
-    question: str,
-    answer: str,
-    context: list[str],
-    reference: Optional[str] = None,
-    min_faithfulness: float = 0.9,
-    min_relevancy: float = 0.7,
-    judge: Optional[BaseJudgeBackend] = None,
-    **eval_kwargs: Any,
-) -> dict[str, float]:
-    """Assert multi-dimensional RAG quality (`faithfulness` and `answer_relevancy`)."""
+def _build_rag_quality_evaluator(
+    judge: Optional[BaseJudgeBackend],
+    eval_kwargs: dict[str, Any],
+) -> tuple[RagEvaluator, list[str]]:
     resolved_judge, ev_kwargs = _resolve_rag_judge(judge, eval_kwargs)
     metrics = list(
         ev_kwargs["metrics"]
@@ -127,15 +115,16 @@ def assert_rag_quality(
         faithfulness_mode=ev_kwargs["faithfulness_mode"],
         hallucination_penalty=ev_kwargs["hallucination_penalty"],
     )
-    meta: dict[str, Any] = {}
-    scores = evaluator.evaluate(
-        example_input=question,
-        output=answer,
-        reference=reference,
-        context=context,
-        metadata=meta,
-    )
+    return evaluator, metrics
 
+
+def _check_rag_quality_scores(
+    scores: dict[str, float],
+    meta: dict[str, Any],
+    metrics: list[str],
+    min_faithfulness: float,
+    min_relevancy: float,
+) -> dict[str, float]:
     failures: list[str] = []
     if "faithfulness" in metrics:
         faith = float(scores.get("faithfulness", 0.0))
@@ -155,26 +144,16 @@ def assert_rag_quality(
     return scores
 
 
-def assert_graph_grounded(
-    question: str,
-    answer: str,
-    context: Optional[list[str]] = None,
-    metadata: Optional[dict[str, Any]] = None,
-    min_utilization: float = 0.5,
-    min_connectivity: Optional[float] = None,
-    judge: Optional[BaseJudgeBackend] = None,
-) -> dict[str, float]:
-    """Assert GraphRAG grounding utilization and optional subgraph connectivity."""
+def _build_graph_evaluator(judge: Optional[BaseJudgeBackend]) -> GraphEvaluator:
     requested = ["graph_utilization_rate", "abstained", "subgraph_connectivity"]
-    evaluator = GraphEvaluator(judge=judge, metrics=requested)
-    scores = evaluator.evaluate(
-        example_input=question,
-        output=answer,
-        reference=None,
-        context=context,
-        metadata=metadata,
-    )
+    return GraphEvaluator(judge=judge, metrics=requested)
 
+
+def _check_graph_scores(
+    scores: dict[str, float],
+    min_utilization: float,
+    min_connectivity: Optional[float],
+) -> dict[str, float]:
     failures: list[str] = []
     util = scores.get("graph_utilization_rate")
     if util is None or float(util) < min_utilization:
@@ -194,3 +173,133 @@ def assert_graph_grounded(
             f"Graph grounding assertion failed: {'; '.join(failures)}."
         )
     return scores
+
+
+def assert_faithful(
+    question: str,
+    answer: str,
+    context: list[str],
+    threshold: float = 0.9,
+    judge: Optional[BaseJudgeBackend] = None,
+    **eval_kwargs: Any,
+) -> dict[str, float]:
+    """Assert that a RAG answer achieves faithfulness >= ``threshold`` against ``context``."""
+    evaluator = _build_faithful_evaluator(judge, eval_kwargs)
+    meta: dict[str, Any] = {}
+    scores = evaluator.evaluate(
+        example_input=question,
+        output=answer,
+        reference=None,
+        context=context,
+        metadata=meta,
+    )
+    return _check_faithful_scores(scores, meta, threshold)
+
+
+async def aassert_faithful(
+    question: str,
+    answer: str,
+    context: list[str],
+    threshold: float = 0.9,
+    judge: Optional[BaseJudgeBackend] = None,
+    **eval_kwargs: Any,
+) -> dict[str, float]:
+    """Asynchronously assert that a RAG answer achieves faithfulness >= ``threshold``."""
+    evaluator = _build_faithful_evaluator(judge, eval_kwargs)
+    meta: dict[str, Any] = {}
+    scores = await evaluator.aevaluate(
+        example_input=question,
+        output=answer,
+        reference=None,
+        context=context,
+        metadata=meta,
+    )
+    return _check_faithful_scores(scores, meta, threshold)
+
+
+def assert_rag_quality(
+    question: str,
+    answer: str,
+    context: list[str],
+    reference: Optional[str] = None,
+    min_faithfulness: float = 0.9,
+    min_relevancy: float = 0.7,
+    judge: Optional[BaseJudgeBackend] = None,
+    **eval_kwargs: Any,
+) -> dict[str, float]:
+    """Assert multi-dimensional RAG quality (``faithfulness`` and ``answer_relevancy``)."""
+    evaluator, metrics = _build_rag_quality_evaluator(judge, eval_kwargs)
+    meta: dict[str, Any] = {}
+    scores = evaluator.evaluate(
+        example_input=question,
+        output=answer,
+        reference=reference,
+        context=context,
+        metadata=meta,
+    )
+    return _check_rag_quality_scores(scores, meta, metrics, min_faithfulness, min_relevancy)
+
+
+async def aassert_rag_quality(
+    question: str,
+    answer: str,
+    context: list[str],
+    reference: Optional[str] = None,
+    min_faithfulness: float = 0.9,
+    min_relevancy: float = 0.7,
+    judge: Optional[BaseJudgeBackend] = None,
+    **eval_kwargs: Any,
+) -> dict[str, float]:
+    """Asynchronously assert multi-dimensional RAG quality (``faithfulness`` and ``answer_relevancy``)."""
+    evaluator, metrics = _build_rag_quality_evaluator(judge, eval_kwargs)
+    meta: dict[str, Any] = {}
+    scores = await evaluator.aevaluate(
+        example_input=question,
+        output=answer,
+        reference=reference,
+        context=context,
+        metadata=meta,
+    )
+    return _check_rag_quality_scores(scores, meta, metrics, min_faithfulness, min_relevancy)
+
+
+def assert_graph_grounded(
+    question: str,
+    answer: str,
+    context: Optional[list[str]] = None,
+    metadata: Optional[dict[str, Any]] = None,
+    min_utilization: float = 0.5,
+    min_connectivity: Optional[float] = None,
+    judge: Optional[BaseJudgeBackend] = None,
+) -> dict[str, float]:
+    """Assert GraphRAG grounding utilization and optional subgraph connectivity."""
+    evaluator = _build_graph_evaluator(judge)
+    scores = evaluator.evaluate(
+        example_input=question,
+        output=answer,
+        reference=None,
+        context=context,
+        metadata=metadata,
+    )
+    return _check_graph_scores(scores, min_utilization, min_connectivity)
+
+
+async def aassert_graph_grounded(
+    question: str,
+    answer: str,
+    context: Optional[list[str]] = None,
+    metadata: Optional[dict[str, Any]] = None,
+    min_utilization: float = 0.5,
+    min_connectivity: Optional[float] = None,
+    judge: Optional[BaseJudgeBackend] = None,
+) -> dict[str, float]:
+    """Asynchronously assert GraphRAG grounding utilization and optional subgraph connectivity."""
+    evaluator = _build_graph_evaluator(judge)
+    scores = await evaluator.aevaluate(
+        example_input=question,
+        output=answer,
+        reference=None,
+        context=context,
+        metadata=metadata,
+    )
+    return _check_graph_scores(scores, min_utilization, min_connectivity)

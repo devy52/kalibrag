@@ -1,6 +1,6 @@
 # DECISIONS.md — Architecture Decision Records
 
-> **Canonical Navigation**: [Root README](../README.md) | [Docs Hub](README.md) | [PRD](PRD.md) | [TRD](TRD.md) | [ARCHITECTURE](ARCHITECTURE.md) | [DESIGN](DESIGN.md) | [FLOWS](FLOWS.md) | [API-SPEC](API-SPEC.md) | [UI-SPEC](UI-SPEC.md) | [ONTOLOGY](ONTOLOGY.md) | [GUARDRAILS](GUARDRAILS.md) | [CODEBASE_MAP](CODEBASE_MAP.md) | [DECISIONS](DECISIONS.md) | [TASKS](TASKS.md) | [TESTS-INSTRUCTIONS](TESTS-INSTRUCTIONS.md) | [VALIDATION_PLAN](VALIDATION_PLAN.md)
+> **Canonical Navigation**: [Root README](../README.md) | [Docs Hub](README.md) | [PRD](PRD.md) | [TRD](TRD.md) | [ARCHITECTURE](ARCHITECTURE.md) | [DESIGN](DESIGN.md) | [FLOWS](FLOWS.md) | [ONTOLOGY](ONTOLOGY.md) | [GUARDRAILS](GUARDRAILS.md) | [CODEBASE_MAP](CODEBASE_MAP.md) | [DECISIONS](DECISIONS.md) | [TASKS](TASKS.md) | [TESTS-INSTRUCTIONS](TESTS-INSTRUCTIONS.md) | [VALIDATION_PLAN](VALIDATION_PLAN.md)
 
 ---
 
@@ -68,64 +68,44 @@
 
 ---
 
-## ADR-004: Optional `kalibrag[service]` FastAPI Boundary & Dual SQLite / Supabase-Postgres Persistence
+## ADR-004: Pure `pip`-Installable Python Library Scope (Rejecting Server/UI Bloat)
 
 - **Date**: 2026-12-13
-- **Status**: `proposed`
-- **Context**: Users need to operate `kalibrag` as a persistent HTTP evaluation service + dashboard UI while keeping `pip install kalibrag` lightweight for CLI and library consumers.
+- **Status**: `accepted`
+- **Context**: Earlier planning proposed adding a FastAPI REST server, SQLAlchemy database, and React/Vite web dashboard (`API-SPEC.md` / `UI-SPEC.md`), which does not match `kalibrag`'s purpose as a `pip`-installable Python library, CLI, and `pytest` plugin.
 - **Options Considered**:
-  1. Add FastAPI/SQLAlchemy directly to core dependencies and require Postgres everywhere.
-  2. Keep service dependencies strictly inside optional `kalibrag[service]` (`kalibrag/service/`), using async SQLAlchemy (`sqlite+aiosqlite` local dev fallback, `postgresql+asyncpg` for Supabase/Postgres production) and an in-process `asyncio` job runner with startup orphan recovery.
+  1. Build and ship a FastAPI server, SQL DB, and React dashboard inside this repository.
+  2. Keep `kalibrag` focused strictly as a Python library, CLI, and `pytest` plugin (relying on built-in `HTMLReporter` / `MarkdownReporter` / `JSONReporter` and local `.kalibrag/` JSON storage) per Ponytail anti-overengineering principles.
 - **Trade-off Matrix**:
 
-| Criterion | Option 1 (Mandatory Server + Postgres) | Option 2 (`kalibrag[service]` + Dual SQLite/Postgres) |
+| Criterion | Option 1 (Web App + DB Server) | Option 2 (Pure Python Library + CLI) |
 |---|---|---|
-| Core Install Footprint | Heavy | Zero bloat for CLI/SDK users |
-| Local Developer DX | Requires Docker/Postgres | `kalibrag serve` works zero-config with SQLite |
-| Production Readiness | High | High (`DATABASE_URL` swaps seamlessly to Supabase/Postgres) |
+| Dependency & Maintenance Footprint | Heavy (FastAPI, SQLAlchemy, Node/React) | Minimal (`pydantic`, `pyyaml`, `litellm`, `python-dotenv`) |
+| Alignment with `pip install kalibrag` | Poor | 100% focused |
+| CI & Local Usability | Requires server setup | Immediate CLI, SDK, & `pytest` integration |
 
-- **Decision & Rationale**: Adopt **Option 2**.
-- **Consequences**: `kalibrag/` core stays free of web/DB imports; service schemas use portable `String(36)` UUIDs and standard SQLAlchemy `JSON` types.
-- **Supersedes / Superseded-by**: None.
+- **Decision & Rationale**: Adopt **Option 2** and delete `API-SPEC.md` / `UI-SPEC.md`.
+- **Consequences**: Zero web server or JS runtime complexity; all engineering effort stays focused on Python library correctness, ergonomics, and PyPI packaging.
+- **Supersedes / Superseded-by**: Supersedes prior web-service/UI proposals.
 
 ---
 
-## ADR-005: `os.environ`-Free BYOK Judge Credential Injection & Encrypted Project Secret Storage
+## ADR-005: `v0.3.2` Safe `compare()` Provider Routing, SDK Parity, CLI Validation, & Async `pytest` Helpers
 
 - **Date**: 2026-12-13
-- **Status**: `proposed`
-- **Context**: Multi-tenant / BYOK HTTP requests cannot safely mutate global `os.environ` (`OPENAI_API_KEY`) across concurrent async runs, and plaintext LLM keys must never be stored in `eval_runs.config_json`.
+- **Status**: `accepted`
+- **Context**: Library audit of `v0.3.1` identified four real package gaps: (1) `kalibrag.compare()` defaulted `judge_model` to `"nvidia/nemotron-3-super-120b-a12b"` and `api_base` to `"https://integrate.api.nvidia.com/v1"`, (2) `evaluate()`/`aevaluate()`/`EvaluationResult` lacked threshold-gate, `save_run`, and `save_report()` parity with the CLI, (3) CLI lacked `--version`, offline `validate`, and `runs show|delete`, and (4) `pytest_plugin` lacked `async` `aassert_*` helpers.
 - **Options Considered**:
-  1. Set `os.environ` temporarily under a global lock.
-  2. Resolve credentials (`X-Judge-Api-Key` header -> Fernet-encrypted `judge_credentials` -> env fallback), inject into an ephemeral per-run `EvalConfig.judge_config` copy (already forwarded by `LiteLLMJudge` and excluded from `cache_fingerprint`), and redact sensitive keys before DB persistence.
+  1. Leave `v0.3.1` unchanged and document workarounds.
+  2. Fix all four gaps cleanly in `v0.3.2` while preserving full backward compatibility on existing YAML configs, CLI commands, and SDK signatures.
 - **Trade-off Matrix**:
 
-| Criterion | Option 1 (`os.environ` Mutation) | Option 2 (Per-Run Ephemeral `judge_config` + Fernet DB) |
+| Criterion | Option 1 (Leave `v0.3.1` As-Is) | Option 2 (`v0.3.2` Library Refinement) |
 |---|---|---|
-| Concurrent Request Safety | Race-prone / serialized | 100% isolated per run |
-| Secret Leakage Risk | High if logged/persisted | Redacted before DB write; `Fernet` at rest |
+| Provider Safety in `compare()` | Sends default calls to NIM URL | Safe `"gpt-4o-mini"` + native LiteLLM routing unless `api_base` is set |
+| SDK / CLI Feature Parity | Incomplete | Full parity (`passed`, `save_report`, `save_run`, `validate`, `--version`) |
+| Backward Compatibility | 100% | 100% (all new args/methods additive with safe defaults) |
 
-- **Decision & Rationale**: Adopt **Option 2**.
-- **Consequences**: Requires `KALIBRAG_SECRET_KEY` when persisting project BYOK credentials; per-request headers remain memory-only and work even without `KALIBRAG_SECRET_KEY`.
-- **Supersedes / Superseded-by**: None.
-
----
-
-## ADR-006: HTTP Service Security Fences (Dynamic-Import Block & `HttpAdapter` SSRF Guard)
-
-- **Date**: 2026-12-13
-- **Status**: `proposed`
-- **Context**: `EvalConfig` supports loading arbitrary `module:Class` dotted paths and `HttpAdapter` calls arbitrary URLs — safe for local trusted CLI configs, unsafe if exposed unchecked on an HTTP service.
-- **Options Considered**:
-  1. Allow arbitrary `EvalConfig` strings on `POST /api/v1/runs`.
-  2. Enforce an explicit allowlist of built-in tracks/adapters/judges on the HTTP API (`KALIBRAG_ALLOW_DYNAMIC_IMPORTS=false` default) and validate resolved DNS IPs on `HttpAdapter` / webhook URLs against loopback/private/link-local CIDRs (`KALIBRAG_ALLOW_PRIVATE_ADAPTER_URLS=false` default, opt-in for local dev).
-- **Trade-off Matrix**:
-
-| Criterion | Option 1 (Unchecked) | Option 2 (Allowlist + SSRF IP Guard) |
-|---|---|---|
-| RCE / SSRF Risk | Critical | Mitigated by default, configurable for local dev |
-| Local CLI Flexibility | Unchanged | Unchanged (`kalibrag run` unaffected) |
-
-- **Decision & Rationale**: Adopt **Option 2**.
-- **Consequences**: All service run requests pass through input validation before creating `EvalConfig` or launching `Runner.arun()`.
+- **Decision & Rationale**: Adopt **Option 2** across Features 2–5 for `kalibrag 0.3.2`.
+- **Consequences**: Python SDK, CLI, and `pytest` plugin support sync and async workflows cleanly, ready for PyPI Trusted Publishing.
 - **Supersedes / Superseded-by**: None.

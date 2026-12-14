@@ -61,13 +61,21 @@ class RunStore:
         path.write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
         return run_id
 
-    def load(self, run_id: str) -> dict[str, Any]:
+    def _resolve_existing_path(self, run_id: str) -> Path:
         path = self.runs_dir / f"{run_id}.json"
         if not path.exists():
             available = self.list_runs()
             hint = f"Available runs: {', '.join(available)}" if available else "No runs stored yet."
             raise FileNotFoundError(f"No stored run '{run_id}' in {self.runs_dir}. {hint}")
-        return json.loads(path.read_text(encoding="utf-8"))
+        return path
+
+    def load(self, run_id: str) -> dict[str, Any]:
+        """Load a stored run snapshot by ``run_id``."""
+        return json.loads(self._resolve_existing_path(run_id).read_text(encoding="utf-8"))
+
+    def delete(self, run_id: str) -> None:
+        """Delete a stored run snapshot by ``run_id``."""
+        self._resolve_existing_path(run_id).unlink()
 
     def list_runs(self) -> list[str]:
         if not self.runs_dir.exists():

@@ -279,3 +279,56 @@ def test_importing_kalibrag_does_not_load_dotenv_but_cli_does(tmp_path, monkeypa
     )
     assert cli_proc.returncode == 0, cli_proc.stderr
     assert "loaded_from_env" in cli_proc.stdout
+
+
+def test_cli_version_flag():
+    import kalibrag
+
+    res = _run_cli("--version")
+    assert res.returncode == 0
+    assert f"kalibrag {kalibrag.__version__}" in res.stdout
+
+
+def test_cli_validate_valid_and_invalid_configs(rag_project):
+    tmp_path, config = rag_project
+    ok = _run_cli("validate", "--config", str(config))
+    assert ok.returncode == 0, ok.stderr
+    assert "Config valid:" in ok.stdout
+    assert "examples=1" in ok.stdout
+
+    bad_ds = tmp_path / "bad_ds.yaml"
+    bad_ds.write_text(config.read_text().replace("data.jsonl", "missing.jsonl"), encoding="utf-8")
+    err_ds = _run_cli("validate", "--config", str(bad_ds))
+    assert err_ds.returncode == 2
+    assert "Config error:" in err_ds.stderr
+
+    bad_track = tmp_path / "bad_track.yaml"
+    bad_track.write_text(config.read_text().replace("track: rag", "track: nonexistent_track"), encoding="utf-8")
+    err_track = _run_cli("validate", "--config", str(bad_track))
+    assert err_track.returncode == 2
+    assert "Config error:" in err_track.stderr
+
+
+def test_cli_runs_show_and_delete(rag_project):
+    tmp_path, config = rag_project
+    runs_dir = str(tmp_path / ".kalibrag" / "runs")
+    run_res = _run_cli("run", "--config", str(config), "--run-id", "inspect-me")
+    assert run_res.returncode == 0
+
+    show_txt = _run_cli("runs", "show", "inspect-me", "--runs-dir", runs_dir)
+    assert show_txt.returncode == 0, show_txt.stderr
+    assert "Run ID    : inspect-me" in show_txt.stdout
+    assert "faithfulness:" in show_txt.stdout
+
+    show_json = _run_cli("runs", "show", "inspect-me", "--runs-dir", runs_dir, "--json")
+    assert show_json.returncode == 0, show_json.stderr
+    parsed = json.loads(show_json.stdout)
+    assert parsed["run_id"] == "inspect-me"
+
+    del_res = _run_cli("runs", "delete", "inspect-me", "--runs-dir", runs_dir)
+    assert del_res.returncode == 0, del_res.stderr
+    assert "Deleted run: inspect-me" in del_res.stdout
+
+    missing_res = _run_cli("runs", "show", "inspect-me", "--runs-dir", runs_dir)
+    assert missing_res.returncode == 2
+    assert "Config error:" in missing_res.stderr

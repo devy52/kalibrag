@@ -11,12 +11,17 @@ Architecture Fit:
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 from html import escape
 from pathlib import Path
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 from kalibrag.contracts.reporter import BaseReporter
 from kalibrag.core.stats import failure_rate, percentile
+
+if TYPE_CHECKING:
+    from kalibrag.core.config import EvalConfig
+    from kalibrag.core.runner import EvalResult
 
 PASS_THRESHOLD = 0.7  # used for pass/fail color coding and markers in html and markdown reports
 
@@ -495,3 +500,79 @@ class MarkdownReporter(BaseReporter):
         Path(output_path).parent.mkdir(parents=True, exist_ok=True)
         with open(output_path, "w", encoding="utf-8") as f:
             f.write("\n".join(lines))
+
+
+def build_run_info(config: "EvalConfig", result: "EvalResult") -> dict[str, Any]:
+    """Assemble report metadata (tracks, metric descriptions, thresholds, usage) for a run."""
+    from kalibrag.core.registry import registry
+
+    multi = isinstance(config.track, list)
+    track_names: list[str] = (
+        list(config.track) if isinstance(config.track, list) else [str(config.track)]
+    )
+
+    metric_descriptions: dict[str, str] = {
+        "latency_ms": (
+            "Wall-clock time for the adapter call (time.monotonic() around "
+            "adapter.run()), in milliseconds. Measures your system's response "
+            "time, not judge/evaluator overhead."
+        ),
+        "cost": (
+            "Estimated monetary cost of the system-under-test adapter's LLM "
+            "generation calls (USD); judge spend is reported separately as judge_usage."
+        ),
+    }
+    for track_name in track_names:
+        evaluator_cls = registry.resolve_evaluator(track_name)
+        descriptions = getattr(evaluator_cls, "METRIC_DESCRIPTIONS", {})
+        if multi:
+            metric_descriptions.update({f"{track_name}.{k}": v for k, v in descriptions.items()})
+        else:
+            metric_descriptions.update(descriptions)
+
+    judge_model_display = (
+        ", ".join(config.ensemble_models)
+        if config.ensemble_models
+        else config.judge_model
+    )
+    run_info: dict[str, Any] = {
+        "track": ", ".join(track_names) if multi else str(config.track),
+        "dataset": config.dataset,
+        "adapter": config.adapter,
+        "judge_backend": (
+            "ensemble"
+            if config.ensemble_models and config.judge_backend != "ensemble"
+            else config.judge_backend
+        ),
+        "judge_model": judge_model_display,
+        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+        "thresholds": [t.model_dump() for t in config.thresholds],
+        "metric_descriptions": metric_descriptions,
+        "cache_stats": result.cache_stats,
+        "error_count": result.error_count,
+        "error_rate": result.error_rate,
+        "judge_usage": result.judge_usage,
+    }
+    if config.ensemble_models:
+        run_info["ensemble_models"] = list(config.ensemble_models)
+    if result.ensemble_agreement is not None:
+        run_info["ensemble_agreement"] = result.ensemble_agreement
+    return run_info
+
+
+def render_report(
+    per_example: list[dict[str, Any]],
+    output_path: str,
+    reporter: str = "markdown",
+    run_info: Optional[dict[str, Any]] = None,
+) -> str:
+    """Render evaluation rows using a registered reporter and return ``output_path``."""
+    from kalibrag.core.registry import registry
+
+    reporter_cls = registry.resolve_reporter(reporter)
+    instance = reporter_cls()
+    try:
+        instance.render(per_example, output_path, run_info=run_info)
+    except TypeError:
+        instance.render(per_example, output_path)
+    return output_path

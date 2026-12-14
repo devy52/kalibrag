@@ -1,34 +1,34 @@
-# FLOWS.md — End-to-End Execution & Service Flows
+# FLOWS.md — Evaluation & Verification Flows
 
-> **Canonical Navigation**: [Root README](../README.md) | [Docs Hub](README.md) | [PRD](PRD.md) | [TRD](TRD.md) | [ARCHITECTURE](ARCHITECTURE.md) | [DESIGN](DESIGN.md) | [FLOWS](FLOWS.md) | [API-SPEC](API-SPEC.md) | [UI-SPEC](UI-SPEC.md) | [ONTOLOGY](ONTOLOGY.md) | [GUARDRAILS](GUARDRAILS.md) | [CODEBASE_MAP](CODEBASE_MAP.md) | [DECISIONS](DECISIONS.md) | [TASKS](TASKS.md) | [TESTS-INSTRUCTIONS](TESTS-INSTRUCTIONS.md) | [VALIDATION_PLAN](VALIDATION_PLAN.md)
+> **Canonical Navigation**: [Root README](../README.md) | [Docs Hub](README.md) | [PRD](PRD.md) | [TRD](TRD.md) | [ARCHITECTURE](ARCHITECTURE.md) | [DESIGN](DESIGN.md) | [FLOWS](FLOWS.md) | [ONTOLOGY](ONTOLOGY.md) | [GUARDRAILS](GUARDRAILS.md) | [CODEBASE_MAP](CODEBASE_MAP.md) | [DECISIONS](DECISIONS.md) | [TASKS](TASKS.md) | [TESTS-INSTRUCTIONS](TESTS-INSTRUCTIONS.md) | [VALIDATION_PLAN](VALIDATION_PLAN.md)
 
-## 1. Core Evaluation & Caching Pipeline (`Runner`)
+## 1. Evaluation & Disk Caching Pipeline (`Runner`)
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Caller as "CLI / SDK / ServiceJobRunner"
+    participant Caller as "Python SDK / kalibrag CLI"
     participant Runner as "Runner (run / arun)"
     participant Adapter as "BaseAdapter (static / http / callable)"
     participant Eval as "BaseEvaluator (rag / graph / retrieval)"
-    participant Cache as "FileCache / DatabaseJudgeCache"
+    participant Cache as "CachingJudgeBackend (FileCache v2)"
     participant Limiter as "TokenBucketRateLimiter"
     participant Judge as "LiteLLMJudge / EnsembleJudge"
 
     Caller->>Runner: "run() or await arun()"
     loop "For each EvalExample (bounded by max_concurrency)"
-        Runner->>Adapter: "agenerate(input, metadata)"
+        Runner->>Adapter: "run() or await agenerate()"
         Adapter-->>Runner: "AdapterResponse(output, context, latency_ms)"
-        Runner->>Eval: "aevaluate(input, output, ref, context, metadata)"
+        Runner->>Eval: "evaluate() or await aevaluate()"
         Eval->>Cache: "Lookup (backend, model, prompt_sha256)"
         alt "Cache Hit"
-            Cache-->>Eval: "(score, proof) [0 new judge tokens]"
+            Cache-->>Eval: "(score, proof) [0 extra judge tokens]"
         else "Cache Miss"
-            Cache->>Limiter: "await aacquire(tokens)"
+            Cache->>Limiter: "acquire() / await aacquire()"
             Limiter-->>Cache: "Permitted"
-            Cache->>Judge: "await ascore_with_proof(prompt)"
+            Cache->>Judge: "score_with_proof() / await ascore_with_proof()"
             Judge-->>Cache: "(score, proof, judge_usage)"
-            Cache->>Cache: "Persist score & proof"
+            Cache->>Cache: "Atomic JSON write to .kalibrag/cache/"
             Cache-->>Eval: "(score, proof, judge_usage)"
         end
         Eval-->>Runner: "scores + diagnostics + hallucination_spans"
@@ -63,57 +63,34 @@ flowchart TD
 
 ---
 
-## 3. Service Async Evaluation Lifecycle (`POST /api/v1/runs`)
-
-```mermaid
-stateDiagram-v2
-    [*] --> queued: "POST /api/v1/runs (mode=async)"
-    queued --> running: "Worker acquires semaphore"
-    queued --> cancelled: "POST /runs/{id}/cancel"
-    running --> completed: "error_rate <= max_error_rate AND all thresholds pass"
-    running --> gate_failed: "error_rate > max_error_rate OR threshold check fails"
-    running --> failed: "Unhandled error OR server restart recovery"
-    running --> cancelled: "Task cancelled via API"
-    completed --> [*]
-    gate_failed --> [*]
-    failed --> [*]
-    cancelled --> [*]
-```
-
----
-
-## 4. BYOK Judge Credential Resolution & Redaction
+## 3. Zero-Token Config Validation (`kalibrag validate`)
 
 ```mermaid
 flowchart LR
-    Req["POST /api/v1/runs + Headers"] --> Hdr{"X-Judge-Api-Key present?"}
-    Hdr -- "Yes" --> MemKey["Use per-request key (memory only)"]
-    Hdr -- "No" --> CredId{"credential_id specified?"}
-    CredId -- "Yes" --> DecDB["Decrypt project judge_credentials row via KALIBRAG_SECRET_KEY"]
-    CredId -- "No" --> EnvFallback["Fallback to server env (OPENAI_API_KEY, etc.)"]
-    MemKey --> Redact["Strip sensitive keys before saving eval_runs.config_json"]
-    DecDB --> Redact
-    EnvFallback --> Redact
-    Redact --> Exec["Inject ephemeral key into in-memory EvalConfig.judge_config copy"]
-    Exec --> Runner["Runner.arun() -> LiteLLMJudge"]
+    CLI["kalibrag validate --config config.yaml"] --> LoadYAML["EvalConfig.from_yaml + relative path check"]
+    LoadYAML --> ValidatePydantic["EvalConfig.model_validate()"]
+    ValidatePydantic --> LoadDS["load_dataset(config.dataset)"]
+    LoadDS --> ResolvePlugins["Resolve adapter, tracks, judge_backend, reporter"]
+    ResolvePlugins -- "All valid" --> Exit0["Print summary & exit 0 (0 LLM calls)"]
+    ResolvePlugins -- "Invalid config / missing file" --> Exit2["Print Config error & exit 2"]
 ```
 
 ---
 
-## 5. CI/CD Regression Diff & Threshold Gate (`POST /api/v1/runs/diff`)
+## 4. Threshold Gate & Offline Regression Diff (`kalibrag assert` / `kalibrag diff`)
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant CI as "CI Pipeline / UI"
-    participant API as "FastAPI /api/v1/runs/diff"
-    participant DB as "SQLAlchemy Store"
-    participant Reg as "kalibrag.core.regression.detect_regressions"
+    participant CI as "Developer / CI Script"
+    participant CLI as "kalibrag assert / diff"
+    participant Store as "RunStore (.kalibrag/runs)"
+    participant Regr as "detect_regressions()"
 
-    CI->>API: "POST {baseline_run_id, candidate_run_id, regression_threshold}"
-    API->>DB: "Load both eval_runs (verify project ownership)"
-    DB-->>API: "baseline.aggregate_scores, candidate.aggregate_scores"
-    API->>Reg: "detect_regressions(baseline_scores, candidate_scores, threshold)"
-    Reg-->>API: "Direction-aware deltas (unit rates/latency/cost lower-is-better)"
-    API-->>CI: "200 OK {passed, regressions, improvements, per_metric_deltas}"
+    CI->>CLI: "kalibrag diff baseline candidate"
+    CLI->>Store: "load('baseline') & load('candidate')"
+    Store-->>CLI: "aggregate scores + per_example rows"
+    CLI->>Regr: "Compare with direction-aware rules"
+    Regr-->>CLI: "Regressions list (unit error rates/latency/cost lower-is-better)"
+    CLI-->>CI: "Metric delta table + regressions summary"
 ```

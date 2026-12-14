@@ -20,15 +20,18 @@ from typing import Any, Dict, List, Literal, Optional, Union
 
 from kalibrag.core.config import EvalConfig
 from kalibrag.core.dataset import EvalExample, to_eval_examples
+from kalibrag.core.report import build_run_info, render_report
+from kalibrag.core.run_store import RunStore
 from kalibrag.core.runner import Runner
 
 
 class EvaluationResult:
     """Rich evaluation outcome returned by kalibrag.evaluate() and kalibrag.aevaluate()."""
 
-    def __init__(self, raw_result: Any, examples: List[EvalExample]):
+    def __init__(self, raw_result: Any, examples: List[EvalExample], run_id: Optional[str] = None):
         self.raw = raw_result
         self.examples = examples
+        self.run_id: Optional[str] = run_id
         self.scores: Dict[str, float] = raw_result.aggregate()
         self.per_example: List[Dict[str, Any]] = raw_result.per_example
         self.error_count: int = int(getattr(raw_result, "error_count", 0))
@@ -38,20 +41,35 @@ class EvaluationResult:
         self.ensemble_agreement: Optional[Dict[str, Any]] = getattr(
             raw_result, "ensemble_agreement", None
         )
+        self.threshold_failures: List[str] = list(raw_result.failed_thresholds())
+
+    @property
+    def passed(self) -> bool:
+        """Return True when the error gate and all configured thresholds pass."""
+        return len(self.threshold_failures) == 0
 
     def to_dict(self) -> Dict[str, Any]:
         payload: Dict[str, Any] = {
+            "passed": self.passed,
+            "threshold_failures": list(self.threshold_failures),
             "aggregate_scores": self.scores,
             "total_examples": len(self.per_example),
             "error_count": self.error_count,
             "error_rate": self.error_rate,
             "per_example": self.per_example,
         }
+        if self.run_id is not None:
+            payload["run_id"] = self.run_id
         if self.judge_usage is not None:
             payload["judge_usage"] = self.judge_usage
         if self.ensemble_agreement is not None:
             payload["ensemble_agreement"] = self.ensemble_agreement
         return payload
+
+    def save_report(self, output_path: str, reporter: str = "markdown") -> str:
+        """Render and save this evaluation result to ``output_path`` using ``reporter``."""
+        run_info = build_run_info(self.raw.config, self.raw)
+        return render_report(self.per_example, output_path, reporter=reporter, run_info=run_info)
 
     def to_dataframe(self):
         try:
@@ -112,18 +130,26 @@ def _build_eval_config(
     telemetry_output: Optional[str] = None,
     on_error: Literal["record", "raise"] = "record",
     max_error_rate: Optional[float] = None,
+    evaluator_config: Optional[Dict[str, Any]] = None,
+    cache_dir: str = ".kalibrag/cache",
+    save_run: bool = False,
+    runs_dir: str = ".kalibrag/runs",
+    thresholds: Optional[List[Any]] = None,
 ) -> EvalConfig:
     return EvalConfig(
         track=track,
         dataset=examples,
         adapter=adapter,
         adapter_config=adapter_config or {},
+        evaluator_config=evaluator_config or {},
         metrics=metrics or [],
         judge_backend=judge_backend,
         judge_model=judge_model,
         judge_config=judge_config or {},
         cache=not no_cache,
-        save_run=False,
+        cache_dir=cache_dir,
+        save_run=save_run,
+        runs_dir=runs_dir,
         max_concurrency=concurrency,
         faithfulness_mode=faithfulness_mode,
         hallucination_penalty=hallucination_penalty,
@@ -134,6 +160,7 @@ def _build_eval_config(
         telemetry_output=telemetry_output,
         on_error=on_error,
         max_error_rate=max_error_rate,
+        thresholds=thresholds or [],
     )
 
 
@@ -157,6 +184,12 @@ def evaluate(
     telemetry_output: Optional[str] = None,
     on_error: Literal["record", "raise"] = "record",
     max_error_rate: Optional[float] = None,
+    evaluator_config: Optional[Dict[str, Any]] = None,
+    cache_dir: str = ".kalibrag/cache",
+    save_run: bool = False,
+    run_id: Optional[str] = None,
+    runs_dir: str = ".kalibrag/runs",
+    thresholds: Optional[List[Any]] = None,
 ) -> EvaluationResult:
     """Evaluates a dataset synchronously across one or more tracks with zero friction."""
     examples = to_eval_examples(data)
@@ -180,10 +213,16 @@ def evaluate(
         telemetry_output=telemetry_output,
         on_error=on_error,
         max_error_rate=max_error_rate,
+        evaluator_config=evaluator_config,
+        cache_dir=cache_dir,
+        save_run=save_run,
+        runs_dir=runs_dir,
+        thresholds=thresholds,
     )
     runner = Runner(config)
     result = runner.run()
-    return EvaluationResult(result, examples)
+    saved_run_id = RunStore(config.runs_dir).save(result, run_id=run_id) if save_run else None
+    return EvaluationResult(result, examples, run_id=saved_run_id)
 
 
 async def aevaluate(
@@ -206,6 +245,12 @@ async def aevaluate(
     telemetry_output: Optional[str] = None,
     on_error: Literal["record", "raise"] = "record",
     max_error_rate: Optional[float] = None,
+    evaluator_config: Optional[Dict[str, Any]] = None,
+    cache_dir: str = ".kalibrag/cache",
+    save_run: bool = False,
+    run_id: Optional[str] = None,
+    runs_dir: str = ".kalibrag/runs",
+    thresholds: Optional[List[Any]] = None,
 ) -> EvaluationResult:
     """Evaluates a dataset asynchronously via `Runner.arun()` with bounded concurrency and rate limiting."""
     examples = to_eval_examples(data)
@@ -229,10 +274,16 @@ async def aevaluate(
         telemetry_output=telemetry_output,
         on_error=on_error,
         max_error_rate=max_error_rate,
+        evaluator_config=evaluator_config,
+        cache_dir=cache_dir,
+        save_run=save_run,
+        runs_dir=runs_dir,
+        thresholds=thresholds,
     )
     runner = Runner(config)
     result = await runner.arun()
-    return EvaluationResult(result, examples)
+    saved_run_id = RunStore(config.runs_dir).save(result, run_id=run_id) if save_run else None
+    return EvaluationResult(result, examples, run_id=saved_run_id)
 
 
 class ComparisonResult:
@@ -366,8 +417,8 @@ def _run_coro_sync(coro: Any) -> Any:
 
 async def _score_ragas_faithfulness_once(
     *,
-    api_key: str,
-    api_base: str,
+    api_key: Optional[str],
+    api_base: Optional[str],
     judge_model: str,
     user_input: str,
     response: str,
@@ -378,7 +429,12 @@ async def _score_ragas_faithfulness_once(
     from ragas.llms.base import InstructorLLM, InstructorModelArgs  # pyright: ignore[reportMissingImports]
     from ragas.metrics.collections import Faithfulness  # pyright: ignore[reportMissingImports]
 
-    rg_client = AsyncOpenAI(api_key=api_key, base_url=api_base)
+    client_kwargs: Dict[str, Any] = {}
+    if api_key:
+        client_kwargs["api_key"] = api_key
+    if api_base:
+        client_kwargs["base_url"] = api_base
+    rg_client = AsyncOpenAI(**client_kwargs)
     try:
         rg_patched = instructor.from_openai(rg_client, mode=instructor.Mode.MD_JSON)
         rg_llm = InstructorLLM(
@@ -407,7 +463,7 @@ async def _score_ragas_faithfulness_once(
 def compare(
     data: Any,
     frameworks: Optional[List[str]] = None,
-    judge_model: str = "nvidia/nemotron-3-super-120b-a12b",
+    judge_model: str = "gpt-4o-mini",
     api_base: Optional[str] = None,
     api_key: Optional[str] = None,
     no_cache: bool = True,
@@ -418,8 +474,10 @@ def compare(
     examples = to_eval_examples(data)
     target_fws = list(frameworks or ["kalibrag", "deepeval", "ragas", "trulens"])
 
-    api_base = api_base or os.environ.get("OPENAI_API_BASE", "https://integrate.api.nvidia.com/v1")
-    api_key = api_key or os.environ.get("OPENAI_API_KEY", "")
+    resolved_api_base: Optional[str] = (
+        api_base or os.environ.get("OPENAI_API_BASE") or os.environ.get("OPENAI_BASE_URL") or None
+    )
+    resolved_api_key: Optional[str] = api_key or os.environ.get("OPENAI_API_KEY") or None
 
     harnesses: Dict[str, Any] = {}
     skipped_fws: set[str] = set()
@@ -434,17 +492,23 @@ def compare(
             from kalibrag.evaluators.rag import RagEvaluator
             from kalibrag.judges.litellm_judge import LiteLLMJudge
 
-            litellm_model = (
-                judge_model
-                if judge_model.startswith("openai/")
-                else f"openai/{judge_model}"
-            )
-            ek_judge: Any = LiteLLMJudge(
-                model=litellm_model,
-                api_base=api_base,
-                api_key=api_key,
-                temperature=0.0,
-            )
+            if resolved_api_base is not None:
+                litellm_model = (
+                    judge_model
+                    if judge_model.startswith("openai/")
+                    else f"openai/{judge_model}"
+                )
+            else:
+                litellm_model = judge_model
+            judge_kwargs: Dict[str, Any] = {
+                "model": litellm_model,
+                "temperature": 0.0,
+            }
+            if resolved_api_base is not None:
+                judge_kwargs["api_base"] = resolved_api_base
+            if resolved_api_key:
+                judge_kwargs["api_key"] = resolved_api_key
+            ek_judge: Any = LiteLLMJudge(**judge_kwargs)
             if not no_cache:
                 ek_judge = CachingJudgeBackend(
                     ek_judge, FileCache(), model=litellm_model
@@ -464,13 +528,16 @@ def compare(
                     from deepeval.metrics import FaithfulnessMetric  # pyright: ignore[reportMissingImports]
                     from deepeval.models import OpenAIModel  # pyright: ignore[reportMissingImports]
 
-                    de_model = OpenAIModel(
-                        model=judge_model,
-                        base_url=api_base,
-                        api_key=api_key,
-                        temperature=0.0,
-                        timeout=180.0,
-                    )
+                    de_kwargs: Dict[str, Any] = {
+                        "model": judge_model,
+                        "temperature": 0.0,
+                        "timeout": 180.0,
+                    }
+                    if resolved_api_base is not None:
+                        de_kwargs["base_url"] = resolved_api_base
+                    if resolved_api_key is not None:
+                        de_kwargs["api_key"] = resolved_api_key
+                    de_model = OpenAIModel(**de_kwargs)
                     harnesses["deepeval"] = FaithfulnessMetric(
                         threshold=0.5,
                         model=de_model,
@@ -493,8 +560,8 @@ def compare(
                     from ragas.metrics.collections import Faithfulness  # noqa: F401  # pyright: ignore[reportMissingImports]
 
                     harnesses["ragas"] = {
-                        "api_key": api_key,
-                        "api_base": api_base,
+                        "api_key": resolved_api_key,
+                        "api_base": resolved_api_base,
                         "judge_model": judge_model,
                     }
                 except Exception as e:
@@ -509,14 +576,16 @@ def compare(
                 try:
                     from trulens.providers.openai import OpenAI  # pyright: ignore[reportMissingImports]
 
-                    prev_openai_base_url = os.environ.get("OPENAI_BASE_URL")
-                    os.environ["OPENAI_BASE_URL"] = api_base
+                    if resolved_api_base is not None:
+                        prev_openai_base_url = os.environ.get("OPENAI_BASE_URL")
+                        os.environ["OPENAI_BASE_URL"] = resolved_api_base
                     tru_cls: Any = OpenAI
-                    harnesses["trulens"] = tru_cls(
-                        model_engine=judge_model,
-                        api_key=api_key,
-                        base_url=api_base,
-                    )
+                    tru_kwargs: Dict[str, Any] = {"model_engine": judge_model}
+                    if resolved_api_key is not None:
+                        tru_kwargs["api_key"] = resolved_api_key
+                    if resolved_api_base is not None:
+                        tru_kwargs["base_url"] = resolved_api_base
+                    harnesses["trulens"] = tru_cls(**tru_kwargs)
                 except Exception as e:
                     print(f"[WARN] TruLens could not be initialized: {e}")
                     init_errors["trulens"] = str(e)

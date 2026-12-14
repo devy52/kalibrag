@@ -22,6 +22,7 @@ from kalibrag.core.calibration import (
     compute_ece,
     ppi_confidence_interval,
 )
+from kalibrag.core.config import EvalConfig, ThresholdConfig
 from kalibrag.core.dataset import EvalExample, load_dataset, to_eval_examples
 from kalibrag.core.registry import registry
 from kalibrag.core.report import HTMLReporter, JSONReporter, MarkdownReporter
@@ -45,7 +46,14 @@ from kalibrag.evaluators.text_similarity import TextSimilarityEvaluator
 from kalibrag.judges.dummy_judge import DummyJudgeBackend
 from kalibrag.judges.ensemble_judge import EnsembleJudge
 from kalibrag.judges.litellm_judge import LiteLLMJudge
-from kalibrag.pytest_plugin import assert_faithful, assert_graph_grounded, assert_rag_quality
+from kalibrag.pytest_plugin import (
+    aassert_faithful,
+    aassert_graph_grounded,
+    aassert_rag_quality,
+    assert_faithful,
+    assert_graph_grounded,
+    assert_rag_quality,
+)
 
 registry.register_evaluator("rag", RagEvaluator)
 registry.register_evaluator("generic", GenericEvaluator)
@@ -78,6 +86,8 @@ __all__ = [
     "compare",
     "load_dataset",
     "to_eval_examples",
+    "EvalConfig",
+    "ThresholdConfig",
     "EvalExample",
     "EvaluationResult",
     "ComparisonResult",
@@ -101,5 +111,8 @@ __all__ = [
     "assert_faithful",
     "assert_rag_quality",
     "assert_graph_grounded",
+    "aassert_faithful",
+    "aassert_rag_quality",
+    "aassert_graph_grounded",
 ]
-__version__ = "0.3.1"
+__version__ = "0.3.2"

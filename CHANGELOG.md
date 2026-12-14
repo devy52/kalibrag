@@ -3,6 +3,28 @@
 All notable changes to `kalibrag` are documented here. The project follows
 semantic versioning, with pre-1.0 behavior changes called out explicitly.
 
+## 0.3.2 (2026-12-13)
+
+### Fixed
+
+- `kalibrag.compare()` now defaults `judge_model` to `"gpt-4o-mini"` and
+  `api_base` to `None` (reading `OPENAI_API_BASE` / `OPENAI_BASE_URL` only when
+  explicitly set) instead of routing default calls to a third-party gateway.
+
+### Added
+
+- SDK parity in `kalibrag.evaluate()`, `kalibrag.aevaluate()`, and
+  `EvaluationResult`: added `thresholds`, `evaluator_config`, `cache_dir`,
+  `save_run`, `run_id`, and `runs_dir` arguments, `EvaluationResult.passed`,
+  `EvaluationResult.threshold_failures`, `EvaluationResult.save_report()`, and
+  top-level exports for `EvalConfig` and `ThresholdConfig`.
+- CLI ergonomics: `kalibrag --version` / `-V`, zero-token
+  `kalibrag validate --config <path>`, and `kalibrag runs show|delete <run_id>`
+  backed by `RunStore.delete()`.
+- Async pytest helpers: `aassert_faithful()`, `aassert_rag_quality()`, and
+  `aassert_graph_grounded()` re-exported from `kalibrag`.
+- GitHub Actions PyPI Trusted Publishing workflow (`.github/workflows/publish.yml`).
+
 ## 0.3.1 (2026-12-11)
 
 ### Behavior change: example errors fail by default

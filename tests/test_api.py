@@ -249,3 +249,130 @@ def test_evaluate_api_exposes_error_counts_and_on_error_raise() -> None:
             adapter="test_api_err:PartialFailAdapter",
             on_error="raise",
         )
+
+
+def test_compare_default_model_and_gateway_routing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """compare() defaults to gpt-4o-mini with native LiteLLM routing unless api_base is explicitly provided."""
+    from kalibrag.judges.litellm_judge import LiteLLMJudge
+
+    for key in ("OPENAI_API_BASE", "OPENAI_BASE_URL", "OPENAI_API_KEY"):
+        monkeypatch.delenv(key, raising=False)
+
+    captured_kwargs: list[dict[str, Any]] = []
+
+    class _CaptureJudge(LiteLLMJudge):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            captured_kwargs.append(dict(kwargs))
+            self.model = str(kwargs.get("model", ""))
+            self.faithfulness_mode = "strict"
+            self.hallucination_penalty = 0.5
+
+        def score(self, prompt: str) -> float:
+            return 1.0
+
+        def score_with_proof(self, prompt: str) -> tuple[float, dict[str, Any]]:
+            return 1.0, {
+                "score": 1.0,
+                "supported_claims": 1,
+                "ungrounded_claims": 0,
+                "contradicted_claims": 0,
+                "claims": [{"claim": "ok", "verdict": "SUPPORTED"}],
+            }
+
+    sample = [{"id": "1", "input": "Q", "output": "A", "context": ["A"], "ground_truth_label": 1}]
+
+    with patch("kalibrag.judges.litellm_judge.LiteLLMJudge", _CaptureJudge):
+        compare(sample, frameworks=["kalibrag"], no_cache=True)
+        compare(
+            sample,
+            frameworks=["kalibrag"],
+            judge_model="meta/llama-3",
+            api_base="https://custom.gateway/v1",
+            api_key="test-key",
+            no_cache=True,
+        )
+
+    assert len(captured_kwargs) == 2
+    default_call, custom_call = captured_kwargs
+    assert default_call["model"] == "gpt-4o-mini"
+    assert "api_base" not in default_call
+    assert "api_key" not in default_call
+    assert custom_call["model"] == "openai/meta/llama-3"
+    assert custom_call["api_base"] == "https://custom.gateway/v1"
+    assert custom_call["api_key"] == "test-key"
+
+
+def test_sdk_thresholds_save_run_and_save_report(tmp_path) -> None:
+    import kalibrag
+    from kalibrag.core.run_store import RunStore
+
+    assert kalibrag.EvalConfig is not None
+    assert kalibrag.ThresholdConfig is not None
+
+    rows = [
+        {"id": "1", "input": "2+2?", "output": "4", "reference": "4"},
+        {"id": "2", "input": "3+3?", "output": "7", "reference": "6"},
+    ]
+    failing = evaluate(
+        rows,
+        track="text_similarity",
+        metrics=["exact_match"],
+        thresholds=[{"metric": "exact_match", "min": 0.8}],
+    )
+    assert failing.passed is False
+    assert len(failing.threshold_failures) == 1
+    assert failing.to_dict()["passed"] is False
+
+    passing = asyncio.run(
+        aevaluate(
+            rows,
+            track="text_similarity",
+            metrics=["exact_match"],
+            thresholds=[kalibrag.ThresholdConfig(metric="exact_match", min=0.4)],
+            save_run=True,
+            run_id="sdk-parity-run",
+            runs_dir=str(tmp_path / "runs"),
+        )
+    )
+    assert passing.passed is True
+    assert passing.threshold_failures == []
+    assert passing.run_id == "sdk-parity-run"
+    assert passing.to_dict()["run_id"] == "sdk-parity-run"
+    assert RunStore(str(tmp_path / "runs")).load("sdk-parity-run")["aggregate"]["exact_match"] == 0.5
+
+    html_out = passing.save_report(str(tmp_path / "report.html"), reporter="html")
+    md_out = passing.save_report(str(tmp_path / "report.md"), reporter="markdown")
+    json_out = passing.save_report(str(tmp_path / "report.json"), reporter="json")
+    assert (tmp_path / "report.html").is_file() and html_out.endswith(".html")
+    assert (tmp_path / "report.md").is_file() and md_out.endswith(".md")
+    assert len(json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))) == 2
+
+    # Fail-closed error gate exposed via EvaluationResult.passed
+    from kalibrag.contracts.adapter import BaseAdapter
+    from kalibrag.core.registry import registry
+
+    class _SdkErrAdapter(BaseAdapter):
+        def run(self, example_input: str, metadata: dict[str, Any] | None = None) -> str:
+            if "fail" in example_input:
+                raise RuntimeError("boom")
+            return "4"
+
+    registry.register_adapter("test_sdk_err:Adapter", _SdkErrAdapter)
+    err_rows = [
+        {"id": "1", "input": "ok", "reference": "4"},
+        {"id": "2", "input": "fail", "reference": "4"},
+    ]
+    strict_res = evaluate(
+        err_rows, track="text_similarity", metrics=["exact_match"], adapter="test_sdk_err:Adapter"
+    )
+    assert strict_res.passed is False
+    assert "error_rate" in strict_res.threshold_failures[0]
+
+    tolerant_res = evaluate(
+        err_rows,
+        track="text_similarity",
+        metrics=["exact_match"],
+        adapter="test_sdk_err:Adapter",
+        max_error_rate=0.5,
+    )
+    assert tolerant_res.passed is True

@@ -12,16 +12,17 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import os
 import sys
-from datetime import datetime, timezone
 
 import kalibrag  # noqa: F401  (triggers built-in registration)
 from kalibrag.core.cache import FileCache
 from kalibrag.core.config import EvalConfig
+from kalibrag.core.dataset import load_dataset
 from kalibrag.core.registry import registry
 from kalibrag.core.regression import detect_regressions
-from kalibrag.core.report import _format_metric_value
+from kalibrag.core.report import _format_metric_value, build_run_info, render_report
 from kalibrag.core.run_store import RunStore
 from kalibrag.core.runner import EvalResult, Runner
 
@@ -37,7 +38,7 @@ class ExecutionError(Exception):
     """Something failed while actually running the evaluation."""
 
 
-def _run_from_config(config_path: str, args: argparse.Namespace | None = None) -> tuple[EvalConfig, EvalResult]:
+def _load_validated_config(config_path: str) -> EvalConfig:
     try:
         config = EvalConfig.from_yaml(config_path)
     except Exception as exc:
@@ -47,6 +48,11 @@ def _run_from_config(config_path: str, args: argparse.Namespace | None = None) -
         candidate = os.path.join(os.path.dirname(config_path), config.dataset)
         if os.path.exists(candidate):
             config.dataset = candidate
+    return config
+
+
+def _run_from_config(config_path: str, args: argparse.Namespace | None = None) -> tuple[EvalConfig, EvalResult]:
+    config = _load_validated_config(config_path)
 
     use_async = False
     try:
@@ -83,59 +89,7 @@ def _run_from_config(config_path: str, args: argparse.Namespace | None = None) -
     return config, result
 
 
-def _build_run_info(config: EvalConfig, result: EvalResult) -> dict:
-    multi = isinstance(config.track, list)
-    track_names: list[str] = (
-        list(config.track) if isinstance(config.track, list) else [str(config.track)]
-    )
-
-    metric_descriptions: dict[str, str] = {
-        "latency_ms": (
-            "Wall-clock time for the adapter call (time.monotonic() around "
-            "adapter.run()), in milliseconds. Measures your system's response "
-            "time, not judge/evaluator overhead."
-        ),
-        "cost": (
-            "Estimated monetary cost of the system-under-test adapter's LLM "
-            "generation calls (USD); judge spend is reported separately as judge_usage."
-        ),
-    }
-    for track_name in track_names:
-        evaluator_cls = registry.resolve_evaluator(track_name)
-        descriptions = getattr(evaluator_cls, "METRIC_DESCRIPTIONS", {})
-        if multi:
-            metric_descriptions.update({f"{track_name}.{k}": v for k, v in descriptions.items()})
-        else:
-            metric_descriptions.update(descriptions)
-
-    judge_model_display = (
-        ", ".join(config.ensemble_models)
-        if config.ensemble_models
-        else config.judge_model
-    )
-    run_info: dict[str, object] = {
-        "track": ", ".join(track_names) if multi else str(config.track),
-        "dataset": config.dataset,
-        "adapter": config.adapter,
-        "judge_backend": (
-            "ensemble"
-            if config.ensemble_models and config.judge_backend != "ensemble"
-            else config.judge_backend
-        ),
-        "judge_model": judge_model_display,
-        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-        "thresholds": [t.model_dump() for t in config.thresholds],
-        "metric_descriptions": metric_descriptions,
-        "cache_stats": result.cache_stats,
-        "error_count": result.error_count,
-        "error_rate": result.error_rate,
-        "judge_usage": result.judge_usage,
-    }
-    if config.ensemble_models:
-        run_info["ensemble_models"] = list(config.ensemble_models)
-    if result.ensemble_agreement is not None:
-        run_info["ensemble_agreement"] = result.ensemble_agreement
-    return run_info
+_build_run_info = build_run_info
 
 
 def _print_regressions(regressions: list[dict], threshold: float) -> None:
@@ -151,13 +105,8 @@ def _print_regressions(regressions: list[dict], threshold: float) -> None:
 
 def cmd_run(args: argparse.Namespace) -> int:
     config, result = _run_from_config(args.config, args)
-    run_info = _build_run_info(config, result)
-
-    reporter_cls = registry.resolve_reporter(config.reporter)
-    try:
-        reporter_cls().render(result.per_example, config.output, run_info=run_info)
-    except TypeError:
-        reporter_cls().render(result.per_example, config.output)
+    run_info = build_run_info(config, result)
+    render_report(result.per_example, config.output, reporter=config.reporter, run_info=run_info)
 
     print("Aggregate scores:")
     for metric, score in result.aggregate().items():
@@ -257,6 +206,29 @@ def cmd_diff(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_validate(args: argparse.Namespace) -> int:
+    """Validate config, dataset, and registered plugins without making LLM calls."""
+    config = _load_validated_config(args.config)
+    try:
+        examples = load_dataset(config.dataset)
+        registry.resolve_adapter(config.adapter)
+        tracks = config.track if isinstance(config.track, list) else [config.track]
+        for track_name in tracks:
+            registry.resolve_evaluator(track_name)
+        registry.resolve_judge_backend(config.judge_backend)
+        registry.resolve_reporter(config.reporter)
+    except Exception as exc:
+        raise ConfigError(str(exc)) from exc
+
+    track_display = ", ".join(tracks)
+    print(
+        f"Config valid: track=[{track_display}], examples={len(examples)}, "
+        f"adapter={config.adapter}, judge={config.judge_backend} ({config.judge_model}), "
+        f"thresholds={len(config.thresholds)}"
+    )
+    return 0
+
+
 def cmd_runs_list(args: argparse.Namespace) -> int:
     store = RunStore(args.runs_dir)
     try:
@@ -272,6 +244,42 @@ def cmd_runs_list(args: argparse.Namespace) -> int:
         except Exception as exc:
             raise ConfigError(str(exc)) from exc
         print(f"{run_id}  ({data['created_at']}, track={data['track']}, dataset={data['dataset']})")
+    return 0
+
+
+def cmd_runs_show(args: argparse.Namespace) -> int:
+    """Display summary scores and metadata for a saved run."""
+    store = RunStore(args.runs_dir)
+    try:
+        data = store.load(args.run_id)
+    except Exception as exc:
+        raise ConfigError(str(exc)) from exc
+
+    if getattr(args, "as_json", False):
+        print(json.dumps(data, indent=2))
+        return 0
+
+    print(f"Run ID    : {data.get('run_id', args.run_id)}")
+    print(f"Created   : {data.get('created_at', 'unknown')}")
+    print(f"Track     : {data.get('track', 'unknown')}")
+    print(f"Dataset   : {data.get('dataset', 'unknown')}")
+    print(f"Adapter   : {data.get('adapter', 'unknown')}")
+    print(f"Judge     : {data.get('judge_backend', 'unknown')} ({data.get('judge_model', 'unknown')})")
+    print(f"Examples  : {len(data.get('per_example', []))} (errors={data.get('error_count', 0)})")
+    print("Aggregate scores:")
+    for metric, score in (data.get("aggregate") or {}).items():
+        print(f"  {metric}: {_format_metric_value(metric, score)}")
+    return 0
+
+
+def cmd_runs_delete(args: argparse.Namespace) -> int:
+    """Delete a saved run snapshot from disk."""
+    store = RunStore(args.runs_dir)
+    try:
+        store.delete(args.run_id)
+    except Exception as exc:
+        raise ConfigError(str(exc)) from exc
+    print(f"Deleted run: {args.run_id}")
     return 0
 
 
@@ -302,7 +310,17 @@ def main() -> None:
         pass
 
     parser = argparse.ArgumentParser(prog="kalibrag")
+    parser.add_argument(
+        "-V",
+        "--version",
+        action="version",
+        version=f"kalibrag {kalibrag.__version__}",
+    )
     sub = parser.add_subparsers(dest="command", required=True)
+
+    p_validate = sub.add_parser("validate", help="Validate config, dataset, and plugins offline without running judges")
+    p_validate.add_argument("--config", required=True)
+    p_validate.set_defaults(func=cmd_validate)
 
     p_run = sub.add_parser("run", help="Run an evaluation from a config file")
     p_run.add_argument("--config", required=True)
@@ -335,6 +353,15 @@ def main() -> None:
     p_runs_list = runs_sub.add_parser("list", help="List saved runs")
     p_runs_list.add_argument("--runs-dir", default=".kalibrag/runs", dest="runs_dir")
     p_runs_list.set_defaults(func=cmd_runs_list)
+    p_runs_show = runs_sub.add_parser("show", help="Show details and aggregate scores for a saved run")
+    p_runs_show.add_argument("run_id", help="Run ID to inspect")
+    p_runs_show.add_argument("--runs-dir", default=".kalibrag/runs", dest="runs_dir")
+    p_runs_show.add_argument("--json", action="store_true", dest="as_json", help="Output raw JSON snapshot")
+    p_runs_show.set_defaults(func=cmd_runs_show)
+    p_runs_delete = runs_sub.add_parser("delete", help="Delete a saved run snapshot")
+    p_runs_delete.add_argument("run_id", help="Run ID to delete")
+    p_runs_delete.add_argument("--runs-dir", default=".kalibrag/runs", dest="runs_dir")
+    p_runs_delete.set_defaults(func=cmd_runs_delete)
 
     p_cache = sub.add_parser("cache", help="Manage the judge-call cache")
     cache_sub = p_cache.add_subparsers(dest="cache_command", required=True)

@@ -82,3 +82,15 @@ def test_run_artifact_is_plain_readable_json(tmp_path):
     assert len(files) == 1
     data = json.loads(files[0].read_text())
     assert data["run_id"] == "check-me"
+
+
+def test_delete_run_removes_snapshot_and_missing_raises(tmp_path):
+    store = RunStore(str(tmp_path / "runs"))
+    store.save(_make_result(), run_id="to-delete")
+    assert store.list_runs() == ["to-delete"]
+
+    store.delete("to-delete")
+    assert store.list_runs() == []
+
+    with pytest.raises(FileNotFoundError, match="No runs stored yet"):
+        store.delete("to-delete")

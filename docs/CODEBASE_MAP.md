@@ -1,32 +1,33 @@
 # CODEBASE_MAP.md — Repository Inventory
 
-> **Canonical Navigation**: [Root README](../README.md) | [Docs Hub](README.md) | [PRD](PRD.md) | [TRD](TRD.md) | [ARCHITECTURE](ARCHITECTURE.md) | [DESIGN](DESIGN.md) | [FLOWS](FLOWS.md) | [API-SPEC](API-SPEC.md) | [UI-SPEC](UI-SPEC.md) | [ONTOLOGY](ONTOLOGY.md) | [GUARDRAILS](GUARDRAILS.md) | [CODEBASE_MAP](CODEBASE_MAP.md) | [DECISIONS](DECISIONS.md) | [TASKS](TASKS.md) | [TESTS-INSTRUCTIONS](TESTS-INSTRUCTIONS.md) | [VALIDATION_PLAN](VALIDATION_PLAN.md)
+> **Canonical Navigation**: [Root README](../README.md) | [Docs Hub](README.md) | [PRD](PRD.md) | [TRD](TRD.md) | [ARCHITECTURE](ARCHITECTURE.md) | [DESIGN](DESIGN.md) | [FLOWS](FLOWS.md) | [ONTOLOGY](ONTOLOGY.md) | [GUARDRAILS](GUARDRAILS.md) | [CODEBASE_MAP](CODEBASE_MAP.md) | [DECISIONS](DECISIONS.md) | [TASKS](TASKS.md) | [TESTS-INSTRUCTIONS](TESTS-INSTRUCTIONS.md) | [VALIDATION_PLAN](VALIDATION_PLAN.md)
 
-## Current & Planned Layout
+## Repository Layout
 
 ```text
 kalibrag/
 ├── .github/
 │   └── workflows/
-│       └── ci.yml                      # GitHub Actions CI matrix (Python 3.10–3.13, optional extras, sdist/wheel smoke tests)
-├── pyproject.toml                      # Package metadata (`kalibrag` v0.3.1), dependencies, optional extras, pytest config
+│       ├── ci.yml                      # GitHub Actions CI matrix (Python 3.10–3.13, optional extras, sdist/wheel smoke tests)
+│       └── publish.yml                 # PyPI Trusted Publishing workflow (`release: published` / `workflow_dispatch`)
+├── pyproject.toml                      # Package metadata (`kalibrag`), dependencies, optional extras, pytest config
 ├── constraints.txt                     # Jointly verified optional/dev dependency pins (`pip check` clean)
 ├── MANIFEST.in                         # Sdist packaging manifest (tests, fixtures, example assets)
 ├── pyrefly.toml                        # Pyrefly configuration (`.venv/Scripts/python.exe`)
 ├── pyrightconfig.json                  # Pyright configuration (`kalibrag`, `tests`)
-├── config.yaml                         # Default evaluation configuration (`rag`, `retrieval`, `text_similarity`, `dummy` judge)
-├── .env.example                        # Sample environment variables for LLM providers and service settings
+├── config.yaml                         # Default KalibRAG evaluation configuration (`rag`, `retrieval`, `text_similarity`, `dummy` judge)
+├── .env.example                        # Sample LLM provider credential configuration
 ├── README.md                           # Package overview, quickstart, CLI, Python SDK, and metrics reference
-├── CHANGELOG.md                        # Release history (`0.3.1`)
+├── CHANGELOG.md                        # Semantic version release notes
 ├── LICENSE                             # MIT license
 ├── examples/
 │   └── rag_example/                    # Zero-key quickstart (`config.yaml`, `dataset.jsonl`, `my_adapter.py`, `recorded_judge.py`)
-├── kalibrag/                           # Primary library implementation (`v0.3.1`)
+├── kalibrag/                           # Primary Python library implementation
 │   ├── __init__.py                     # Built-in registration & public exports
 │   ├── api.py                          # Python SDK: evaluate(), aevaluate(), compare(), EvaluationResult, ComparisonResult
-│   ├── cli.py                          # CLI (`kalibrag`): run, assert, compare, diff, runs, cache (planned: `serve`)
+│   ├── cli.py                          # CLI (`kalibrag`): --version, validate, run, assert, compare, diff, runs (list/show/delete), cache
 │   ├── py.typed                        # PEP 561 type marker
-│   ├── pytest_plugin.py                # Pytest CI helpers: assert_faithful(), assert_rag_quality(), assert_graph_grounded()
+│   ├── pytest_plugin.py                # Pytest CI helpers: assert_* and async aassert_* (faithful, rag_quality, graph_grounded)
 │   ├── adapters/
 │   │   ├── graphrag_adapters.py        # Universal GraphRAG subgraph & triple adapters (MS GraphRAG, Neo4j, RDF)
 │   │   ├── http.py                     # HttpAdapter (sync + async HTTP/REST SUT endpoint adapter)
@@ -46,7 +47,7 @@ kalibrag/
 │   │   ├── rate_limiter.py             # TokenBucketRateLimiter (thread- & coroutine-safe RPM/TPM pacing)
 │   │   ├── registry.py                 # Plugin & lazy component registry
 │   │   ├── regression.py               # Direction-aware regression detector
-│   │   ├── report.py                   # JSON, Markdown, and HTML reporters
+│   │   ├── report.py                   # JSON, Markdown, and HTML reporters + run info metadata builder
 │   │   ├── run_store.py                # Local JSON run history persistence
 │   │   ├── runner.py                   # Runner (`run()` thread-pool + `arun()` asyncio + per-example error isolation)
 │   │   ├── stats.py                    # Percentile & failure-rate statistics
@@ -58,24 +59,10 @@ kalibrag/
 │   │   ├── ragas_backed.py             # Optional RagasEvaluator wrapper
 │   │   ├── retrieval.py                # RetrievalEvaluator (precision@k, recall@k, MRR, nDCG@k)
 │   │   └── text_similarity.py          # TextSimilarityEvaluator (exact_match, f1, opt-in bleu/rouge_l/bert_score)
-│   ├── judges/
-│   │   ├── dummy_judge.py              # Deterministic hash pseudo-scorer for offline testing
-│   │   ├── ensemble_judge.py           # EnsembleJudge + Cohen's kappa & Krippendorff's alpha
-│   │   └── litellm_judge.py            # LiteLLMJudge (retries, JSON salvage, strict/penalized/proportional modes)
-│   └── service/                        # (PLANNED) Optional `kalibrag[service]` FastAPI REST & async DB layer
-│       ├── app.py                      # (PLANNED) FastAPI factory, CORS, lifespan, static SPA mount
-│       ├── settings.py                 # (PLANNED) ServiceSettings (`KALIBRAG_*` env vars)
-│       ├── db.py                       # (PLANNED) Async SQLAlchemy engine (SQLite fallback / Supabase Postgres)
-│       ├── models.py                   # (PLANNED) ORM tables (projects, api_keys, judge_credentials, datasets, runs, cache)
-│       ├── schemas.py                  # (PLANNED) Pydantic request/response contracts
-│       ├── crypto.py                   # (PLANNED) Fernet credential encryption & SHA-256 `krg_` API-key hashing
-│       ├── auth.py                     # (PLANNED) Bearer token & bootstrap auth dependencies
-│       ├── ssrf.py                     # (PLANNED) URL/DNS/IP CIDR validation for HttpAdapter & webhooks
-│       ├── credentials.py              # (PLANNED) `os.environ`-free BYOK resolution & config redaction
-│       ├── db_cache.py                 # (PLANNED) SQL-backed BaseJudgeBackend cache wrapper
-│       ├── job_runner.py               # (PLANNED) In-process asyncio evaluation runner & startup recovery
-│       └── routers/                    # (PLANNED) health, meta, projects, datasets, runs
-├── web/                                # (PLANNED) React + TypeScript + Vite + Tailwind CSS dashboard UI
-├── docs/                               # Canonical tool & service documentation suite
+│   └── judges/
+│       ├── dummy_judge.py              # Deterministic hash pseudo-scorer for offline testing
+│       ├── ensemble_judge.py           # EnsembleJudge + Cohen's kappa & Krippendorff's alpha
+│       └── litellm_judge.py            # LiteLLMJudge (retries, JSON salvage, strict/penalized/proportional modes)
+├── docs/                               # Canonical Python library documentation suite
 └── tests/                              # Unit, integration, E2E, golden-judge, prompt-integrity, and release tests
 ```

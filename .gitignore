@@ -16,10 +16,6 @@ report.json
 .env.*
 !.env.example
 .venv/
-node_modules/
-web/dist/
-*.db
-*.sqlite*
 *.zip
 *.zip.sha256
 ~$*

@@ -1,6 +1,6 @@
 # kalibrag
 
-> **Repository navigation**: `docs/README.md` · `docs/PRD.md` · `docs/TRD.md` · `docs/ARCHITECTURE.md` · `docs/DESIGN.md` · `docs/FLOWS.md` · `docs/API-SPEC.md` · `docs/UI-SPEC.md` · `docs/GUARDRAILS.md` · `docs/ONTOLOGY.md` · `docs/CODEBASE_MAP.md` · `docs/DECISIONS.md` · `docs/TASKS.md` · `docs/TESTS-INSTRUCTIONS.md`
+> **Repository navigation**: `docs/README.md` · `docs/PRD.md` · `docs/TRD.md` · `docs/ARCHITECTURE.md` · `docs/DESIGN.md` · `docs/FLOWS.md` · `docs/GUARDRAILS.md` · `docs/ONTOLOGY.md` · `docs/CODEBASE_MAP.md` · `docs/DECISIONS.md` · `docs/TASKS.md` · `docs/TESTS-INSTRUCTIONS.md`
 
 A reusable evaluation framework for RAG, agentic, and LLM systems. Write one
 adapter and one dataset per project instead of a new eval suite every time.
@@ -32,13 +32,13 @@ pip install kalibrag
 For additional Ragas-backed RAG metrics on top of the built-in ones, see
 [Optional: Ragas-backed evaluator](#optional-ragas-backed-rag-evaluator).
 
-## Documentation & Service Architecture
+## Documentation
 
-Engineering, API, UI, security, and architecture documentation lives in the source repository under `docs/`:
-- `docs/README.md` — Documentation hub and system context.
-- `docs/PRD.md` & `docs/TRD.md` — Product requirements, stack constraints, and scoring formulas.
-- `docs/ARCHITECTURE.md`, `docs/DESIGN.md`, & `docs/FLOWS.md` — Core + Evaluation-as-a-Service architecture, ORM schema, and execution flows.
-- `docs/API-SPEC.md`, `docs/UI-SPEC.md`, `docs/GUARDRAILS.md`, & `docs/ONTOLOGY.md` — REST API contract, dashboard UI spec, SSRF/RCE/BYOK guardrails, and metric ontology.
+Engineering and architecture documentation lives in the source repository under `docs/`:
+- `docs/README.md` — Documentation hub and library overview.
+- `docs/PRD.md` & `docs/TRD.md` — Product requirements, dependency constraints, and scoring rules.
+- `docs/ARCHITECTURE.md`, `docs/DESIGN.md`, & `docs/FLOWS.md` — Package layers, module contracts, and evaluation flows.
+- `docs/GUARDRAILS.md` & `docs/ONTOLOGY.md` — Safety invariants, data models, and metric directionality.
 - `docs/TESTS-INSTRUCTIONS.md` & `docs/VALIDATION_PLAN.md` — Local test, type-check, and verification instructions.
 
 ---
@@ -607,11 +607,17 @@ kalibrag run --config config.yaml --no-save-run        # run without saving hist
 kalibrag run --config config.yaml --async --concurrency 4 --rpm 30 --tpm 100000
 kalibrag run --config config.yaml --faithfulness-mode penalized --hallucination-penalty 0.5
 
+# Validation & version
+kalibrag --version                                     # print installed kalibrag version
+kalibrag validate --config config.yaml                 # validate YAML, dataset, and plugins offline (0 LLM calls)
+
 # CI assertions
 kalibrag assert --config config.yaml                   # exit 1 on threshold or example-error failure (exit 2 config error)
 
 # Diffing & regression analysis
 kalibrag runs list                                     # list all saved historical runs
+kalibrag runs show <run_id>                            # print summary and aggregate scores (--json for raw snapshot)
+kalibrag runs delete <run_id>                          # delete a saved historical run
 kalibrag diff <run_id_a> <run_id_b>                    # compare two saved runs without re-executing
 kalibrag compare --config-a a.yaml --config-b b.yaml  # run two configs and diff scores
 
@@ -728,16 +734,16 @@ result = evaluate(
     judge_backend="dummy",
     judge_model="dummy",
 )
-print(result.aggregate)
+print(result.scores)
 ```
 
-- `evaluate(...)` / `await aevaluate(...)`: accept a `.jsonl` path, list of dicts, or list of `EvalExample`s, returning an `EvaluationResult` (`.aggregate`, `.per_example`, `.to_dataframe()`).
-- `compare(data, frameworks=None, ...)`: evaluates shared text-only contexts via `build_normalized_context(..., graph_evidence="none")` across installed frameworks (`kalibrag`, `ragas`, `deepeval`, `trulens`, `ragchecker`) and returns a `ComparisonResult`.
+- `evaluate(...)` / `await aevaluate(...)`: accept a `.jsonl` path, list of dicts, or list of `EvalExample`s, returning an `EvaluationResult` (`.scores`, `.passed`, `.threshold_failures`, `.per_example`, `.save_report()`, `.to_dataframe()`). Also accepts `thresholds`, `evaluator_config`, `cache_dir`, `save_run`, `run_id`, and `runs_dir`.
+- `compare(data, frameworks=None, ...)`: evaluates shared text-only contexts via `build_normalized_context(..., graph_evidence="none")` across installed frameworks (`kalibrag`, `ragas`, `deepeval`, `trulens`) and returns a `ComparisonResult`.
 
 ## Statistical Calibration & Pytest CI Helpers
 
 - **Probability calibration & ARES PPI (`kalibrag.core.calibration`)**: `compute_brier_score`, `compute_ece`, `IsotonicCalibrator` (PAVA), `ConformalCalibrator` (marginal and Mondrian split conformal prediction sets), and `ppi_confidence_interval` are re-exported directly from `kalibrag`.
-- **Pytest helpers (`kalibrag.pytest_plugin`)**: import `assert_faithful` (`threshold=0.9`), `assert_rag_quality` (`min_faithfulness=0.9`, `min_relevancy=0.7`), and `assert_graph_grounded` (`min_utilization=0.5`, optional `min_connectivity`) for diagnostic CI test assertions.
+- **Pytest helpers (`kalibrag.pytest_plugin`)**: import `assert_faithful` / `aassert_faithful` (`threshold=0.9`), `assert_rag_quality` / `aassert_rag_quality` (`min_faithfulness=0.9`, `min_relevancy=0.7`), and `assert_graph_grounded` / `aassert_graph_grounded` (`min_utilization=0.5`, optional `min_connectivity`) for diagnostic sync/async CI test assertions.
 
 ## Extending kalibrag
 
@@ -797,7 +803,7 @@ There is no frozen 1.x compatibility promise yet.
 
 ## Status
 
-Active (`v0.3.1`) — six built-in evaluation tracks (`rag`, `graph`,
+Active (`v0.3.2`) — six built-in evaluation tracks (`rag`, `graph`,
 `retrieval`, `text_similarity`, `generic`, plus optional `ragas`), three
 built-in adapters (`static`, `http`, `callable`), `EnsembleJudge`,
 separate judge-usage metering, standalone statistical calibration/PPI,
