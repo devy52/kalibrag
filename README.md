@@ -70,6 +70,8 @@ Evaluated with Fireworks `accounts/fireworks/models/deepseek-v4p1-flash` (`tempe
 | **FRAMES Arm A — Full-Hop** (`N=25`, positive-only agreement) | **100.0%** / — / — / **0.0%** (`rag.faithfulness=0.96`) | 92.0% / — / — / 8.0% | 96.0% / — / — / 4.0% | vs `ragas`: `Common=23, r=0.396, ρ=0.336, agree=78.3%, κ=0.228`<br>vs `deepeval`: `Common=24, agree=95.8%` |
 | **FRAMES Arm B — Missing-Hop** (`N=25`, abstention vs hallucination) | **100.0%** / **100.0%** / **1.000** / **0.0%** | 96.0% / 52.0% / 0.542 / 4.0% | 96.0% / 44.0% / 0.500 / 4.0% | vs `ragas`: `Common=24, r=0.209, ρ=0.209, agree=54.2%, κ=0.083`<br>vs `deepeval`: `Common=24, agree=45.8%` |
 
+> **Table notes**: `Cov` is non-error completion rate (not accuracy). `—` denotes mathematically undefined metrics (`FRAMES Arm A` is a positive-only control arm; `deepeval` returned constant `1.0` on FRAMES so `r`/`ρ` divide by zero). `FRAMES Arm B` (`N=25`) is a small constructed abstention-vs-hallucination separation split, and `FRAMES Arm A` `recall_at_k=1.0` reflects the full-hop control setup.
+
 - **RAGBench human-label correlations (`N=60`, `kalibrag.evaluate()`)**: `faithfulness` (strict) vs human adherence `r=0.415, ρ=0.374` (`raw` claim support ratio `r=0.286, ρ=0.357`); `context_precision` vs human relevance `r=0.368, ρ=0.300`; `answer_relevancy` vs human completeness `r=0.189, ρ=0.151`.
 - **RGB per-ability ITT Acc@0.50 (`N=15` each, `kalibrag` vs `ragas` vs `deepeval`)**: `noise_robustness` **100.0%** vs 93.3% vs 33.3%; `negative_rejection` **86.7%** vs 66.7% vs 40.0%; `information_integration` 53.3% vs **86.7%** vs 33.3%; `counterfactual_robustness` 73.3% vs **86.7%** vs 66.7%.
 - **FRAMES Arm A deterministic retrieval (`N=25`)**: `recall_at_k=1.0`, `mrr=0.820`, `ndcg_at_k=0.843`.
