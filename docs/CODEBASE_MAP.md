@@ -63,7 +63,7 @@ kalibrag/
 │   └── judges/
 │       ├── dummy_judge.py              # Deterministic hash pseudo-scorer for offline testing
 │       ├── ensemble_judge.py           # EnsembleJudge + Cohen's kappa & Krippendorff's alpha
-│       └── litellm_judge.py            # LiteLLMJudge (retries, JSON salvage, strict/penalized/proportional modes)
+│       └── litellm_judge.py            # LiteLLMJudge (`temperature=0.0`, `8192 -> 16384` thinking escalation, JSON salvage, scoring modes)
 ├── docs/                               # Canonical Python library documentation suite
-└── tests/                              # Unit, integration, E2E, golden-judge, prompt-integrity, and release tests
+└── tests/                              # Unit, integration, E2E, golden-judge, prompt-integrity, release, and `test_v034_hardening.py` suites
 ```

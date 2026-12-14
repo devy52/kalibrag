@@ -13,10 +13,41 @@ from __future__ import annotations
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
 import importlib.util
+import logging
 import math
 import os
 import time
 from typing import Any, Dict, List, Literal, Optional, Union
+
+logger = logging.getLogger(__name__)
+
+_SUPPORTED_COMPARE_FRAMEWORKS = (
+    "kalibrag",
+    "zero_shot",
+    "deepeval",
+    "ragas",
+    "trulens",
+    "ragchecker",
+)
+_NON_OPENAI_LITELLM_PREFIXES = (
+    "anthropic/",
+    "gemini/",
+    "vertex_ai/",
+    "bedrock/",
+    "cohere/",
+    "ollama/",
+    "huggingface/",
+    "mistral/",
+    "groq/",
+    "together_ai/",
+    "fireworks_ai/",
+    "nvidia_nim/",
+)
+
+
+def _is_non_openai_litellm_model(model: str) -> bool:
+    low = model.strip().lower()
+    return any(low.startswith(prefix) for prefix in _NON_OPENAI_LITELLM_PREFIXES)
 
 from kalibrag.core.calibration import compute_brier_score, compute_ece
 from kalibrag.core.config import EvalConfig
@@ -641,17 +672,33 @@ def compare(
     api_key: Optional[str] = None,
     no_cache: bool = True,
     reasoning_effort: Optional[str] = None,
+    faithfulness_mode: str = "strict",
+    max_tokens: Optional[int] = None,
 ) -> ComparisonResult:
     """Evaluates and compares the given dataset live across multiple frameworks."""
     from kalibrag.evaluators.rag import build_normalized_context
+    from kalibrag.judges.litellm_judge import VALID_FAITHFULNESS_MODES
+
+    if faithfulness_mode not in VALID_FAITHFULNESS_MODES:
+        raise ValueError(
+            f"faithfulness_mode must be one of {VALID_FAITHFULNESS_MODES}; got {faithfulness_mode!r}"
+        )
+
+    target_fws = list(frameworks or ["kalibrag", "zero_shot", "deepeval", "ragas", "trulens"])
+    unknown_fws = [fw for fw in target_fws if fw not in _SUPPORTED_COMPARE_FRAMEWORKS]
+    if unknown_fws:
+        raise ValueError(
+            f"Unknown comparison framework(s): {unknown_fws}. "
+            f"Supported frameworks: {list(_SUPPORTED_COMPARE_FRAMEWORKS)}"
+        )
 
     examples = to_eval_examples(data)
-    target_fws = list(frameworks or ["kalibrag", "zero_shot", "deepeval", "ragas", "trulens"])
 
     resolved_api_base: Optional[str] = (
         api_base or os.environ.get("OPENAI_API_BASE") or os.environ.get("OPENAI_BASE_URL") or None
     )
     resolved_api_key: Optional[str] = api_key or os.environ.get("OPENAI_API_KEY") or None
+    non_openai_without_base = resolved_api_base is None and _is_non_openai_litellm_model(judge_model)
 
     harnesses: Dict[str, Any] = {}
     skipped_fws: set[str] = set()
@@ -677,17 +724,24 @@ def compare(
             judge_kwargs: Dict[str, Any] = {
                 "model": litellm_model,
                 "temperature": 0.0,
+                "faithfulness_mode": faithfulness_mode,
             }
             if resolved_api_base is not None:
                 judge_kwargs["api_base"] = resolved_api_base
             if resolved_api_key:
                 judge_kwargs["api_key"] = resolved_api_key
+            if max_tokens is not None:
+                judge_kwargs["max_tokens"] = max_tokens
             ek_judge: Any = LiteLLMJudge(**judge_kwargs)
             if not no_cache:
                 ek_judge = CachingJudgeBackend(
                     ek_judge, FileCache(), model=litellm_model
                 )
-            harnesses["kalibrag"] = RagEvaluator(judge=ek_judge, metrics=["faithfulness"])
+            harnesses["kalibrag"] = RagEvaluator(
+                judge=ek_judge,
+                metrics=["faithfulness"],
+                faithfulness_mode=faithfulness_mode,
+            )
             harnesses["kalibrag_graph"] = GraphEvaluator(
                 judge=ek_judge,
                 metrics=["graph_utilization_rate", "global_diversity", "abstained"],
@@ -709,8 +763,15 @@ def compare(
 
         if "deepeval" in target_fws:
             if importlib.util.find_spec("deepeval") is None:
-                print("[INFO] Optional package 'deepeval' is not installed; skipping DeepEval.")
+                logger.info("Optional package 'deepeval' is not installed; skipping DeepEval.")
                 skipped_fws.add("deepeval")
+            elif non_openai_without_base:
+                msg = (
+                    f"DeepEval requires an OpenAI-compatible model or explicit `api_base`; "
+                    f"got non-OpenAI LiteLLM model {judge_model!r} without `api_base`."
+                )
+                logger.warning(msg)
+                init_errors["deepeval"] = msg
             else:
                 try:
                     from kalibrag.evaluators.baseline_harnesses import (
@@ -727,13 +788,20 @@ def compare(
                         reasoning_effort=reasoning_effort,
                     )
                 except Exception as e:
-                    print(f"[WARN] DeepEval could not be initialized: {e}")
+                    logger.warning("DeepEval could not be initialized: %s", e)
                     init_errors["deepeval"] = str(e)
 
         if "ragas" in target_fws:
             if importlib.util.find_spec("ragas") is None:
-                print("[INFO] Optional package 'ragas' is not installed; skipping Ragas.")
+                logger.info("Optional package 'ragas' is not installed; skipping Ragas.")
                 skipped_fws.add("ragas")
+            elif non_openai_without_base:
+                msg = (
+                    f"Ragas in compare() requires an OpenAI-compatible model or explicit `api_base`; "
+                    f"got non-OpenAI LiteLLM model {judge_model!r} without `api_base`."
+                )
+                logger.warning(msg)
+                init_errors["ragas"] = msg
             else:
                 try:
                     import instructor  # noqa: F401  # pyright: ignore[reportMissingImports]
@@ -747,13 +815,20 @@ def compare(
                         "judge_model": judge_model,
                     }
                 except Exception as e:
-                    print(f"[WARN] Ragas could not be initialized: {e}")
+                    logger.warning("Ragas could not be initialized: %s", e)
                     init_errors["ragas"] = str(e)
 
         if "trulens" in target_fws:
             if importlib.util.find_spec("trulens") is None and importlib.util.find_spec("trulens_providers_openai") is None:
-                print("[INFO] Optional package 'trulens' is not installed; skipping TruLens.")
+                logger.info("Optional package 'trulens' is not installed; skipping TruLens.")
                 skipped_fws.add("trulens")
+            elif non_openai_without_base:
+                msg = (
+                    f"TruLens in compare() requires an OpenAI-compatible model or explicit `api_base`; "
+                    f"got non-OpenAI LiteLLM model {judge_model!r} without `api_base`."
+                )
+                logger.warning(msg)
+                init_errors["trulens"] = msg
             else:
                 try:
                     from trulens.providers.openai import OpenAI  # pyright: ignore[reportMissingImports]
@@ -769,12 +844,12 @@ def compare(
                         tru_kwargs["base_url"] = resolved_api_base
                     harnesses["trulens"] = tru_cls(**tru_kwargs)
                 except Exception as e:
-                    print(f"[WARN] TruLens could not be initialized: {e}")
+                    logger.warning("TruLens could not be initialized: %s", e)
                     init_errors["trulens"] = str(e)
 
         if "ragchecker" in target_fws:
             if importlib.util.find_spec("ragchecker") is None:
-                print("[INFO] Optional package 'ragchecker' is not installed; skipping RAGChecker.")
+                logger.info("Optional package 'ragchecker' is not installed; skipping RAGChecker.")
                 skipped_fws.add("ragchecker")
             else:
                 try:
@@ -786,7 +861,7 @@ def compare(
                         api_base=resolved_api_base,
                     )
                 except Exception as e:
-                    print(f"[WARN] RAGChecker could not be initialized: {e}")
+                    logger.warning("RAGChecker could not be initialized: %s", e)
                     init_errors["ragchecker"] = str(e)
 
         records: List[Dict[str, Any]] = []

@@ -75,14 +75,17 @@ class HttpAdapter(BaseAdapter):
         if not isinstance(data, dict):
             return AdapterResponse(output=str(data), context=None, latency_ms=latency_ms, metadata={})
 
-        output_val = (
-            data.get(self.output_key)
-            or data.get("output")
-            or data.get("answer")
-            or data.get("response")
-            or ""
-        )
-        ctx_val = data.get(self.context_key) or data.get("contexts") or data.get("retrieved_context")
+        output_val: Any = ""
+        for key in (self.output_key, "output", "answer", "response"):
+            if key in data and data[key] is not None:
+                output_val = data[key]
+                break
+
+        ctx_val: Any = None
+        for key in (self.context_key, "contexts", "retrieved_context"):
+            if key in data and data[key] is not None:
+                ctx_val = data[key]
+                break
         if isinstance(ctx_val, str):
             context_list: Optional[list[str]] = [ctx_val]
         elif isinstance(ctx_val, list):

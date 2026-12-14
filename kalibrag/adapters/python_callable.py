@@ -86,8 +86,18 @@ class PythonCallableAdapter(BaseAdapter):
                 raw.latency_ms = latency_ms
             return raw
         if isinstance(raw, dict):
-            out = str(raw.get("output") or raw.get("answer") or raw.get("response") or "")
-            ctx_raw = raw.get("context") or raw.get("contexts")
+            out_val: Any = ""
+            for key in ("output", "answer", "response"):
+                if key in raw and raw[key] is not None:
+                    out_val = raw[key]
+                    break
+            out = str(out_val)
+
+            ctx_raw: Any = None
+            for key in ("context", "contexts"):
+                if key in raw and raw[key] is not None:
+                    ctx_raw = raw[key]
+                    break
             ctx = [str(c) for c in ctx_raw] if isinstance(ctx_raw, list) else (
                 [ctx_raw] if isinstance(ctx_raw, str) else None
             )

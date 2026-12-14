@@ -1,6 +1,6 @@
 [project]
 name = "kalibrag"
-version = "0.3.3"
+version = "0.3.4"
 description = "KalibRAG: Claim-proof and subgraph-grounding evaluation for Standard RAG and GraphRAG systems."
 readme = "README.md"
 license = "MIT"

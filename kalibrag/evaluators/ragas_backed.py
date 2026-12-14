@@ -101,20 +101,21 @@ class RagasEvaluator(BaseEvaluator):
         self.ragas_embedding_model = ragas_embedding_model
         self._custom_client = ragas_client
 
-        # Pre-instantiate metric objects when an explicit custom client is injected (or for introspection);
-        # per-call ephemeral AsyncOpenAI clients avoid bound-loop crashes when closed between calls.
-        client_for_init = ragas_client
-        if client_for_init is None:
-            from openai import AsyncOpenAI
-
-            client_for_init = AsyncOpenAI()
-        self._init_client = client_for_init if ragas_client is None else None
-        (
-            self._faithfulness,
-            self._context_precision_ref,
-            self._context_utilization,
-            self._answer_relevancy,
-        ) = self._build_metrics(client_for_init)
+        # Pre-instantiate metric objects only when an explicit custom client is injected;
+        # otherwise per-call ephemeral AsyncOpenAI clients are created and closed inside _ascore().
+        self._init_client = None
+        if ragas_client is not None:
+            (
+                self._faithfulness,
+                self._context_precision_ref,
+                self._context_utilization,
+                self._answer_relevancy,
+            ) = self._build_metrics(ragas_client)
+        else:
+            self._faithfulness = None
+            self._context_precision_ref = None
+            self._context_utilization = None
+            self._answer_relevancy = None
 
     def _build_metrics(self, client: Any) -> tuple[Any, Any, Any, Any]:
         needs_faithfulness = "faithfulness" in self.metrics or "hallucination_rate" in self.metrics

@@ -16,3 +16,6 @@
 - **Fail-Closed Example Errors**: `max_error_rate` defaults to `0.0` (opt-in tolerance) so failed examples fail `kalibrag run`, `kalibrag assert`, and `EvaluationResult.passed` rather than dropping silently.
 - **Fail-Closed Judge Parsing**: Unparseable or non-JSON prose without explicit numeric/claim structure raises `ValueError` instead of fabricating scores.
 - **Strict Numeric Validation**: `TokenBucketRateLimiter` and `hallucination_penalty` reject booleans, `NaN`, `inf`, and out-of-range values with explicit `ValueError`.
+- **Run-ID Path-Traversal Blocking**: `RunStore` validates run IDs with `_SAFE_RUN_ID_RE` and resolves paths strictly within `runs_dir` on `save()`, `load()`, and `delete()`.
+- **Fail-Closed Empty Scoring**: `RagEvaluator` rejects empty/whitespace outputs (`faithfulness=0.0`, `hallucination_rate=1.0`, `answer_relevancy=0.0`, zero judge calls) and empty contexts (`context_precision=0.0`, `context_recall=0.0`).
+- **Comparison Framework & Provider Guards**: `kalibrag.compare()` rejects unknown framework names via `_SUPPORTED_COMPARE_FRAMEWORKS` and blocks non-OpenAI baseline execution unless an OpenAI-compatible `api_base` is configured.

@@ -686,6 +686,11 @@ class RagEvaluator(BaseEvaluator):
         }
 
     @staticmethod
+    def _is_empty_output(output: Any) -> bool:
+        """Return True when candidate output is empty or whitespace-only."""
+        return not isinstance(output, str) or not output.strip()
+
+    @staticmethod
     def _is_abstained_without_context(
         context_text: str, output: str, example_input: str
     ) -> bool:
@@ -696,6 +701,19 @@ class RagEvaluator(BaseEvaluator):
 
         return is_refusal_response(output, example_input=example_input)
 
+    @staticmethod
+    def _empty_output_proof() -> dict[str, Any]:
+        return {
+            "score": 0.0,
+            "claims": [],
+            "total_claims": 0,
+            "supported_claims": 0,
+            "ungrounded_claims": 0,
+            "contradicted_claims": 0,
+            "claim_support_ratio": 0.0,
+            "reasoning": "Empty or whitespace-only answer cannot be verified as faithful.",
+        }
+
     def evaluate(
         self,
         example_input: str,
@@ -705,7 +723,11 @@ class RagEvaluator(BaseEvaluator):
         metadata: Optional[dict[str, Any]] = None,
     ) -> dict[str, float]:
         context_text = self._prepare_context_text(context, metadata)
-        abstained_empty = self._is_abstained_without_context(context_text, output, example_input)
+        empty_context = context_text == "(no context retrieved)"
+        empty_output = self._is_empty_output(output)
+        abstained_empty = not empty_output and self._is_abstained_without_context(
+            context_text, output, example_input
+        )
         scores: dict[str, float] = {}
         contradiction_rate: Optional[float] = None
         ungrounded_rate: Optional[float] = None
@@ -713,30 +735,41 @@ class RagEvaluator(BaseEvaluator):
 
         needs_faithfulness = any(m in self.metrics for m in self._FAITHFULNESS_DERIVED_METRICS)
         if needs_faithfulness:
-            faithfulness_prompt = _PROOF_FAITHFULNESS_PROMPT.format(
-                question=example_input,
-                context=context_text,
-                answer=output,
-            )
-            faithfulness, proof = self.judge.score_with_proof(faithfulness_prompt)
+            if empty_output:
+                faithfulness, proof = 0.0, self._empty_output_proof()
+            else:
+                faithfulness_prompt = _PROOF_FAITHFULNESS_PROMPT.format(
+                    question=example_input,
+                    context=context_text,
+                    answer=output,
+                )
+                faithfulness, proof = self.judge.score_with_proof(faithfulness_prompt)
             contradiction_rate, ungrounded_rate, resolved_faithfulness = (
                 self._postprocess_faithfulness(output, faithfulness, proof, metadata, scores)
             )
 
         if "context_precision" in self.metrics:
-            scores["context_precision"] = self.judge.score(
-                _CONTEXT_PRECISION_PROMPT.format(question=example_input, context=context_text)
-            )
+            if empty_context:
+                scores["context_precision"] = 0.0
+            else:
+                scores["context_precision"] = self.judge.score(
+                    _CONTEXT_PRECISION_PROMPT.format(question=example_input, context=context_text)
+                )
 
         if "context_recall" in self.metrics and reference:
-            scores["context_recall"] = self.judge.score(
-                _CONTEXT_RECALL_PROMPT.format(
-                    question=example_input, reference=reference, context=context_text
+            if empty_context:
+                scores["context_recall"] = 0.0
+            else:
+                scores["context_recall"] = self.judge.score(
+                    _CONTEXT_RECALL_PROMPT.format(
+                        question=example_input, reference=reference, context=context_text
+                    )
                 )
-            )
 
         if "answer_relevancy" in self.metrics:
-            if abstained_empty:
+            if empty_output:
+                scores["answer_relevancy"] = 0.0
+            elif abstained_empty:
                 scores["answer_relevancy"] = 1.0
             else:
                 scores["answer_relevancy"] = self.judge.score(
@@ -764,7 +797,11 @@ class RagEvaluator(BaseEvaluator):
         metadata: Optional[dict[str, Any]] = None,
     ) -> dict[str, float]:
         context_text = self._prepare_context_text(context, metadata)
-        abstained_empty = self._is_abstained_without_context(context_text, output, example_input)
+        empty_context = context_text == "(no context retrieved)"
+        empty_output = self._is_empty_output(output)
+        abstained_empty = not empty_output and self._is_abstained_without_context(
+            context_text, output, example_input
+        )
         scores: dict[str, float] = {}
         contradiction_rate: Optional[float] = None
         ungrounded_rate: Optional[float] = None
@@ -772,30 +809,41 @@ class RagEvaluator(BaseEvaluator):
 
         needs_faithfulness = any(m in self.metrics for m in self._FAITHFULNESS_DERIVED_METRICS)
         if needs_faithfulness:
-            faithfulness_prompt = _PROOF_FAITHFULNESS_PROMPT.format(
-                question=example_input,
-                context=context_text,
-                answer=output,
-            )
-            faithfulness, proof = await self.judge.ascore_with_proof(faithfulness_prompt)
+            if empty_output:
+                faithfulness, proof = 0.0, self._empty_output_proof()
+            else:
+                faithfulness_prompt = _PROOF_FAITHFULNESS_PROMPT.format(
+                    question=example_input,
+                    context=context_text,
+                    answer=output,
+                )
+                faithfulness, proof = await self.judge.ascore_with_proof(faithfulness_prompt)
             contradiction_rate, ungrounded_rate, resolved_faithfulness = (
                 self._postprocess_faithfulness(output, faithfulness, proof, metadata, scores)
             )
 
         if "context_precision" in self.metrics:
-            scores["context_precision"] = await self.judge.ascore(
-                _CONTEXT_PRECISION_PROMPT.format(question=example_input, context=context_text)
-            )
+            if empty_context:
+                scores["context_precision"] = 0.0
+            else:
+                scores["context_precision"] = await self.judge.ascore(
+                    _CONTEXT_PRECISION_PROMPT.format(question=example_input, context=context_text)
+                )
 
         if "context_recall" in self.metrics and reference:
-            scores["context_recall"] = await self.judge.ascore(
-                _CONTEXT_RECALL_PROMPT.format(
-                    question=example_input, reference=reference, context=context_text
+            if empty_context:
+                scores["context_recall"] = 0.0
+            else:
+                scores["context_recall"] = await self.judge.ascore(
+                    _CONTEXT_RECALL_PROMPT.format(
+                        question=example_input, reference=reference, context=context_text
+                    )
                 )
-            )
 
         if "answer_relevancy" in self.metrics:
-            if abstained_empty:
+            if empty_output:
+                scores["answer_relevancy"] = 0.0
+            elif abstained_empty:
                 scores["answer_relevancy"] = 1.0
             else:
                 scores["answer_relevancy"] = await self.judge.ascore(

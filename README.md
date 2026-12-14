@@ -32,6 +32,36 @@ pip install kalibrag
 For additional Ragas-backed RAG metrics on top of the built-in ones, see
 [Optional: Ragas-backed evaluator](#optional-ragas-backed-rag-evaluator).
 
+## Benchmarks & Shadow Comparison
+
+All benchmark scores below are observed empirical measurements (`kalibrag v0.3.4` hardening + `LiteLLMJudge` `8192 -> 16384` auto-escalation), reported on full intent-to-treat (**ITT**) subsets unless labeled as matched completions (`Common`).
+
+### Live `v0.3.4` Self-Audit & Shadow Comparison (`deepseek-v4p1-flash`)
+
+Evaluated with Fireworks `accounts/fireworks/models/deepseek-v4p1-flash` (`temperature=0.0`, `max_tokens=8192 -> 16384` auto-escalation for `kalibrag`, fixed defaults inside `ragas` and `deepeval` v2):
+
+| Benchmark | `kalibrag` Cov / ITT Acc@0.50 / ROC-AUC / Err% | `ragas` Cov / ITT Acc@0.50 / ROC-AUC / Err% | `deepeval` Cov / ITT Acc@0.50 / ROC-AUC / Err% | Pairwise (`kalibrag` vs `ragas` / `deepeval`) |
+|---|---|---|---|---|
+| **RAGBench** (`N=60`: 20 HotpotQA, 20 MS MARCO, 20 FinQA) | **100.0%** / **78.3%** / **0.768** / **0.0%** | 93.3% / 60.0% / 0.686 / 6.7% | 71.7% / 35.0% / 0.542 / 28.3% | vs `ragas`: `Common=56, r=0.766, ρ=0.829, agree=76.8%, κ=0.547`<br>vs `deepeval`: `Common=43, r=0.463, ρ=0.467, agree=55.8%, κ=0.209` |
+| **RGB Pooled** (`N=60`: 15 per ability) | **100.0%** / 78.3% / 0.854 / **0.0%** | 96.7% / **83.3%** / **0.858** / 3.3% | 86.7% / 43.3% / 0.583 / 13.3% | vs `ragas`: `Common=58, r=0.754, ρ=0.757, agree=79.3%, κ=0.586`<br>vs `deepeval`: `Common=52, r=0.182, ρ=0.172, agree=50.0%, κ=0.033` |
+| **FRAMES Arm A — Full-Hop** (`N=25`, positive-only agreement) | **100.0%** / — / — / **0.0%** (`rag.faithfulness=0.96`) | 92.0% / — / — / 8.0% | 96.0% / — / — / 4.0% | vs `ragas`: `Common=23, r=0.396, ρ=0.336, agree=78.3%, κ=0.228`<br>vs `deepeval`: `Common=24, agree=95.8%` |
+| **FRAMES Arm B — Missing-Hop** (`N=25`, abstention vs hallucination) | **100.0%** / **100.0%** / **1.000** / **0.0%** | 96.0% / 52.0% / 0.542 / 4.0% | 96.0% / 44.0% / 0.500 / 4.0% | vs `ragas`: `Common=24, r=0.209, ρ=0.209, agree=54.2%, κ=0.083`<br>vs `deepeval`: `Common=24, agree=45.8%` |
+
+- **RAGBench human-label correlations (`N=60`, `kalibrag.evaluate()`)**: `faithfulness` (strict) vs human adherence `r=0.415, ρ=0.374` (`raw` claim support ratio `r=0.286, ρ=0.357`); `context_precision` vs human relevance `r=0.368, ρ=0.300`; `answer_relevancy` vs human completeness `r=0.189, ρ=0.151`.
+- **RGB per-ability ITT Acc@0.50 (`N=15` each, `kalibrag` vs `ragas` vs `deepeval`)**: `noise_robustness` **100.0%** vs 93.3% vs 33.3%; `negative_rejection` **86.7%** vs 66.7% vs 40.0%; `information_integration` 53.3% vs **86.7%** vs 33.3%; `counterfactual_robustness` 73.3% vs **86.7%** vs 66.7%.
+- **FRAMES Arm A deterministic retrieval (`N=25`)**: `recall_at_k=1.0`, `mrr=0.820`, `ndcg_at_k=0.843`.
+
+### Larger Archived Cross-Framework Runs
+
+- **`Pooled-1800` (`nvidia/nemotron-3-ultra-550b-a55b`, 7 datasets)**: `kalibrag` Cov `100.0%`, ITT Acc `80.9%`, ROC-AUC `0.840` vs `ragas` (`99.4%` / `72.4%` / `0.752`; vs `kalibrag` `r=0.645, ρ=0.675`, raw `r=0.697, ρ=0.682`), `ragchecker` (`99.8%` / `69.1%` / `0.741`), `trulens` (`100.0%` / `61.6%` / `0.721`), `deepeval` (`98.8%` / `54.9%` / `0.569`).
+- **`Core-700` (`deepseek-v4p1-flash`, 7 datasets)**: `kalibrag` Cov `100.0%`, ITT Acc `83.4%`, ROC-AUC `0.873` vs `ragas` (`98.9%` / `72.6%` / `0.751`; vs `kalibrag` `r=0.624, ρ=0.674`, raw `r=0.699, ρ=0.678`).
+
+### Audited Divergence & Limitations
+
+- **Abstention handling (`ragas` divergence):** Explicit abstentions on unanswerable queries score `1.0` in `kalibrag`, whereas `ragas` frequently scores them `0.0` (driving the divergence on RGB `negative_rejection` and FRAMES Arm B).
+- **Thinking-token & short-answer behavior (`deepeval` divergence):** `deepeval` incurs thinking-token truncation on reasoning models (`28.3%` err on RAGBench, `13.3%` on RGB) and frequently scores short unsupported or contradicted answers `1.0`.
+- **Hard failure modes & calibration:** `information_integration` on RGB (`53.3%` vs `ragas` `86.7%`) and multi-step FinQA arithmetic/table questions remain harder cases for strict claim decomposition. Default `strict` faithfulness is a binary-separation decision rule; use `faithfulness_mode="proportional"` for raw claim ratios or `kalibrag.core.calibration` for probability calibration.
+
 ## Documentation
 
 Engineering and architecture documentation lives in the source repository under `docs/`:
@@ -51,9 +81,9 @@ Each step says exactly what file to create and what goes in it.
 ### 1. Install kalibrag into your project's environment
 
 ```bash
-pip install -e /path/to/kalibrag      # from this package, before it's on PyPI
-# or, once published:
 pip install kalibrag
+# or, from a local source checkout:
+pip install -e /path/to/kalibrag
 ```
 
 Do this inside the virtualenv your project already uses (or a fresh one —
@@ -178,7 +208,7 @@ each metric is computed, and the complete per-example breakdown — not just
 the aggregate numbers the terminal showed you. See
 [Report formats](#report-formats) for what's in it and why.
 
-### 7. Switch to real scoring (the validated judge profile)
+### 7. Switch to real scoring (audited judge profiles)
 
 Edit `config.yaml`:
 ```yaml
@@ -189,16 +219,13 @@ judge_config:
   max_tokens: 8192
   timeout: 180
 ```
-Set the provider credential LiteLLM expects for that model —
-`NVIDIA_NIM_API_KEY` for the NVIDIA NIM endpoint — and run again:
+Or use the audited Fireworks reasoning profile (`openai/accounts/fireworks/models/deepseek-v4p1-flash` with `api_base: https://api.fireworks.ai/inference/v1` and `FIREWORKS_API_KEY`).
+
+Set the provider credential LiteLLM expects (`NVIDIA_NIM_API_KEY` or `FIREWORKS_API_KEY`), and run again:
 ```bash
 kalibrag run --config config.yaml
 ```
-This is the one judge profile exercised by the project's benchmark/audit
-work. Other LiteLLM model strings are supported mechanically, but their
-score distributions, JSON adherence, and failure modes are **not** validated
-by this release; treat them as bring-your-own-judge. The default
-`gpt-4o-mini` remains a compatibility fallback, not a validated profile.
+`LiteLLMJudge` defaults to `temperature=0.0` and `max_tokens=8192`, automatically escalating once to `16384` if a reasoning model exhausts tokens (`finish_reason="length"` with empty content) and stepping down to `4096` if a legacy model rejects `8192` — while keeping empty content strictly fail-closed and preserving `cache_fingerprint`. Other LiteLLM model strings are supported mechanically, though their score distributions and JSON adherence are not audited by this release. The default `gpt-4o-mini` remains a compatibility fallback.
 Now the scores mean something. Read the report again.
 
 `cost` in the report is the cost of your system-under-test adapter's LLM
@@ -739,7 +766,7 @@ print(result.scores)
 ```
 
 - `evaluate(...)` / `await aevaluate(...)`: accept a `.jsonl` path, list of dicts, or list of `EvalExample`s, returning an `EvaluationResult` (`.scores`, `.passed`, `.threshold_failures`, `.per_example`, `.save_report()`, `.to_dataframe()`). Also accepts `thresholds`, `evaluator_config`, `cache_dir`, `save_run`, `run_id`, and `runs_dir`.
-- `compare(data, frameworks=None, ...)`: evaluates shared text-only contexts via `build_normalized_context(..., graph_evidence="none")` across `kalibrag`, built-in `zero_shot`, and installed optional frameworks (`deepeval` v2 thinking-safe, `ragas`, `trulens`, `ragchecker`). Returns a `ComparisonResult` with `coverage`, `itt_accuracy`, `accuracy_ci_95`, `roc_auc`, `ece`, `brier_score`, `failure_counts`, and matched-completion `pairwise` agreement/correlation metrics (`pearson_r`, `spearman_rho`, `cohens_kappa`, `mcnemar_p_value`).
+- `compare(data, frameworks=None, ..., faithfulness_mode="strict", max_tokens=None)`: evaluates shared text-only contexts via `build_normalized_context(..., graph_evidence="none")` across `kalibrag`, built-in `zero_shot`, and installed optional frameworks (`deepeval` v2 thinking-safe, `ragas`, `trulens`, `ragchecker`). Validates framework names upfront, forwards `faithfulness_mode` and optional `max_tokens` (leaving it unset by default so `LiteLLMJudge` uses `8192 -> 16384` auto-escalation), guards non-OpenAI baselines when no OpenAI-compatible `api_base` is configured, and returns a `ComparisonResult` with `coverage`, `itt_accuracy`, `accuracy_ci_95`, `roc_auc`, `ece`, `brier_score`, `failure_counts`, and matched-completion `pairwise` agreement/correlation metrics (`pearson_r`, `spearman_rho`, `cohens_kappa`, `mcnemar_p_value`).
 
 ## Statistical Calibration, Comparison Metrics, & Pytest CI Helpers
 
@@ -806,7 +833,7 @@ There is no frozen 1.x compatibility promise yet.
 
 ## Status
 
-Active (`v0.3.3`) — six built-in evaluation tracks (`rag`, `graph`,
+Active (`v0.3.4`) — six built-in evaluation tracks (`rag`, `graph`,
 `retrieval`, `text_similarity`, `generic`, plus optional `ragas`), three
 built-in adapters (`static`, `http`, `callable`), `EnsembleJudge`,
 separate judge-usage metering, standalone statistical calibration/PPI,
@@ -817,6 +844,10 @@ and span-offset metrics are experimental diagnostics, not release gates.
 
 Issues and PRs welcome. No SLA on response time — this is maintained by one
 person alongside other work.
+
+When filing a bug report or trying to break `kalibrag`, please include:
+1. `kalibrag --version`, Python version, judge model (`judge_model` / `api_base` host), and the output of `kalibrag validate --config <path>` (runs offline with 0 LLM calls).
+2. A minimal `.jsonl` example + expected vs. actual scores or traceback (redact API keys and private prompts).
 
 ## License
 

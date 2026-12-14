@@ -9,7 +9,7 @@
 
 ---
 
-## 2. Key Design Decisions (`v0.3.2` – `v0.3.3`)
+## 2. Key Design Decisions (`v0.3.2` – `v0.3.4`)
 
 ### 2.1 Safe Provider Routing in `kalibrag.compare()` (`kalibrag/api.py`)
 - Default `judge_model` is `"gpt-4o-mini"` and `api_base` defaults to `None` (reading `OPENAI_API_BASE` or `OPENAI_BASE_URL` only if set).
@@ -36,3 +36,7 @@
 - **Edge-Case & Security Hardening**:
   - `HttpAdapter` enforces `http://` or `https://` URL schemes (`__init__` and `run`) to block local `file://` or custom-scheme reads.
   - `GraphEvaluator.REFUSAL_MARKERS` includes `"i don't know"`, `"i do not know"`, `"cannot answer"`, and `"unable to answer"`, and `RagEvaluator` scores explicit abstentions on empty contexts (`"(no context retrieved)"`) as `answer_relevancy = 1.0`.
+
+### 2.6 Pre-Release Hardening & Thinking-Model Token Budgeting (`v0.3.4`)
+- **Offline & Fail-Closed Validation (`run_store.py`, `config.py`, `runner.py`, `rag.py`)**: `RunStore` restricts run IDs via `_SAFE_RUN_ID_RE` + path containment; `EvalConfig` validates modes and positive rate limits; `validate_metrics_for_tracks()` fails offline before judge calls; `RagEvaluator` fails closed (`0.0` faithfulness / `1.0` hallucination rate) on empty answers without burning judge tokens.
+- **Deterministic Thinking-Safe Judge Budgeting (`kalibrag/judges/litellm_judge.py`, `kalibrag/api.py`)**: `LiteLLMJudge` defaults to `temperature=0.0` and `DEFAULT_MAX_TOKENS=8192`, escalates once to `16384` on `finish_reason="length"` empty reasoning outputs (unless `max_tokens` was explicitly set), and steps down to `4096` on legacy ceiling errors without mutating `cache_fingerprint` or bypassing `_extract_content()` fail-closed parsing. `kalibrag.compare()` validates framework names upfront, forwards `faithfulness_mode` and optional `max_tokens`, guards non-OpenAI baselines when no OpenAI-compatible endpoint is active, and logs via `logger`.

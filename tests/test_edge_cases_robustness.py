@@ -57,7 +57,7 @@ def test_empty_and_none_contexts_do_not_crash_across_evaluators() -> None:
     assert g_scores["abstained"] == 0.0
     assert "global_diversity" in g_scores
 
-    ret = RetrievalEvaluator(metrics=["precision_at_k", "recall_at_k", "mrr", "ndcg"])
+    ret = RetrievalEvaluator(metrics=["precision_at_k", "recall_at_k", "mrr", "ndcg_at_k"])
     r_scores = ret.evaluate("Price?", "", reference=None, context=[], metadata={})
     assert isinstance(r_scores, dict)
 

@@ -4,12 +4,12 @@
 
 ## Current State / Next Step
 
-- **Current State**: `kalibrag v0.3.3` (comparison statistics, thinking-safe baseline harnesses, critical edge-case hardening, and automated pre-publish security/packaging audits) is complete and verified on top of the `v0.3.2` library parity release.
-- **Next Step**: Ready to commit/tag `v0.3.3` or push to `github.com/devy52/kalibrag` on user request.
+- **Current State**: `kalibrag v0.3.4` (pre-release security/validation hardening, thinking-model `8192 -> 16384` token escalation, `README.md` benchmark/shadow tables, and living docs sync) is verified locally against `pytest`, `pyright`, `bandit`, `build`, `twine`, and `check-wheel-contents`.
+- **Next Step**: Ready to commit/tag `v0.3.4` or publish to PyPI/TestPyPI on user request.
 
 ---
 
-## Release Workstreams (`v0.3.2` & `v0.3.3`)
+## Release Workstreams (`v0.3.2` – `v0.3.4`)
 
 ### `v0.3.2` Completed Workstream — Python Library Parity & PyPI Packaging
 1. **Docs & Config Cleanup**: Removed `API-SPEC.md` / `UI-SPEC.md`; aligned `docs/`, `.env.example`, and `.gitignore` to the `pip`-installable Python library.
@@ -24,3 +24,9 @@
 3. **Rich Shadow Comparison & CLI Mode (`kalibrag/api.py`, `kalibrag/cli.py`)**: Added `coverage`, `itt_accuracy`, `accuracy_ci_95`, `roc_auc`, `ece`, `brier_score`, `failure_counts`, `ComparisonResult.pairwise`, and `kalibrag compare --dataset <path.jsonl> [--frameworks ...] [--output ...]`.
 4. **Edge-Case & Scheme Hardening (`kalibrag/evaluators/graph.py`, `rag.py`, `adapters/http.py`)**: Expanded natural refusal markers (`"i don't know"`), handled empty-context abstentions in `answer_relevancy`, enforced `http`/`https` schemes in `HttpAdapter`, and added `tests/test_edge_cases_robustness.py`.
 5. **Automated Security & Packaging Audits (`pyproject.toml`, `.github/workflows/ci.yml`, `publish.yml`)**: Added `kalibrag[audit]` extra (`bandit`, `twine`, `check-wheel-contents`, `pip-audit`, `ruff`), CI `security-and-package-audit` job, TestPyPI `workflow_dispatch` support, and `ADR-006`.
+
+### `v0.3.4` Completed Workstream — Pre-Release Hardening, Thinking-Model Budgeting, & Empirical Audit
+1. **Input/Config/Store Hardening**: Added `RunStore` path-traversal blocking (`_SAFE_RUN_ID_RE`), `EvalConfig` validation (`faithfulness_mode`, `ensemble_aggregation`, positive rate limits), offline metric validation (`validate_metrics_for_tracks()`), CLI `--cache`/`--no-cache` conflict enforcement, and `rouge` alias + `_token_f1` cleanup (`ADR-007`).
+2. **Dataset, Adapter, & Evaluator Fail-Closed Behavior**: Handled null dataset `metadata`, strict `label` coercion, scalar broadcasting, missing-path `FileNotFoundError`, explicit `""`/`[]` preservation in `HttpAdapter`/`PythonCallableAdapter`, fail-closed empty output/context scoring in `RagEvaluator`, mixed-refusal tightening in `GraphEvaluator`, and deferred OpenAI client creation in `RagasEvaluator`.
+3. **Deterministic Judge & Thinking-Model Token Escalation**: Defaulted `LiteLLMJudge` to `temperature=0.0` (with retry fallback) and `max_tokens=8192` with automatic one-shot `16384` escalation on `finish_reason="length"` empty responses + `4096` legacy step-down without mutating `cache_fingerprint`; added framework validation, `faithfulness_mode`, `max_tokens`, and non-OpenAI baseline guards to `kalibrag.compare()`.
+4. **Verified Live & Offline Audit + `v0.3.4` Docs Sync**: Verified `0` `thinking_truncation` failures across Fireworks `RAGBench` (`N=60`), `RGB` (`N=60`), and `FRAMES` (`N=50`), added benchmark/shadow tables to `README.md`, bumped version to `0.3.4`, and verified clean `pytest`, `pyright`, `bandit`, `build`, `twine check --strict`, and `check-wheel-contents`.

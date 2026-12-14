@@ -35,11 +35,29 @@ class EvalExample(BaseModel):
     context: Optional[list[str]] = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
+    @staticmethod
+    def _coerce_binary_label(raw_lbl: Any) -> Optional[int]:
+        if isinstance(raw_lbl, bool):
+            return 1 if raw_lbl else 0
+        if isinstance(raw_lbl, (int, float)):
+            if raw_lbl in (0, 1):
+                return int(raw_lbl)
+            return None
+        if isinstance(raw_lbl, str):
+            norm = raw_lbl.strip().lower()
+            if norm in ("true", "1", "1.0", "yes", "faithful", "supported"):
+                return 1
+            if norm in ("false", "0", "0.0", "no", "hallucinated", "unfaithful", "unsupported"):
+                return 0
+        return None
+
     @model_validator(mode="before")
     @classmethod
     def _coerce_fields(cls, data: Any) -> Any:
         if isinstance(data, dict):
             data = dict(data)
+            if data.get("metadata") is None:
+                data["metadata"] = {}
 
             # 1. Universal input aliases
             input_aliases = ["question", "query", "prompt", "user_input", "instruction", "text"]
@@ -121,45 +139,46 @@ class EvalExample(BaseModel):
             for alias in out_aliases:
                 if alias in data and data[alias] is not None:
                     out_val = str(data.pop(alias))
-                    meta = dict(data.get("metadata", {}))
+                    meta = dict(data.get("metadata") or {})
                     meta.setdefault("precomputed_output", out_val)
                     data["metadata"] = meta
                     break
 
             # 5. Universal ground truth label aliases -> store in metadata["ground_truth_label"]
-            label_aliases = [
+            explicit_label_aliases = (
                 "ground_truth_label",
                 "gold_label",
-                "label",
                 "human_faithful",
                 "is_faithful",
-            ]
-            for alias in label_aliases:
+            )
+            coerced_label_set = False
+            for alias in explicit_label_aliases:
                 if alias in data and data[alias] is not None:
                     raw_lbl = data.pop(alias)
-                    if isinstance(raw_lbl, bool):
-                        norm_lbl = 1 if raw_lbl else 0
-                    elif isinstance(raw_lbl, (int, float)):
-                        norm_lbl = int(raw_lbl)
-                    elif isinstance(raw_lbl, str) and raw_lbl.strip().lower() in (
-                        "true",
-                        "1",
-                        "faithful",
-                        "supported",
-                    ):
-                        norm_lbl = 1
-                    else:
-                        norm_lbl = 0
-                    meta = dict(data.get("metadata", {}))
+                    norm_lbl = cls._coerce_binary_label(raw_lbl)
+                    if norm_lbl is None:
+                        raise ValueError(
+                            f"Invalid {alias!r} value {raw_lbl!r}; expected binary label in {{0, 1}} or boolean/faithfulness string."
+                        )
+                    meta = dict(data.get("metadata") or {})
                     meta["ground_truth_label"] = norm_lbl
                     data["metadata"] = meta
+                    coerced_label_set = True
                     break
+
+            if not coerced_label_set and "label" in data and data["label"] is not None:
+                norm_lbl = cls._coerce_binary_label(data["label"])
+                if norm_lbl is not None:
+                    data.pop("label")
+                    meta = dict(data.get("metadata") or {})
+                    meta["ground_truth_label"] = norm_lbl
+                    data["metadata"] = meta
 
             # 6. Any other extra attributes go to metadata
             known_keys = {"id", "input", "reference", "context", "metadata"}
             extras = {k: v for k, v in data.items() if k not in known_keys}
             if extras:
-                meta = dict(data.get("metadata", {}))
+                meta = dict(data.get("metadata") or {})
                 meta.update(extras)
                 data["metadata"] = meta
                 for k in extras:
@@ -230,10 +249,15 @@ def to_eval_examples(data: Any) -> list[EvalExample]:
         )
         if is_col_oriented:
             keys = list(data.keys())
-            length = len(data[keys[0]])
+            list_cols = [v for v in data.values() if isinstance(v, (list, tuple))]
+            length = len(list_cols[0])
             records = []
             for i in range(length):
-                row = {k: data[k][i] for k in keys if i < len(data[k])}
+                row = {
+                    k: (data[k][i] if isinstance(data[k], (list, tuple)) else data[k])
+                    for k in keys
+                    if not isinstance(data[k], (list, tuple)) or i < len(data[k])
+                }
                 records.append(row)
             return [EvalExample(**r) for r in records]
         return [EvalExample(**data)]
@@ -290,6 +314,13 @@ def to_eval_examples(data: Any) -> list[EvalExample]:
             if not examples:
                 raise ValueError("In-memory data contained no examples")
             return examples
+        elif not p.exists() and (
+            isinstance(data, Path)
+            or p.suffix.lower() in (".jsonl", ".json", ".csv", ".tsv")
+            or "/" in str(data)
+            or "\\" in str(data)
+        ):
+            raise FileNotFoundError(f"Dataset file not found: {data}")
 
     raise TypeError(f"Cannot convert data of type {type(data)} into EvalExamples.")
 

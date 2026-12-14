@@ -113,6 +113,20 @@ def _extract_fact_entities(fact_str: str) -> list[str]:
     return [w for w in words if w.lower() not in _SCHEMA_STOPWORDS]
 
 
+_CONTRAST_PIVOTS = (", but ", "; but ", " however,", "; however", " although ")
+_META_ABSTENTION_KEYWORDS = (
+    "context",
+    "passage",
+    "document",
+    "information",
+    "evidence",
+    "source",
+    "provided",
+    "mention",
+    "answer",
+)
+
+
 def is_refusal_response(
     output: str,
     graph_facts_retrieved: Optional[Sequence[str]] = None,
@@ -123,13 +137,39 @@ def is_refusal_response(
     """Determines if output is a pure refusal/abstention.
 
     A refusal requires a refusal marker present AND the output cites no retrieved
-    chunk id (e.g. [chunk_id]) and no retrieved fact text.
+    chunk id (e.g. [chunk_id]), no retrieved fact text, and no unhedged substantive
+    assertion clauses alongside the refusal marker.
     Entities already present in example_input are ignored as they represent query echoing.
     """
     output_lower = output.lower()
     has_marker = any(m in output_lower for m in REFUSAL_MARKERS)
     if not has_marker:
         return False
+
+    # Reject mixed refusal + substantive claim patterns ("I don't know why, but <claim>").
+    for pivot in _CONTRAST_PIVOTS:
+        if pivot in output_lower:
+            tail = output_lower.split(pivot, 1)[1].strip()
+            tail_words = re.findall(r"\b\w+\b", tail)
+            if (
+                len(tail_words) >= 3
+                and not any(m in tail for m in REFUSAL_MARKERS)
+                and not any(kw in tail for kw in _META_ABSTENTION_KEYWORDS)
+            ):
+                return False
+
+    # Reject multi-sentence outputs containing a substantive non-abstention sentence.
+    for sent in re.split(r"[.!?\n]+", output_lower):
+        sent_clean = sent.strip()
+        if not sent_clean:
+            continue
+        sent_words = re.findall(r"\b\w+\b", sent_clean)
+        if (
+            len(sent_words) >= 4
+            and not any(m in sent_clean for m in REFUSAL_MARKERS)
+            and not any(kw in sent_clean for kw in _META_ABSTENTION_KEYWORDS)
+        ):
+            return False
 
     # 1. Cites a chunk ID ([chunk_id] bracketed format or explicit citations)
     if citations and len(citations) > 0:

@@ -149,6 +149,27 @@ class EvalResult:
         return failures
 
 
+def validate_metrics_for_tracks(
+    metrics: list[str],
+    evaluator_classes: list[tuple[str, type[Any]]],
+) -> None:
+    """Validate requested metric names against built-in evaluator schemas."""
+    if not metrics:
+        return
+    if any(not hasattr(cls, "ALL_METRICS") for _, cls in evaluator_classes):
+        return
+    supported: set[str] = set()
+    for _, cls in evaluator_classes:
+        supported.update(getattr(cls, "ALL_METRICS", ()))
+        supported.update(getattr(cls, "METRIC_ALIASES", ()))
+    unknown = [m for m in metrics if m not in supported]
+    if unknown:
+        raise ValueError(
+            f"Unknown metric(s) {unknown} for track(s) {[t for t, _ in evaluator_classes]}. "
+            f"Supported metrics: {sorted(supported)}"
+        )
+
+
 class Runner:
     """Track-agnostic core engine. Knows nothing about RAG, codegen, or any
     specific track — it just wires together whatever adapter, evaluator(s),
@@ -214,9 +235,14 @@ class Runner:
 
         RESERVED_EVALUATOR_KWARGS = {"judge", "metrics"}
 
+        resolved_classes: list[tuple[str, type[Any]]] = [
+            (track_name, registry.resolve_evaluator(track_name))
+            for track_name in track_names
+        ]
+        validate_metrics_for_tracks(self.config.metrics, resolved_classes)
+
         evaluators: list[tuple[str, Any]] = []
-        for track_name in track_names:
-            evaluator_cls = registry.resolve_evaluator(track_name)
+        for track_name, evaluator_cls in resolved_classes:
             if multi:
                 extra_kwargs = dict(self.config.evaluator_config.get(track_name, {}))
             else:

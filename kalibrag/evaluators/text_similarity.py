@@ -48,10 +48,6 @@ def _token_f1(output: str, reference: str) -> float:
     if not output_tokens or not reference_tokens:
         return 1.0 if output_tokens == reference_tokens else 0.0
 
-    common: dict[str, int] = {}
-    for t in output_tokens:
-        if t in reference_tokens:
-            common[t] = common.get(t, 0) + 1
     overlap = 0
     ref_counts: dict[str, int] = {}
     for t in reference_tokens:
@@ -94,6 +90,7 @@ class TextSimilarityEvaluator(BaseEvaluator):
     """
 
     ALL_METRICS = ("exact_match", "f1", "bleu", "rouge_l", "bert_score", "embedding_similarity")
+    METRIC_ALIASES = ("rouge",)
     DEFAULT_METRICS = ("exact_match", "f1")
 
     METRIC_DESCRIPTIONS = {

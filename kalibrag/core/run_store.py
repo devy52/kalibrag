@@ -11,12 +11,28 @@ Architecture Fit:
 from __future__ import annotations
 
 import json
+import re
 import time
 import uuid
 from pathlib import Path
 from typing import Any, Optional
 
 from kalibrag.core.runner import EvalResult
+
+_SAFE_RUN_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+
+
+def _validate_run_id(run_id: str) -> str:
+    """Validate that a run_id is a safe single-segment filename stem."""
+    if not isinstance(run_id, str) or not run_id:
+        raise ValueError("Invalid run_id: must be a non-empty string.")
+    if run_id in (".", "..") or ".." in run_id or "/" in run_id or "\\" in run_id:
+        raise ValueError(f"Invalid run_id {run_id!r}: path traversal and separators are not allowed.")
+    if not _SAFE_RUN_ID_RE.fullmatch(run_id):
+        raise ValueError(
+            f"Invalid run_id {run_id!r}: only letters, digits, '.', '_', and '-' are allowed."
+        )
+    return run_id
 
 
 def generate_run_id() -> str:
@@ -37,10 +53,18 @@ class RunStore:
     def __init__(self, runs_dir: str = ".kalibrag/runs") -> None:
         self.runs_dir = Path(runs_dir)
 
+    def _resolve_path(self, run_id: str) -> Path:
+        safe_id = _validate_run_id(run_id)
+        base = self.runs_dir.resolve()
+        target = (base / f"{safe_id}.json").resolve()
+        if target.parent != base:
+            raise ValueError(f"Invalid run_id {run_id!r}: escapes runs directory.")
+        return target
+
     def save(self, result: EvalResult, run_id: Optional[str] = None) -> str:
-        run_id = run_id or generate_run_id()
+        run_id = _validate_run_id(run_id) if run_id is not None else generate_run_id()
+        path = self._resolve_path(run_id)
         self.runs_dir.mkdir(parents=True, exist_ok=True)
-        path = self.runs_dir / f"{run_id}.json"
 
         payload = {
             "run_id": run_id,
@@ -62,7 +86,7 @@ class RunStore:
         return run_id
 
     def _resolve_existing_path(self, run_id: str) -> Path:
-        path = self.runs_dir / f"{run_id}.json"
+        path = self._resolve_path(run_id)
         if not path.exists():
             available = self.list_runs()
             hint = f"Available runs: {', '.join(available)}" if available else "No runs stored yet."

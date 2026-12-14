@@ -131,3 +131,26 @@
 - **Decision & Rationale**: Adopt **Option 2** in `kalibrag 0.3.3`. Pure-Python comparison primitives keep minimal installs dependency-light while exposing industry-standard statistical comparison, calibration, and security checks.
 - **Consequences**: Callers gain built-in `zero_shot` shadow comparison, hardened v2 DeepEval handling, edge-case coverage, and automated PyPI/TestPyPI verification gates in GitHub Actions.
 - **Supersedes / Superseded-by**: None.
+
+---
+
+## ADR-007: `v0.3.4` Input/Metric Validation, Path-Safe `RunStore`, Fail-Closed Empty Outputs, & Judge Determinism
+
+- **Date**: 2026-12-14
+- **Status**: `accepted`
+- **Context**: Pre-public-review audit uncovered external-tester edge cases: (1) unsanitized `run_id` allowed relative path traversal in `RunStore`, (2) invalid `faithfulness_mode`/`ensemble_aggregation`/rate limits and typoed `metrics` names passed `kalibrag validate` and failed late or silently, (3) empty `output` could yield `claims=[] -> 1.0`, mixed refusal+claim outputs triggered abstention `1.0`, `"metadata": null` crashed dataset coercion, arbitrary `"label"` strings coerced to `0`, and `HttpAdapter`/`PythonCallableAdapter` `or`-chaining dropped explicit empty strings/lists, and (4) `LiteLLMJudge` defaulted to provider temperature rather than `0.0`, while `compare()` printed warnings to stdout and accepted unknown framework names.
+- **Options Considered**:
+  1. Document workarounds in `README.md` without altering validation or runtime defaults.
+  2. Enforce explicit schema/path/metric/framework validation up front, fail-closed empty-output handling, `is not None` adapter key lookups, and `temperature=0.0` with automatic parameter-stripping fallback in `LiteLLMJudge`.
+- **Trade-off Matrix**:
+
+| Criterion | Option 1 (Docs Only) | Option 2 (`v0.3.4` Hardening) |
+|---|---|---|
+| External Tester Reliability | Fragile on malformed inputs/typos | Fails loud with actionable errors |
+| Backward Compatibility | 100% | High (custom evaluators without `ALL_METRICS` remain unrestricted; `temperature` stripped if rejected) |
+| Security & Stdout Cleanliness | Path traversal & stdout logs in `compare()` | Strict `run_id` allowlist & `logging` in `compare()` |
+
+- **Decision & Rationale**: Adopt **Option 2** across `kalibrag/core/`, `kalibrag/adapters/`, `kalibrag/evaluators/`, `kalibrag/judges/`, `kalibrag/api.py`, and `kalibrag/cli.py`.
+- **Addendum (2026-12-14 — Thinking-Model `max_tokens` Budget)**: Live Fireworks `deepseek-v4p1-flash` audit runs hit `thinking_truncation` (`finish_reason == "length"`, `content == None`) when `LiteLLMJudge` defaulted to `max_tokens=4096` in `compare()` (`10/60` on RAGBench) and even at `8192` on long multi-document items (`5/60` on RAGBench, `1/25` on FRAMES). Raised `LiteLLMJudge.DEFAULT_MAX_TOKENS` from `4096` to `8192`, added one-shot automatic escalation to `THINKING_ESCALATION_MAX_TOKENS = 16384` inside `_attempt_completion`/`_aattempt_completion` when `finish_reason == "length"` yields empty content (only when the caller did not set explicit `max_tokens`), added legacy fallback step-down to `COMPAT_FALLBACK_MAX_TOKENS = 4096` on max-token ceiling errors, kept `_extract_content()` strictly fail-closed (never reading `reasoning_content`) and `cache_fingerprint` unchanged, and added `max_tokens: Optional[int] = None` to `kalibrag.compare()`.
+- **Consequences**: `kalibrag validate` catches metric typos and invalid config fields offline; empty answers never score `1.0` faithfulness; `RunStore` blocks traversal; `LiteLLMJudge` defaults deterministically to `temperature=0.0` and `max_tokens=8192` (auto-escalating to `16384` on `length`-truncated reasoning responses and stepping down to `4096` on legacy ceilings) without mutating `cache_fingerprint`.
+- **Supersedes / Superseded-by**: None.

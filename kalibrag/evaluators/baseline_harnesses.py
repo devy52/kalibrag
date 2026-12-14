@@ -23,31 +23,36 @@ import math
 import os
 import re
 import threading
-from typing import Any, Callable, Dict, List, Optional, Sequence, Type, cast
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Sequence, Type, cast
 
 from kalibrag.core.stats import classify_baseline_error
 
 os.environ.setdefault("DEEPEVAL_TELEMETRY_OPT_OUT", "YES")
 
-try:
-    from deepeval.metrics import FaithfulnessMetric  # pyright: ignore[reportMissingImports]
-    from deepeval.models import DeepEvalBaseLLM as _RealDeepEvalBaseLLM  # pyright: ignore[reportMissingImports]
-    from deepeval.test_case import LLMTestCase  # pyright: ignore[reportMissingImports]
+if TYPE_CHECKING:
+    FaithfulnessMetric: Any
+    LLMTestCase: Any
+    _DEEPEVAL_AVAILABLE: bool
 
-    DeepEvalBaseLLM: type[Any] = _RealDeepEvalBaseLLM
-    _DEEPEVAL_AVAILABLE = True
-except ImportError:  # pragma: no cover - optional third-party baseline dependency
-    FaithfulnessMetric = None
-    LLMTestCase = None
-    _DEEPEVAL_AVAILABLE = False
+    class DeepEvalBaseLLM:
+        def __init__(self, *args: Any, **kwargs: Any) -> None: ...
+else:
+    try:
+        from deepeval.metrics import FaithfulnessMetric  # pyright: ignore[reportMissingImports]
+        from deepeval.models import DeepEvalBaseLLM  # pyright: ignore[reportMissingImports]
+        from deepeval.test_case import LLMTestCase  # pyright: ignore[reportMissingImports]
 
-    class _FallbackDeepEvalBaseLLM:
-        """Fallback stub when optional `deepeval` package is not installed."""
+        _DEEPEVAL_AVAILABLE = True
+    except ImportError:  # pragma: no cover - optional third-party baseline dependency
+        FaithfulnessMetric = None
+        LLMTestCase = None
+        _DEEPEVAL_AVAILABLE = False
 
-        def __init__(self, *args: Any, **kwargs: Any) -> None:
-            pass
+        class DeepEvalBaseLLM:
+            """Fallback stub when optional `deepeval` package is not installed."""
 
-    DeepEvalBaseLLM = _FallbackDeepEvalBaseLLM
+            def __init__(self, *args: Any, **kwargs: Any) -> None:
+                pass
 
 
 THINKING_ADAPTER_DE_VERSION = "deepeval_thinking_safe_v1"

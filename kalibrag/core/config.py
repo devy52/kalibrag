@@ -185,6 +185,28 @@ class EvalConfig(BaseModel):
             raise ValueError(
                 f"max_error_rate must lie inside [0.0, 1.0], got {self.max_error_rate!r}"
             )
+        if self.faithfulness_mode not in ("strict", "proportional", "penalized"):
+            raise ValueError(
+                "faithfulness_mode must be one of ('strict', 'proportional', 'penalized'); "
+                f"got {self.faithfulness_mode!r}"
+            )
+        if self.ensemble_aggregation not in ("mean", "median", "majority_vote", "weighted"):
+            raise ValueError(
+                "ensemble_aggregation must be one of ('mean', 'median', 'majority_vote', 'weighted'); "
+                f"got {self.ensemble_aggregation!r}"
+            )
+        if self.requests_per_minute is not None and (
+            not math.isfinite(self.requests_per_minute) or self.requests_per_minute <= 0.0
+        ):
+            raise ValueError(
+                f"requests_per_minute must be finite and > 0.0, got {self.requests_per_minute!r}"
+            )
+        if self.tokens_per_minute is not None and (
+            not math.isfinite(self.tokens_per_minute) or self.tokens_per_minute <= 0.0
+        ):
+            raise ValueError(
+                f"tokens_per_minute must be finite and > 0.0, got {self.tokens_per_minute!r}"
+            )
         return self
 
     @classmethod

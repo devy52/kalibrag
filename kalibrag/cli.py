@@ -24,7 +24,7 @@ from kalibrag.core.registry import registry
 from kalibrag.core.regression import detect_regressions
 from kalibrag.core.report import _format_metric_value, build_run_info, render_report
 from kalibrag.core.run_store import RunStore
-from kalibrag.core.runner import EvalResult, Runner
+from kalibrag.core.runner import EvalResult, Runner, validate_metrics_for_tracks
 
 REGRESSION_DISPLAY_LIMIT = 20
 
@@ -170,6 +170,8 @@ def _format_comparison_row(
 def cmd_compare(args: argparse.Namespace) -> int:
     dataset_path = getattr(args, "dataset", None)
     if dataset_path and not args.config_a and not args.config_b:
+        if getattr(args, "cache", False) and getattr(args, "no_cache", False):
+            raise ConfigError("Cannot specify both --cache and --no-cache.")
         try:
             examples = load_dataset(dataset_path)
         except Exception as exc:
@@ -183,6 +185,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
                 judge_model=getattr(args, "judge_model", "gpt-4o-mini"),
                 api_base=getattr(args, "api_base", None),
                 no_cache=not getattr(args, "cache", False),
+                faithfulness_mode=getattr(args, "faithfulness_mode", None) or "strict",
             )
         except Exception as exc:
             raise ExecutionError(str(exc)) from exc
@@ -254,8 +257,11 @@ def cmd_validate(args: argparse.Namespace) -> int:
         examples = load_dataset(config.dataset)
         registry.resolve_adapter(config.adapter)
         tracks = config.track if isinstance(config.track, list) else [config.track]
-        for track_name in tracks:
-            registry.resolve_evaluator(track_name)
+        resolved_classes = [
+            (track_name, registry.resolve_evaluator(track_name))
+            for track_name in tracks
+        ]
+        validate_metrics_for_tracks(config.metrics, resolved_classes)
         registry.resolve_judge_backend(config.judge_backend)
         registry.resolve_reporter(config.reporter)
     except Exception as exc:

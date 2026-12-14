@@ -54,6 +54,10 @@ _SENSITIVE_FINGERPRINT_KEYS = frozenset(
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 _CLOSED_FENCE_RE = re.compile(r"^```(?:[a-zA-Z0-9_-]+)?\s*(.*?)\s*```$", re.DOTALL)
 
+DEFAULT_MAX_TOKENS = 8192
+THINKING_ESCALATION_MAX_TOKENS = 16384
+COMPAT_FALLBACK_MAX_TOKENS = 4096
+
 
 class LiteLLMJudge(BaseJudgeBackend):
     """Default provider-agnostic LLM judge.
@@ -155,7 +159,10 @@ class LiteLLMJudge(BaseJudgeBackend):
 
         kwargs = dict(self.litellm_kwargs)
         kwargs.setdefault("timeout", 180)
-        kwargs.setdefault("max_tokens", 4096)
+        explicit_max_tokens = "max_tokens" in self.litellm_kwargs
+        kwargs.setdefault("max_tokens", DEFAULT_MAX_TOKENS)
+        explicit_temperature = "temperature" in self.litellm_kwargs
+        kwargs.setdefault("temperature", 0.0)
         explicit_response_format = kwargs.pop("response_format", None)
         response_format = explicit_response_format or {"type": "json_object"}
 
@@ -172,7 +179,14 @@ class LiteLLMJudge(BaseJudgeBackend):
             try:
                 if self._rate_limiter is not None:
                     self._rate_limiter.acquire(estimated_tokens=est_tokens)
-                text = self._attempt_completion(messages, kwargs, response_format, explicit_response_format)
+                text = self._attempt_completion(
+                    messages,
+                    kwargs,
+                    response_format,
+                    explicit_response_format,
+                    explicit_temperature=explicit_temperature,
+                    explicit_max_tokens=explicit_max_tokens,
+                )
                 return self._parse_proof_payload(
                     text,
                     mode=self.faithfulness_mode,
@@ -197,7 +211,10 @@ class LiteLLMJudge(BaseJudgeBackend):
 
         kwargs = dict(self.litellm_kwargs)
         kwargs.setdefault("timeout", 180)
-        kwargs.setdefault("max_tokens", 4096)
+        explicit_max_tokens = "max_tokens" in self.litellm_kwargs
+        kwargs.setdefault("max_tokens", DEFAULT_MAX_TOKENS)
+        explicit_temperature = "temperature" in self.litellm_kwargs
+        kwargs.setdefault("temperature", 0.0)
         explicit_response_format = kwargs.pop("response_format", None)
         response_format = explicit_response_format or {"type": "json_object"}
 
@@ -214,7 +231,14 @@ class LiteLLMJudge(BaseJudgeBackend):
             try:
                 if self._rate_limiter is not None:
                     await self._rate_limiter.aacquire(estimated_tokens=est_tokens)
-                text = await self._aattempt_completion(messages, kwargs, response_format, explicit_response_format)
+                text = await self._aattempt_completion(
+                    messages,
+                    kwargs,
+                    response_format,
+                    explicit_response_format,
+                    explicit_temperature=explicit_temperature,
+                    explicit_max_tokens=explicit_max_tokens,
+                )
                 return self._parse_proof_payload(
                     text,
                     mode=self.faithfulness_mode,
@@ -246,45 +270,134 @@ class LiteLLMJudge(BaseJudgeBackend):
         return score
 
     def _attempt_completion(
-        self, messages: list[dict], kwargs: dict, response_format: dict, explicit_response_format: Any
+        self,
+        messages: list[dict],
+        kwargs: dict,
+        response_format: dict,
+        explicit_response_format: Any,
+        explicit_temperature: bool = False,
+        explicit_max_tokens: bool = False,
     ) -> str:
-        """One logical attempt: try with response_format, and if the
-        provider rejects that specific option, retry once without it in
-        the same attempt (a format negotiation, not a transient failure —
-        doesn't consume an outer retry slot)."""
+        """One logical attempt with parameter/format negotiation without consuming outer retries."""
         import litellm
 
-        try:
-            response = litellm.completion(
-                model=self.model, messages=messages, response_format=response_format, **kwargs
-            )
-            self._record_response_usage(response)
-            return self._extract_content(response)
-        except Exception as exc:
-            if explicit_response_format is None and self._is_response_format_error(exc):
-                response = litellm.completion(model=self.model, messages=messages, **kwargs)
+        call_kwargs = dict(kwargs)
+        call_kwargs["response_format"] = response_format
+        escalated_max_tokens = False
+        stepped_down_max_tokens = False
+        for _ in range(4):
+            try:
+                response = litellm.completion(model=self.model, messages=messages, **call_kwargs)
                 self._record_response_usage(response)
-                return self._extract_content(response)
-            raise
+                try:
+                    return self._extract_content(response)
+                except ValueError:
+                    if (
+                        not explicit_max_tokens
+                        and not escalated_max_tokens
+                        and not stepped_down_max_tokens
+                        and self._is_length_truncated_empty(response)
+                    ):
+                        call_kwargs["max_tokens"] = max(
+                            int(call_kwargs.get("max_tokens", DEFAULT_MAX_TOKENS)),
+                            THINKING_ESCALATION_MAX_TOKENS,
+                        )
+                        escalated_max_tokens = True
+                        continue
+                    raise
+            except Exception as exc:
+                stripped = False
+                if (
+                    "response_format" in call_kwargs
+                    and explicit_response_format is None
+                    and self._is_response_format_error(exc)
+                ):
+                    call_kwargs.pop("response_format", None)
+                    stripped = True
+                if (
+                    "temperature" in call_kwargs
+                    and not explicit_temperature
+                    and self._is_temperature_error(exc)
+                ):
+                    call_kwargs.pop("temperature", None)
+                    stripped = True
+                if (
+                    not explicit_max_tokens
+                    and not stepped_down_max_tokens
+                    and int(call_kwargs.get("max_tokens", 0)) > COMPAT_FALLBACK_MAX_TOKENS
+                    and self._is_max_tokens_limit_error(exc)
+                ):
+                    call_kwargs["max_tokens"] = COMPAT_FALLBACK_MAX_TOKENS
+                    stepped_down_max_tokens = True
+                    stripped = True
+                if not stripped:
+                    raise
+        raise RuntimeError("Parameter negotiation exhausted without completing request.")
 
     async def _aattempt_completion(
-        self, messages: list[dict], kwargs: dict, response_format: dict, explicit_response_format: Any
+        self,
+        messages: list[dict],
+        kwargs: dict,
+        response_format: dict,
+        explicit_response_format: Any,
+        explicit_temperature: bool = False,
+        explicit_max_tokens: bool = False,
     ) -> str:
         """Asynchronous counterpart to `_attempt_completion` using `litellm.acompletion`."""
         import litellm
 
-        try:
-            response = await litellm.acompletion(
-                model=self.model, messages=messages, response_format=response_format, **kwargs
-            )
-            self._record_response_usage(response)
-            return self._extract_content(response)
-        except Exception as exc:
-            if explicit_response_format is None and self._is_response_format_error(exc):
-                response = await litellm.acompletion(model=self.model, messages=messages, **kwargs)
+        call_kwargs = dict(kwargs)
+        call_kwargs["response_format"] = response_format
+        escalated_max_tokens = False
+        stepped_down_max_tokens = False
+        for _ in range(4):
+            try:
+                response = await litellm.acompletion(model=self.model, messages=messages, **call_kwargs)
                 self._record_response_usage(response)
-                return self._extract_content(response)
-            raise
+                try:
+                    return self._extract_content(response)
+                except ValueError:
+                    if (
+                        not explicit_max_tokens
+                        and not escalated_max_tokens
+                        and not stepped_down_max_tokens
+                        and self._is_length_truncated_empty(response)
+                    ):
+                        call_kwargs["max_tokens"] = max(
+                            int(call_kwargs.get("max_tokens", DEFAULT_MAX_TOKENS)),
+                            THINKING_ESCALATION_MAX_TOKENS,
+                        )
+                        escalated_max_tokens = True
+                        continue
+                    raise
+            except Exception as exc:
+                stripped = False
+                if (
+                    "response_format" in call_kwargs
+                    and explicit_response_format is None
+                    and self._is_response_format_error(exc)
+                ):
+                    call_kwargs.pop("response_format", None)
+                    stripped = True
+                if (
+                    "temperature" in call_kwargs
+                    and not explicit_temperature
+                    and self._is_temperature_error(exc)
+                ):
+                    call_kwargs.pop("temperature", None)
+                    stripped = True
+                if (
+                    not explicit_max_tokens
+                    and not stepped_down_max_tokens
+                    and int(call_kwargs.get("max_tokens", 0)) > COMPAT_FALLBACK_MAX_TOKENS
+                    and self._is_max_tokens_limit_error(exc)
+                ):
+                    call_kwargs["max_tokens"] = COMPAT_FALLBACK_MAX_TOKENS
+                    stepped_down_max_tokens = True
+                    stripped = True
+                if not stripped:
+                    raise
+        raise RuntimeError("Parameter negotiation exhausted without completing request.")
 
     @staticmethod
     def _usage_field(usage: Any, *names: str) -> Optional[int]:
@@ -732,5 +845,55 @@ class LiteLLMJudge(BaseJudgeBackend):
             "structured output",
             "unsupported parameter",
             "invalid parameter",
+        )
+        return any(marker in message for marker in markers)
+
+    @staticmethod
+    def _is_temperature_error(exc: Exception) -> bool:
+        message = str(exc).lower()
+        if "temperature" not in message:
+            return False
+        markers = (
+            "unsupported",
+            "not supported",
+            "only the default",
+            "invalid",
+            "cannot be set",
+            "must be 1",
+            "does not support",
+        )
+        return any(marker in message for marker in markers)
+
+    @staticmethod
+    def _is_length_truncated_empty(response: Any) -> bool:
+        try:
+            choices = response["choices"] if isinstance(response, dict) else response.choices
+            if not choices:
+                return False
+            first = choices[0]
+            finish_reason = (
+                first.get("finish_reason")
+                if isinstance(first, dict)
+                else getattr(first, "finish_reason", None)
+            )
+            return str(finish_reason or "").strip().lower() == "length"
+        except (KeyError, AttributeError, IndexError, TypeError):
+            return False
+
+    @staticmethod
+    def _is_max_tokens_limit_error(exc: Exception) -> bool:
+        message = str(exc).lower()
+        if "max_tokens" not in message and "max_completion_tokens" not in message:
+            return False
+        markers = (
+            "maximum",
+            "exceed",
+            "too large",
+            "too high",
+            "at most",
+            "limit",
+            "must be <=",
+            "less than or equal",
+            "cannot be greater",
         )
         return any(marker in message for marker in markers)

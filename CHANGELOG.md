@@ -3,6 +3,28 @@
 All notable changes to `kalibrag` are documented here. The project follows
 semantic versioning, with pre-1.0 behavior changes called out explicitly.
 
+## 0.3.4 (2026-12-14)
+
+### Fixed
+
+- `RunStore` (`save`, `load`, `delete`): enforced `_SAFE_RUN_ID_RE` and path-containment checks to block run-ID path traversal.
+- `EvalConfig`, `Runner`, and `kalibrag validate`: validated `faithfulness_mode`, `ensemble_aggregation`, and strictly positive `requests_per_minute` / `tokens_per_minute`; added offline `validate_metrics_for_tracks()` typo checking in `Runner._prepare_components()` and `kalibrag validate`; rejected conflicting `--cache` + `--no-cache` CLI flags and forwarded `--faithfulness-mode`.
+- `TextSimilarityEvaluator`: added `METRIC_ALIASES = ("rouge",)` for `rouge_l` matching and removed a dead `common` loop in `_token_f1()`.
+- Dataset & adapters: handled `"metadata": null` cleanly, tightened `label` coercion, fixed column-oriented scalar broadcasting, raised `FileNotFoundError` for missing dataset paths in `to_eval_examples()`, and preserved explicit empty `""` outputs and `[]` contexts in `HttpAdapter` and `PythonCallableAdapter`.
+- Evaluators: failed closed on empty/whitespace answers in `RagEvaluator` (`faithfulness=0.0`, `hallucination_rate=1.0`, `claim_support_ratio=0.0`, `answer_relevancy=0.0`, 0 judge calls) and empty contexts (`context_precision=0.0`, `context_recall=0.0`); tightened `GraphEvaluator.is_refusal_response()` against mixed refusal + substantive claim outputs; avoided instantiating unclosed `AsyncOpenAI()` clients in `RagasEvaluator.__init__` when `ragas_client is None`.
+- `LiteLLMJudge`: defaulted `temperature=0.0` deterministically without mutating `cache_fingerprint` (with unsupported-temperature retry fallback); raised `DEFAULT_MAX_TOKENS` to `8192` with automatic one-shot escalation to `16384` on `finish_reason="length"` empty reasoning outputs (only when callers did not pass `max_tokens`) and legacy `4096` step-down while keeping `_extract_content()` strictly fail-closed.
+- `baseline_harnesses`: typed optional `DeepEvalBaseLLM` inheritance under `TYPE_CHECKING` so Pyright succeeds cleanly with or without `deepeval` installed across Python 3.10–3.13 CI matrices.
+
+### Added / Changed
+
+- `kalibrag.compare()`: validated framework names upfront against `_SUPPORTED_COMPARE_FRAMEWORKS`, added `faithfulness_mode` (`"strict"` / `"proportional"` / `"penalized"`) and optional `max_tokens` forwarding, guarded non-OpenAI baselines when no OpenAI-compatible `api_base` is active, and replaced `print()` calls with structured `logger` output.
+- `README.md` & `docs/`: added empirical `v0.3.4` benchmark & shadow-comparison tables (`RAGBench`, `RGB`, `FRAMES`, plus archived `Pooled-1800` and `Core-700`) and recorded hardening/token-budgeting decisions in `ADR-007`.
+
+### Verification
+
+- Verified zero `thinking_truncation` failures (`100.0%` coverage across `RAGBench` `N=60`, `RGB` `N=60`, and `FRAMES` `N=50`) on Fireworks `deepseek-v4p1-flash`.
+- `pytest tests/ -rs -q` (`386 passed`, `0` skipped/failed), `pyright` (`0` errors/warnings), `bandit -r kalibrag -ll -ii` (`0` Medium/High), `twine check --strict`, and `check-wheel-contents`.
+
 ## 0.3.3 (2026-12-14)
 
 ### Added
