@@ -4,12 +4,17 @@
 
 ## Current State / Next Step
 
-- **Current State**: `kalibrag v0.3.5` (pre-beta developer-preview hardening: shared `normalize_context()`, fail-safe OpenInference `eval.passed` + `ERROR` status, opt-in `EvalConfig.save_run = False` + `--save-run`, manual-only `publish.yml`, dynamic `ci.yml` version check, Data Handling & Privacy docs, TestPyPI install guide, `.github/ISSUE_TEMPLATE/` + `SECURITY.md`, and `v0.3.3 -> v0.3.4` audit provenance note) is verified locally against `pytest` (`393 passed`), `pyright` (`0 errors`), `bandit` (`0` Medium/High), `build`, `twine`, and `check-wheel-contents`.
-- **Next Step**: Configure GitHub `pypi` environment Required Reviewers and TestPyPI Trusted Publishing in repository/TestPyPI settings, dispatch `publish.yml` with `target=testpypi`, verify clean-venv two-step install, and open external developer preview.
+- **Current State**: `kalibrag v0.3.5` (staged on TestPyPI via run `49261370851`) + post-staging telemetry threshold propagation (`EvalResult.evaluate_row_thresholds()`, `export_openinference_jsonl()` -> `eval.passed`/`eval.run_passed`/`eval.threshold_failures`), cross-OS TestPyPI smoke workflow (`.github/workflows/testpypi-smoke.yml`), and integration/metric-correctness/operational-resilience suites verified locally (`pytest` `407 passed`, `pyright` `0 errors`, `bandit` `0` Medium/High).
+- **Next Step**: Push these updates to `origin/main` and run `testpypi-smoke.yml` (`version=0.3.5`) across Windows/Ubuntu/macOS × Python 3.10–3.13 + real framework packages; cut `v0.3.6` when ready to ship the telemetry threshold fix to TestPyPI/PyPI.
 
 ---
 
-## Release Workstreams (`v0.3.2` – `v0.3.5`)
+## Release Workstreams (`v0.3.2` – `v0.3.5`+)
+
+### `v0.3.5` Post-Staging Hardening & Verification Workstream
+1. **Threshold-Driven Telemetry (`kalibrag/core/runner.py`, `telemetry.py`)**: Propagated `EvalConfig.thresholds` and `EvalResult.failed_thresholds()` into OpenInference spans (`eval.passed`, `eval.run_passed`, `eval.threshold_failures`), omitting `eval.passed` on unthresholded runs (`tests/test_v036_telemetry_thresholds.py`, `ADR-009`).
+2. **Cross-OS & Real-Framework TestPyPI Smoke Workflow (`.github/workflows/testpypi-smoke.yml`)**: Added 12-cell Windows/Ubuntu/macOS × Python 3.10–3.13 clean-env outside-repo install & CLI matrix plus real `langchain-core`, `llama-index-core`, and `haystack-ai` integration checks.
+3. **Reliability, Anti-Inflation, & Resilience Suites**: Added `tests/test_integration_reliability.py` (live HTTP auth/timeout/malformed/large-context, async cancellation, LangChain `Document`), `tests/test_metric_correctness.py` (contradictions, partial/multi-hop, abstention anti-inflation, context pollution, semantic aliases, `EnsembleJudge` disagreement), and `tests/test_operational_resilience.py` (8-thread `FileCache`, `TokenBucketRateLimiter` recovery, `LiteLLMJudge` transient outage retries, partial-run cache recovery, cost accounting, `N=500` `tracemalloc` bound).
 
 ### `v0.3.5` Completed Workstream — Developer Preview & Pre-Beta Readiness
 1. **Shared Context Normalization (`kalibrag/core/context.py`, `http.py`, `python_callable.py`, `dataset.py`)**: Extracted text (`page_content`, `text`, `content`, `passage`, `chunk`, `paragraph_text`, nested `node`, `.get_content()`) from LangChain/LlamaIndex/Haystack dicts and objects while preserving per-document metadata in `metadata["context_metadata"]`.

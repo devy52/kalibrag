@@ -16,7 +16,8 @@ kalibrag/
 │   │   └── performance_issue.yml       # Concurrency, rate-limit, and latency issue form
 │   └── workflows/
 │       ├── ci.yml                      # GitHub Actions CI matrix (Python 3.10–3.13, optional extras, security/packaging audits)
-│       └── publish.yml                 # PyPI & TestPyPI Trusted Publishing workflow (`workflow_dispatch` manual trigger only)
+│       ├── publish.yml                 # PyPI & TestPyPI Trusted Publishing workflow (`workflow_dispatch` manual trigger only)
+│       └── testpypi-smoke.yml          # Cross-OS (Ubuntu/Windows/macOS x Python 3.10–3.13) & real-framework TestPyPI smoke matrix
 ├── SECURITY.md                         # Private vulnerability disclosure policy & public issue redaction rules
 ├── pyproject.toml                      # Package metadata (`kalibrag`), dependencies, `[audit]`/`[dev]`/`[ragas]`/`[text-metrics]` extras, pytest config
 ├── constraints.txt                     # Jointly verified optional/dev dependency pins (`pip check` clean)
@@ -74,5 +75,5 @@ kalibrag/
 │       ├── ensemble_judge.py           # EnsembleJudge + Cohen's kappa & Krippendorff's alpha
 │       └── litellm_judge.py            # LiteLLMJudge (`temperature=0.0`, `8192 -> 16384` thinking escalation, JSON salvage, scoring modes)
 ├── docs/                               # Canonical Python library documentation suite
-└── tests/                              # Unit, integration, E2E, golden-judge, prompt-integrity, release, `v0.3.4`, & `v0.3.5` suites
+└── tests/                              # Unit, integration, metric-correctness, operational-resilience, telemetry-threshold, & release suites (`test_v034_hardening.py`, `test_v035_beta_readiness.py`, `test_v036_telemetry_thresholds.py`, `test_integration_reliability.py`, `test_metric_correctness.py`, `test_operational_resilience.py`)
 ```

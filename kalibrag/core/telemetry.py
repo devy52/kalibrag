@@ -30,10 +30,57 @@ def _make_span_id(trace_id: str, index: int, example_id: Any) -> str:
     return hashlib.sha256(seed).hexdigest()[:16]
 
 
+def _get_threshold_attr(threshold: Any, key: str) -> Any:
+    if isinstance(threshold, dict):
+        return threshold.get(key)
+    return getattr(threshold, key, None)
+
+
+def evaluate_thresholds_for_row(
+    scores: dict[str, Any],
+    thresholds: Iterable[Any],
+) -> tuple[bool, list[str]]:
+    """Evaluate a single row's score dictionary against configured thresholds."""
+    failures: list[str] = []
+    for threshold in thresholds:
+        metric = _get_threshold_attr(threshold, "metric")
+        if not metric:
+            continue
+        if metric not in scores:
+            failures.append(f"{metric}: missing score")
+            continue
+        try:
+            val = float(scores[metric])
+        except (TypeError, ValueError):
+            failures.append(f"{metric}: non-numeric score {scores[metric]!r}")
+            continue
+
+        for bound_name, op in (
+            ("min", "lt"),
+            ("worst_case_min", "lt"),
+            ("tail_min", "lt"),
+            ("failure_below", "lt"),
+            ("max", "gt"),
+            ("worst_case_max", "gt"),
+            ("tail_max", "gt"),
+        ):
+            bound = _get_threshold_attr(threshold, bound_name)
+            if bound is None:
+                continue
+            bound_val = float(bound)
+            if op == "lt" and val < bound_val:
+                failures.append(f"{metric}: {val:.3f} < {bound_val} ({bound_name})")
+            elif op == "gt" and val > bound_val:
+                failures.append(f"{metric}: {val:.3f} > {bound_val} ({bound_name})")
+    return len(failures) == 0, failures
+
+
 def format_openinference_span(
     row: dict[str, Any],
     index: int = 0,
     trace_id: Optional[str] = None,
+    thresholds: Optional[Iterable[Any]] = None,
+    run_passed: Optional[bool] = None,
 ) -> dict[str, Any]:
     """Convert one kalibrag per-example evaluation row into an OpenInference span dict."""
     resolved_trace_id = trace_id or uuid.uuid4().hex
@@ -53,15 +100,28 @@ def format_openinference_span(
             entry["document.metadata"] = doc_meta
         retrieval_docs.append(entry)
 
-    # Derive pass/fail only when established by an error, explicit flag, or faithfulness;
-    # omit eval.passed when indeterminate (e.g. generic/retrieval/graph tracks without eval_passed).
+    # Resolution priority:
+    # 1. Recorded row error -> False
+    # 2. Explicit boolean metadata["eval_passed"]
+    # 3. Configured run thresholds (if non-empty); empty thresholds omit eval.passed
+    # 4. Standalone row without threshold context -> legacy faithfulness >= 0.5 fallback
     faith_score = scores.get("faithfulness", scores.get("rag.faithfulness"))
     passed_flag = metadata.get("eval_passed")
+    threshold_failures: list[str] = []
     resolved_passed: Optional[bool]
+
     if error_msg:
         resolved_passed = False
     elif isinstance(passed_flag, bool):
         resolved_passed = passed_flag
+    elif thresholds is not None:
+        threshold_list = list(thresholds)
+        if threshold_list:
+            resolved_passed, threshold_failures = evaluate_thresholds_for_row(
+                scores, threshold_list
+            )
+        else:
+            resolved_passed = None
     elif faith_score is not None:
         try:
             resolved_passed = float(faith_score) >= 0.5
@@ -79,6 +139,10 @@ def format_openinference_span(
     }
     if resolved_passed is not None:
         attributes["eval.passed"] = resolved_passed
+    if run_passed is not None:
+        attributes["eval.run_passed"] = bool(run_passed)
+    if threshold_failures:
+        attributes["eval.threshold_failures"] = threshold_failures
     if error_msg:
         attributes["eval.error"] = str(error_msg)
 
@@ -127,13 +191,31 @@ def export_openinference_jsonl(
     else:
         rows = result
 
+    raw_res = getattr(result, "raw", result)
+    cfg = getattr(raw_res, "config", None)
+    thresholds: Optional[list[Any]] = (
+        list(cfg.thresholds) if (cfg is not None and hasattr(cfg, "thresholds")) else None
+    )
+    failed_fn = getattr(raw_res, "failed_thresholds", None)
+    run_passed: Optional[bool] = None
+    if callable(failed_fn):
+        failed_out = failed_fn()
+        if isinstance(failed_out, (list, tuple, set)):
+            run_passed = len(failed_out) == 0
+
     resolved_trace_id = trace_id or uuid.uuid4().hex
     dest = Path(output_path)
     dest.parent.mkdir(parents=True, exist_ok=True)
 
     with dest.open("w", encoding="utf-8") as fh:
         for idx, row in enumerate(rows):
-            span = format_openinference_span(row, index=idx, trace_id=resolved_trace_id)
+            span = format_openinference_span(
+                row,
+                index=idx,
+                trace_id=resolved_trace_id,
+                thresholds=thresholds,
+                run_passed=run_passed,
+            )
             fh.write(json.dumps(span, default=str) + "\n")
 
     return dest

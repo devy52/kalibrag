@@ -176,3 +176,25 @@
 - **Decision & Rationale**: Adopt **Option 2** in `kalibrag 0.3.5` ahead of public TestPyPI developer preview.
 - **Consequences**: External RAG frameworks integrate cleanly without metadata leakage into judged text; OpenInference dashboards never receive fabricated `eval.passed=True` flags; CLI users opt in explicitly to `.kalibrag/runs/` persistence via `--save-run`, `--run-id`, or `save_run: true`; production PyPI cannot be triggered accidentally by a GitHub Release event.
 - **Supersedes / Superseded-by**: Supersedes the `v0.3.2` CLI default `save_run=True` behavior noted in `ADR-004`.
+
+---
+
+## ADR-009: Threshold-Driven OpenInference Telemetry & Multi-OS TestPyPI Smoke Matrix
+
+- **Date**: 2026-12-14
+- **Status**: `accepted`
+- **Context**: Post-`v0.3.5` telemetry and release-readiness review identified two remaining gaps: (1) `format_openinference_span()` inferred `eval.passed` from a fixed `faithfulness >= 0.5` cutoff even when `Runner` had user-configured `ThresholdConfig` bounds (or no thresholds at all), creating discrepancies between `EvaluationResult.passed`, configured thresholds, and exported OpenInference spans; and (2) `ci.yml` only verified source-checkout builds on Ubuntu, leaving real TestPyPI installs across Windows 11, Ubuntu, macOS × Python 3.10–3.13, outside-repo CLI invocation, and real installed LangChain/LlamaIndex/Haystack packages unverified.
+- **Options Considered**:
+  1. Keep fixed `0.5` faithfulness inference in `telemetry.py` and rely solely on Ubuntu source-checkout CI.
+  2. Propagate `EvalConfig.thresholds` and `EvalResult.failed_thresholds()` from `Runner` / `export_openinference_jsonl()` into `format_openinference_span()` (`eval.passed`, `eval.run_passed`, `eval.threshold_failures`, omitting `eval.passed` on unthresholded runs), add dedicated integration/metric-correctness/operational-resilience test suites, and add `.github/workflows/testpypi-smoke.yml` to verify real TestPyPI installs outside the repo across Windows, Ubuntu, and macOS × Python 3.10–3.13 plus real framework packages.
+- **Trade-off Matrix**:
+
+| Criterion | Option 1 (Status Quo) | Option 2 (Threshold-Driven + Cross-OS Smoke Matrix) |
+|---|---|---|
+| Telemetry Fidelity | Diverges from custom thresholds (`min=0.9` or `min=0.3`) | Exact alignment between `EvaluationResult.passed`, row thresholds, and OpenInference attributes |
+| Cross-OS & Real-Framework Confidence | Unverified outside Ubuntu source checkout | 12-cell OS × Python TestPyPI outside-repo matrix + real LangChain/LlamaIndex/Haystack verification |
+| Local Regression Depth | Mocked unit checks only | Live `ThreadingHTTPServer`, async cancellation, anti-inflation, concurrent cache, and memory bounds |
+
+- **Decision & Rationale**: Adopt **Option 2**.
+- **Consequences**: OpenInference spans reflect configured thresholds faithfully (`eval.passed`, `eval.run_passed`, `eval.threshold_failures`) without fabricating pass/fail on unthresholded runs, while preserving the standalone `0.5` fallback only when `format_openinference_span(row)` is called directly without run/threshold context. Real TestPyPI installs can be validated across all target OSes, Python versions, and frameworks on demand.
+- **Supersedes / Superseded-by**: Extends `ADR-008` telemetry semantics.

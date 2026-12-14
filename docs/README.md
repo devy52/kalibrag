@@ -19,7 +19,7 @@ Documentation for `kalibrag`, a `pip`-installable Python evaluation library, CLI
 | [**ONTOLOGY**](ONTOLOGY.md) | Core data models and metric directionality rules |
 | [**GUARDRAILS**](GUARDRAILS.md) | Secret hygiene, fail-closed error gating, input validation, and provider routing safety |
 | [**CODEBASE_MAP**](CODEBASE_MAP.md) | Repository directory and module inventory |
-| [**DECISIONS**](DECISIONS.md) | Architecture Decision Records (`ADR-001`–`ADR-008`) |
+| [**DECISIONS**](DECISIONS.md) | Architecture Decision Records (`ADR-001`–`ADR-009`) |
 | [**TASKS**](TASKS.md) | Active handoff state (`v0.3.2`–`v0.3.5` release workstreams) |
 | [**TESTS-INSTRUCTIONS**](TESTS-INSTRUCTIONS.md) | Local test, coverage, `pyright`, and build verification commands |
 | [**VALIDATION_PLAN**](VALIDATION_PLAN.md) | Meta-evaluation and regression verification plan |

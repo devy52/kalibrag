@@ -1,0 +1,154 @@
+name: TestPyPI Clean-Env Smoke Matrix
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published TestPyPI package version to verify
+        required: true
+        type: string
+        default: "0.3.5"
+
+jobs:
+  cross-os-install-matrix:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install from TestPyPI and verify outside repo directory
+        shell: bash
+        env:
+          TESTPYPI_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          WORK_DIR="$RUNNER_TEMP/ext-eval"
+          VENV_DIR="$RUNNER_TEMP/smoke-venv"
+          rm -rf "$WORK_DIR" "$VENV_DIR"
+          mkdir -p "$WORK_DIR"
+          cd "$WORK_DIR"
+
+          python -m venv "$VENV_DIR"
+          if [ -x "$VENV_DIR/Scripts/python.exe" ]; then
+            VENV_PY="$VENV_DIR/Scripts/python.exe"
+            VENV_CLI="$VENV_DIR/Scripts/kalibrag.exe"
+          else
+            VENV_PY="$VENV_DIR/bin/python"
+            VENV_CLI="$VENV_DIR/bin/kalibrag"
+          fi
+
+          "$VENV_PY" -m pip install --upgrade pip
+          "$VENV_PY" -m pip install "pydantic>=2,<3" "pyyaml>=6,<7" "litellm>=1,<2" "python-dotenv>=1,<2"
+          "$VENV_PY" -m pip install --index-url https://test.pypi.org/simple/ --no-deps "kalibrag==$TESTPYPI_VERSION"
+
+          "$VENV_PY" -c "import os, kalibrag; assert kalibrag.__version__ == os.environ['TESTPYPI_VERSION']; print('imported:', kalibrag.__version__)"
+          "$VENV_CLI" --version
+          "$VENV_CLI" --help >/dev/null
+
+          cat > "$WORK_DIR/data.jsonl" <<'EOF'
+          {"input": "What is 2+2?", "output": "4", "reference": "4"}
+          {"input": "Capital of France?", "output": "Paris", "reference": "Paris"}
+          EOF
+
+          cat > "$WORK_DIR/config.yaml" <<'EOF'
+          track: text_similarity
+          dataset: data.jsonl
+          adapter: static
+          metrics: [exact_match, f1]
+          reporter: json
+          output: out_report.json
+          thresholds:
+            - metric: exact_match
+              min: 1.0
+          EOF
+
+          "$VENV_CLI" validate --config "$WORK_DIR/config.yaml"
+          "$VENV_CLI" run --config "$WORK_DIR/config.yaml" --isolated
+          "$VENV_CLI" assert --config "$WORK_DIR/config.yaml" --isolated
+          test -f "$WORK_DIR/out_report.json"
+
+          # Verify optional text-metrics extra installation and execution outside repo
+          "$VENV_PY" -m pip install "sacrebleu>=2.0" "rouge-score>=0.1"
+          "$VENV_PY" -c "from kalibrag import evaluate; res = evaluate([{'input': 'Q', 'output': 'Paris is in France', 'reference': 'Paris is in France'}], track='text_similarity', metrics=['exact_match', 'f1', 'rouge_l']); assert res.scores['exact_match'] == 1.0 and res.scores['rouge_l'] == 1.0; print('optional text-metrics ok:', res.scores)"
+
+  real-framework-integrations:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify real LangChain, LlamaIndex, and Haystack documents against TestPyPI package
+        shell: bash
+        env:
+          TESTPYPI_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          VENV_DIR="$RUNNER_TEMP/framework-venv"
+          rm -rf "$VENV_DIR"
+          cd "$RUNNER_TEMP"
+
+          python -m venv "$VENV_DIR"
+          "$VENV_DIR/bin/python" -m pip install --upgrade pip
+          "$VENV_DIR/bin/python" -m pip install "pydantic>=2,<3" "pyyaml>=6,<7" "litellm>=1,<2" "python-dotenv>=1,<2" langchain-core llama-index-core haystack-ai
+          "$VENV_DIR/bin/python" -m pip install --index-url https://test.pypi.org/simple/ --no-deps "kalibrag==$TESTPYPI_VERSION"
+
+          "$VENV_DIR/bin/python" - <<'PY'
+          import json
+          from langchain_core.documents import Document as LCDocument
+          from llama_index.core.schema import NodeWithScore, TextNode
+          from haystack.dataclasses import Document as HSDocument
+
+          from kalibrag import EvalExample, HttpAdapter, PythonCallableAdapter, evaluate
+
+          lc_doc = LCDocument(page_content="LangChain real document.", metadata={"source": "lc.pdf"})
+          li_node = NodeWithScore(node=TextNode(text="LlamaIndex real node.", metadata={"source": "li.md"}), score=0.92)
+          hs_doc = HSDocument(content="Haystack real document.", meta={"source": "hs.txt"}, score=0.81)
+
+          def real_pipeline(query: str) -> dict:
+              return {"answer": "Combined answer.", "documents": [lc_doc, li_node, hs_doc]}
+
+          callable_res = PythonCallableAdapter(real_pipeline).run("What is this?")
+          assert callable_res.context == [
+              "LangChain real document.",
+              "LlamaIndex real node.",
+              "Haystack real document.",
+          ], callable_res.context
+          assert len(callable_res.metadata["context_metadata"]) == 3
+          assert callable_res.metadata["context_metadata"][0]["source"] == "lc.pdf"
+          assert callable_res.metadata["context_metadata"][1]["source"] == "li.md"
+          assert callable_res.metadata["context_metadata"][1]["score"] == 0.92
+          assert callable_res.metadata["context_metadata"][2]["source"] == "hs.txt"
+
+          http_payload = json.dumps({
+              "answer": "HTTP real answer.",
+              "context": [
+                  {"page_content": lc_doc.page_content, "metadata": lc_doc.metadata},
+                  {"node": {"text": li_node.node.text, "metadata": li_node.node.metadata}, "score": li_node.score},
+                  {"content": hs_doc.content, "meta": hs_doc.meta, "score": hs_doc.score},
+              ],
+          }).encode("utf-8")
+          http_res = HttpAdapter("https://example.com/rag")._parse_response(http_payload, latency_ms=1.0)
+          assert http_res.context == callable_res.context
+
+          ex = EvalExample.model_validate({"input": "Q?", "context": [lc_doc, li_node, hs_doc], "output": "Combined answer."})
+          assert ex.context == callable_res.context
+
+          eval_res = evaluate(
+              data=[ex],
+              track="rag",
+              metrics=["faithfulness"],
+              judge_backend="dummy",
+              adapter="static",
+              no_cache=True,
+          )
+          assert eval_res.error_count == 0
+          print("REAL FRAMEWORK INTEGRATIONS VERIFIED")
+          PY

@@ -148,6 +148,18 @@ class EvalResult:
 
         return failures
 
+    def evaluate_row_thresholds(self, row: dict[str, Any]) -> tuple[Optional[bool], list[str]]:
+        """Evaluate a single per-example row against configured thresholds."""
+        if row.get("error"):
+            return False, [f"error: {row['error']}"]
+        if not self.config.thresholds:
+            return None, []
+        from kalibrag.core.telemetry import evaluate_thresholds_for_row
+
+        return evaluate_thresholds_for_row(
+            dict(row.get("scores") or {}), self.config.thresholds
+        )
+
 
 def validate_metrics_for_tracks(
     metrics: list[str],
