@@ -9,7 +9,7 @@
 
 ---
 
-## 2. Key Design Decisions (`v0.3.2` – `v0.3.4`)
+## 2. Key Design Decisions (`v0.3.2` – `v0.3.5`)
 
 ### 2.1 Safe Provider Routing in `kalibrag.compare()` (`kalibrag/api.py`)
 - Default `judge_model` is `"gpt-4o-mini"` and `api_base` defaults to `None` (reading `OPENAI_API_BASE` or `OPENAI_BASE_URL` only if set).
@@ -40,3 +40,8 @@
 ### 2.6 Pre-Release Hardening & Thinking-Model Token Budgeting (`v0.3.4`)
 - **Offline & Fail-Closed Validation (`run_store.py`, `config.py`, `runner.py`, `rag.py`)**: `RunStore` restricts run IDs via `_SAFE_RUN_ID_RE` + path containment; `EvalConfig` validates modes and positive rate limits; `validate_metrics_for_tracks()` fails offline before judge calls; `RagEvaluator` fails closed (`0.0` faithfulness / `1.0` hallucination rate) on empty answers without burning judge tokens.
 - **Deterministic Thinking-Safe Judge Budgeting (`kalibrag/judges/litellm_judge.py`, `kalibrag/api.py`)**: `LiteLLMJudge` defaults to `temperature=0.0` and `DEFAULT_MAX_TOKENS=8192`, escalates once to `16384` on `finish_reason="length"` empty reasoning outputs (unless `max_tokens` was explicitly set), and steps down to `4096` on legacy ceiling errors without mutating `cache_fingerprint` or bypassing `_extract_content()` fail-closed parsing. `kalibrag.compare()` validates framework names upfront, forwards `faithfulness_mode` and optional `max_tokens`, guards non-OpenAI baselines when no OpenAI-compatible endpoint is active, and logs via `logger`.
+
+### 2.7 Pre-Beta Developer Preview Hardening (`v0.3.5`)
+- **Shared Context Normalization (`kalibrag/core/context.py`)**: `normalize_context()` extracts text from structured dicts (`page_content`, `text`, `content`, `passage`, `chunk`, `paragraph_text`, nested `node`) and duck-typed framework objects (LangChain `Document`, LlamaIndex `NodeWithScore` / `.get_content()`, Haystack `Document`) across `HttpAdapter`, `PythonCallableAdapter`, `EvalExample`, and `format_openinference_span()`, storing per-document metadata separately under `metadata["context_metadata"]` (only when non-empty).
+- **Fail-Safe OpenInference Telemetry (`kalibrag/core/telemetry.py`)**: `format_openinference_span()` omits `eval.passed` when pass/fail cannot be established (`generic`, `retrieval`, `graph` rows without `eval_passed`), and emits `status_code="ERROR"`, `eval.error`, and `eval.passed=False` when `row["error"]` is present.
+- **Opt-In `RunStore` & Manual PyPI Publishing (`config.py`, `cli.py`, `publish.yml`)**: `EvalConfig.save_run` defaults to `False` (matching `kalibrag.evaluate()`) with CLI `--save-run` / `--run-id` opt-in and conflict checks; `.github/workflows/publish.yml` is restricted to `workflow_dispatch` only.

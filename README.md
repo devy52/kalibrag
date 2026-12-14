@@ -29,6 +29,27 @@ kalibrag is that harness, with the track-specific logic as swappable pieces.
 pip install kalibrag
 ```
 
+### Developer Preview & TestPyPI Installation
+
+If you are testing a pre-release build staged on **TestPyPI**, install runtime dependencies from PyPI first and then install `kalibrag` from TestPyPI with `--no-deps` (PyPA recommends avoiding `--extra-index-url` so pip does not resolve dependencies from TestPyPI):
+
+```bash
+python -m venv .venv
+# Windows PowerShell: .venv\Scripts\Activate.ps1
+# macOS/Linux:        source .venv/bin/activate
+python -m pip install "pydantic>=2,<3" "pyyaml>=6,<7" "litellm>=1,<2" "python-dotenv>=1,<2"
+python -m pip install --index-url https://test.pypi.org/simple/ --no-deps kalibrag==0.3.5
+```
+
+Verify the installation and run the zero-key recorded-judge example before pointing at your own pipeline:
+
+```bash
+python -c "import kalibrag; print(kalibrag.__version__)"
+kalibrag --version
+kalibrag --help
+kalibrag run --config examples/rag_example/config.yaml
+```
+
 For additional Ragas-backed RAG metrics on top of the built-in ones, see
 [Optional: Ragas-backed evaluator](#optional-ragas-backed-rag-evaluator).
 
@@ -314,7 +335,7 @@ number, not a silent skip.
 | `max_error_rate` | float \| null | no | `null` (= `0.0`) | Explicit opt-in error tolerance in `[0.0, 1.0]`. Unset means no example errors are allowed. Errored examples fail both `kalibrag assert` (exit `1`) and `kalibrag run` (exit `3`) when the error rate exceeds this budget. |
 | `cache` | boolean | no | `true` | Enable SHA-256 disk caching in `cache_dir` (schema version `v2`, atomic temp-file writes). |
 | `cache_store_prompts` | boolean | no | `false` | Persist raw prompt text alongside `prompt_sha256` inside cache entries (disabled by default to avoid writing sensitive prompts in plaintext). |
-| `save_run` | boolean | no | `true` | Persist historical run JSON into `runs_dir` (`.kalibrag/runs`) for `kalibrag runs list` / `kalibrag diff`. |
+| `save_run` | boolean | no | `false` | Opt-in persistence of historical run JSON into `runs_dir` (`.kalibrag/runs`) for `kalibrag runs list` / `kalibrag diff` (also enabled by `--save-run` or `--run-id`). |
 | `isolated` | boolean | no | `false` | When `true`, forces `cache: false` and `save_run: false` in one setting. |
 | `telemetry_output` | string \| null | no | `null` | Optional path to export OpenInference-compatible JSONL span traces. |
 | `reporter` | string | no | `markdown` | Built-in: `markdown`, `html`, `json`. |
@@ -627,10 +648,12 @@ Python API because the legacy JSON array shape stays unchanged.
 
 ```bash
 # Core execution
-kalibrag run --config config.yaml                      # score a run, write report, and persist run
+kalibrag run --config config.yaml                      # score a run and write report (no RunStore JSON saved by default)
+kalibrag run --config config.yaml --save-run           # score a run, write report, and persist RunStore snapshot
+kalibrag run --config config.yaml --run-id baseline    # persist RunStore snapshot with an explicit ID
 kalibrag run --config config.yaml --isolated           # run in isolation: disables caching and run persistence
 kalibrag run --config config.yaml --no-cache           # run with fresh judge calls (no cache hits)
-kalibrag run --config config.yaml --no-save-run        # run without saving historical run record
+kalibrag run --config config.yaml --no-save-run        # override YAML save_run: true and skip saving run record
 kalibrag run --config config.yaml --async --concurrency 4 --rpm 30 --tpm 100000
 kalibrag run --config config.yaml --faithfulness-mode penalized --hallucination-penalty 0.5
 
@@ -656,7 +679,7 @@ kalibrag cache clear                                   # clear all cached judge 
 Runtime override flags shared across `run`, `assert`, and `compare`:
 - `--faithfulness-mode {strict,proportional,penalized}` and `--hallucination-penalty FLOAT` (`[0.0, 1.0]`)
 - `--concurrency INT` (`>= 1`), `--async` (`Runner.arun` coroutine engine), `--rpm FLOAT`, `--tpm FLOAT`
-- `--isolated`, `--no-cache`, and `--no-save-run` (`run`)
+- `--isolated`, `--no-cache`, `--save-run`, and `--no-save-run` (`run`)
 - **Exit codes**: `0` = success, `1` = `assert` threshold/error-budget failure, `2` = configuration error, `3` = `run` example-error gate failure (any errored example not permitted by `max_error_rate`) or execution error.
 
 ## Caching & Isolated Execution
@@ -684,19 +707,54 @@ This single setting disables judge cache reuse and avoids saving run records to 
 
 ## Run Storage & Historical Diffing (`kalibrag diff`)
 
-Every evaluation is saved by default to `.kalibrag/runs/<run_id>.json` (timestamped ID by default, or customized via `--run-id`). This enables offline comparative diffing without re-executing model calls:
+Historical run persistence is **opt-in (`save_run: false` by default)** in both the CLI and Python SDK. When enabled via `--save-run`, `--run-id <name>`, `save_run: true` in YAML, or `save_run=True` in `evaluate()`, snapshots are written to `.kalibrag/runs/<run_id>.json` for offline diffing without re-executing model calls:
 
-1. **List past runs**:
+1. **Save baseline & candidate runs**:
+   ```bash
+   kalibrag run --config config.yaml --run-id baseline
+   kalibrag run --config config.yaml --run-id candidate
+   ```
+2. **List past runs**:
    ```bash
    kalibrag runs list
    ```
-2. **Diff two runs**:
+3. **Diff two runs**:
    ```bash
-   kalibrag diff 2026-10-06_run_baseline 2026-10-07_run_candidate --regression-threshold 0.05
+   kalibrag diff baseline candidate --regression-threshold 0.05
    ```
    Reports aggregate score shifts and lists any per-example regressions exceeding the threshold.
 
-To disable run saving for disposable or testing runs, set `save_run: false` or pass `--no-save-run`.
+To override `save_run: true` in a config file for a disposable run, pass `--no-save-run` or `--isolated`.
+
+---
+
+## Data Handling & Privacy
+
+Before running `kalibrag` against internal or sensitive documents, review what leaves your machine and what is persisted on disk:
+
+1. **Data sent to your LLM judge provider**
+   - When using a remote `judge_backend` (`litellm`, `ensemble`, or `ragas`), each evaluated row's `input`, adapter `output`, retrieved `context`, optional `reference`, and evaluator rubric prompts are sent to the configured provider (`judge_model` / `api_base`).
+   - `import kalibrag` never loads `.env` files automatically (only the `kalibrag` CLI reads `.env` from the current working directory with `override=False`), and `LiteLLMJudge.cache_fingerprint` strips credentials (`api_key`, tokens, `headers`, `extra_headers`) before hashing cache keys.
+
+2. **Data written locally**
+   - **Judge cache (`.kalibrag/cache/*.json`, enabled by default)**: `cache_store_prompts` defaults to `false`, so raw judge prompts are hashed (`prompt_sha256`) rather than saved verbatim. **Important**: `score_with_proof` cache entries still persist structured `proof` payloads (which can contain extracted claim statements and supporting evidence quotes from your outputs/contexts) unless caching is disabled.
+   - **Historical run snapshots (`.kalibrag/runs/*.json`, opt-in `save_run: false` by default)**: Disabled unless you pass `--save-run`, `--run-id`, `save_run: true`, or `save_run=True`. When enabled, saves full per-example `input`, `output`, `reference`, `context`, `scores`, and `metadata` as plaintext JSON.
+   - **Evaluation reports (`output`, e.g., `report.md` / `.json` / `.html`)**: Include per-example inputs, outputs, contexts, scores, and diagnostics.
+   - **OpenInference telemetry (`telemetry_output`, opt-in `null` by default)**: When a `.jsonl` path is configured, exports spans containing `input.value`, `output.value`, optional `reference.value`, `retrieval.documents`, and scores.
+
+3. **How to disable local persistence & telemetry**
+   - **CLI single-flag isolation**: `kalibrag run --config config.yaml --isolated` (sets `cache: false` and `save_run: false`).
+   - **Granular flags / YAML**: `--no-cache` (`cache: false`), `--no-save-run` (`save_run: false`), and `telemetry_output: null`.
+   - **Python SDK**: `evaluate(..., no_cache=True, save_run=False, telemetry_output=None)`.
+
+4. **How to delete stored runs and cache files**
+   ```bash
+   kalibrag cache clear                 # delete all cached judge entries in .kalibrag/cache
+   kalibrag runs delete <run_id>        # delete a specific saved run snapshot
+   # Or remove all local KalibRAG state at once:
+   # macOS/Linux: rm -rf .kalibrag/
+   # PowerShell:  Remove-Item -Recurse -Force .kalibrag
+   ```
 
 ## Optional: Ragas-backed RAG evaluator
 
@@ -833,7 +891,7 @@ There is no frozen 1.x compatibility promise yet.
 
 ## Status
 
-Active (`v0.3.4`) — six built-in evaluation tracks (`rag`, `graph`,
+Active (`v0.3.5` developer preview) — six built-in evaluation tracks (`rag`, `graph`,
 `retrieval`, `text_similarity`, `generic`, plus optional `ragas`), three
 built-in adapters (`static`, `http`, `callable`), `EnsembleJudge`,
 separate judge-usage metering, standalone statistical calibration/PPI,

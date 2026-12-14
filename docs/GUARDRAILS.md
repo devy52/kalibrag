@@ -10,9 +10,12 @@
 
 ---
 
-## 2. Prompt Privacy & Fail-Closed Evaluation
+## 2. Prompt Privacy, Persistence, Telemetry, & Fail-Closed Evaluation
 
-- **Prompt Hashing Default**: `EvalConfig.cache_store_prompts` defaults to `False`, storing `prompt_sha256` without plaintext prompts on disk.
+- **Prompt Hashing Default & Proof Disclosure**: `EvalConfig.cache_store_prompts` defaults to `False`, storing `prompt_sha256` without raw prompts on disk. Cached `score_with_proof` entries still store structured `proof` claim/evidence payloads unless `--no-cache` / `cache=False` / `isolated=True` is active.
+- **Opt-In Run Persistence (`save_run=False`)**: Both `EvalConfig.save_run` (CLI/YAML) and `kalibrag.evaluate()` / `aevaluate()` (Python SDK) default `save_run` to `False`. Historical snapshots in `.kalibrag/runs/` are written only when explicitly requested (`--save-run`, `--run-id`, `save_run: true`, or `save_run=True`), and `kalibrag run` rejects contradictory `--save-run` + `--no-save-run` / `--isolated` flags.
+- **Fail-Safe OpenInference Telemetry (`eval.passed`)**: `format_openinference_span()` MUST NOT default `eval.passed` to `True` when neither `metadata["eval_passed"]` nor `faithfulness`/`rag.faithfulness` is present (omitting `eval.passed` when indeterminate), and MUST emit `status_code="ERROR"`, `eval.error`, and `eval.passed=False` for errored rows.
+- **Manual-Only PyPI Publishing**: `.github/workflows/publish.yml` MUST NOT auto-trigger on `release: [published]`; both `testpypi` and `pypi` targets require explicit `workflow_dispatch` selection (paired with GitHub Environment Protection on `pypi`).
 - **Fail-Closed Example Errors**: `max_error_rate` defaults to `0.0` (opt-in tolerance) so failed examples fail `kalibrag run`, `kalibrag assert`, and `EvaluationResult.passed` rather than dropping silently.
 - **Fail-Closed Judge Parsing**: Unparseable or non-JSON prose without explicit numeric/claim structure raises `ValueError` instead of fabricating scores.
 - **Strict Numeric Validation**: `TokenBucketRateLimiter` and `hallucination_penalty` reject booleans, `NaN`, `inf`, and out-of-range values with explicit `ValueError`.

@@ -44,14 +44,16 @@ jobs:
 
       - name: Clean-venv wheel and sdist install smoke tests
         run: |
+          EXPECTED_VER=$(python -c "import re; print(re.search(r'^version\s*=\s*\"([^\"]+)\"', open('pyproject.toml', encoding='utf-8').read(), re.M).group(1))")
+          export EXPECTED_VER
           python -m venv /tmp/smoke-whl
           /tmp/smoke-whl/bin/pip install dist/*.whl
           /tmp/smoke-whl/bin/kalibrag --help
-          /tmp/smoke-whl/bin/python -c "import kalibrag; assert kalibrag.__version__ == '0.3.4'; print('whl ok:', kalibrag.__version__)"
+          /tmp/smoke-whl/bin/python -c "import os, kalibrag; assert kalibrag.__version__ == os.environ['EXPECTED_VER']; print('whl ok:', kalibrag.__version__)"
           python -m venv /tmp/smoke-sdist
           /tmp/smoke-sdist/bin/pip install dist/*.tar.gz
           /tmp/smoke-sdist/bin/kalibrag --help
-          /tmp/smoke-sdist/bin/python -c "import kalibrag; assert kalibrag.__version__ == '0.3.4'; print('sdist ok:', kalibrag.__version__)"
+          /tmp/smoke-sdist/bin/python -c "import os, kalibrag; assert kalibrag.__version__ == os.environ['EXPECTED_VER']; print('sdist ok:', kalibrag.__version__)"
 
   optional-extras-verification:
     runs-on: ubuntu-latest

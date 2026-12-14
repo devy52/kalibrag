@@ -7,9 +7,17 @@
 ```text
 kalibrag/
 ├── .github/
+│   ├── ISSUE_TEMPLATE/
+│   │   ├── bug_report.yml              # Structured bug report form (version, OS, framework, repro, redacted logs)
+│   │   ├── config.yml                  # Disables blank issues; routes security reports privately
+│   │   ├── feature_request.yml         # Feature request form
+│   │   ├── integration_failure.yml     # Framework integration failure form (LangChain/LlamaIndex/Haystack/API)
+│   │   ├── metric_disagreement.yml     # Metric scoring/proof disagreement form
+│   │   └── performance_issue.yml       # Concurrency, rate-limit, and latency issue form
 │   └── workflows/
 │       ├── ci.yml                      # GitHub Actions CI matrix (Python 3.10–3.13, optional extras, security/packaging audits)
-│       └── publish.yml                 # PyPI & TestPyPI Trusted Publishing workflow (`release: published` / `workflow_dispatch`)
+│       └── publish.yml                 # PyPI & TestPyPI Trusted Publishing workflow (`workflow_dispatch` manual trigger only)
+├── SECURITY.md                         # Private vulnerability disclosure policy & public issue redaction rules
 ├── pyproject.toml                      # Package metadata (`kalibrag`), dependencies, `[audit]`/`[dev]`/`[ragas]`/`[text-metrics]` extras, pytest config
 ├── constraints.txt                     # Jointly verified optional/dev dependency pins (`pip check` clean)
 ├── MANIFEST.in                         # Sdist packaging manifest (tests, fixtures, example assets)
@@ -42,6 +50,7 @@ kalibrag/
 │   │   ├── cache.py                    # FileCache & CachingJudgeBackend (v2 schema, atomic writes, `store_prompts=False`)
 │   │   ├── calibration.py              # Brier score, ECE, PAVA IsotonicCalibrator, split ConformalCalibrator, PPI
 │   │   ├── config.py                   # EvalConfig & ThresholdConfig Pydantic models
+│   │   ├── context.py                  # Shared normalize_context() for structured dicts, NodeWithScore, & Document objects
 │   │   ├── dataset.py                  # EvalExample & JSONL/CSV/DataFrame loader
 │   │   ├── judge_usage.py              # Provider token/USD judge usage accounting isolated from SUT cost
 │   │   ├── rate_limiter.py             # TokenBucketRateLimiter (thread- & coroutine-safe RPM/TPM pacing)
@@ -65,5 +74,5 @@ kalibrag/
 │       ├── ensemble_judge.py           # EnsembleJudge + Cohen's kappa & Krippendorff's alpha
 │       └── litellm_judge.py            # LiteLLMJudge (`temperature=0.0`, `8192 -> 16384` thinking escalation, JSON salvage, scoring modes)
 ├── docs/                               # Canonical Python library documentation suite
-└── tests/                              # Unit, integration, E2E, golden-judge, prompt-integrity, release, and `test_v034_hardening.py` suites
+└── tests/                              # Unit, integration, E2E, golden-judge, prompt-integrity, release, `v0.3.4`, & `v0.3.5` suites
 ```

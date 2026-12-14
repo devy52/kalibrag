@@ -1,0 +1,58 @@
+name: Bug Report
+description: Report a crash, exception, or incorrect runtime behavior in KalibRAG
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for stress-testing KalibRAG. Please redact all API keys, tokens, and private document content before submitting.
+  - type: input
+    id: kalibrag_version
+    attributes:
+      label: KalibRAG version
+      description: Output of `kalibrag --version` (or `python -c "import kalibrag; print(kalibrag.__version__)"`)
+      placeholder: "0.3.5"
+    validations:
+      required: true
+  - type: input
+    id: python_os
+    attributes:
+      label: Python version and OS
+      placeholder: "Python 3.12.7 on Windows 11 / Ubuntu 24.04"
+    validations:
+      required: true
+  - type: input
+    id: framework_version
+    attributes:
+      label: Framework and version (if applicable)
+      placeholder: "None / FastAPI 0.115 / LiteLLM 1.55 / ragas 0.4.3"
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproducible example
+      description: Minimal config YAML, JSONL snippet, or Python script that reproduces the issue
+      render: python
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or traceback (credentials and private data removed)
+      render: shell
+    validations:
+      required: true

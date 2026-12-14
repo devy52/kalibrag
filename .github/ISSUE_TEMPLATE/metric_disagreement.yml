@@ -1,0 +1,63 @@
+name: Metric Disagreement
+description: Report a case where a KalibRAG score or proof looks wrong or misleading
+title: "[Metric]: "
+labels: ["metrics"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Help us catch scoring edge cases, prompt bugs, or misleading aggregations. Please use synthetic or redacted examples.
+  - type: input
+    id: kalibrag_version
+    attributes:
+      label: KalibRAG version
+      placeholder: "0.3.5"
+    validations:
+      required: true
+  - type: input
+    id: python_os
+    attributes:
+      label: Python version and OS
+      placeholder: "Python 3.12.7 on Linux"
+    validations:
+      required: true
+  - type: input
+    id: framework_version
+    attributes:
+      label: Judge model / framework and version
+      placeholder: "gpt-4o-mini via litellm 1.55 / ragas 0.4.3"
+    validations:
+      required: true
+  - type: input
+    id: track_metrics
+    attributes:
+      label: Track, metric(s), and faithfulness_mode
+      placeholder: "rag / faithfulness / strict"
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproducible example (input, context, output, optional reference)
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior / score
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior / observed score
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Proof payload, logs, or traceback (credentials and private data removed)
+      render: shell
+    validations:
+      required: true

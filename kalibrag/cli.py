@@ -57,12 +57,22 @@ def _run_from_config(config_path: str, args: argparse.Namespace | None = None) -
     use_async = False
     try:
         if args is not None:
+            if getattr(args, "save_run", False) and getattr(args, "no_save_run", False):
+                raise ConfigError("Cannot pass both --save-run and --no-save-run.")
+            if getattr(args, "save_run", False) and getattr(args, "isolated", False):
+                raise ConfigError("Cannot pass both --save-run and --isolated.")
+            if getattr(args, "run_id", None) and (
+                getattr(args, "no_save_run", False) or getattr(args, "isolated", False)
+            ):
+                raise ConfigError("Cannot combine --run-id with --no-save-run or --isolated.")
             if getattr(args, "isolated", False):
                 config.isolated = True
                 config.cache = False
                 config.save_run = False
             if getattr(args, "no_cache", False):
                 config.cache = False
+            if getattr(args, "save_run", False) or getattr(args, "run_id", None):
+                config.save_run = True
             if getattr(args, "no_save_run", False):
                 config.save_run = False
             if getattr(args, "concurrency", None) is not None:
@@ -77,6 +87,8 @@ def _run_from_config(config_path: str, args: argparse.Namespace | None = None) -
                 config.tokens_per_minute = float(args.tpm)
             use_async = bool(getattr(args, "use_async", False))
         config = EvalConfig.model_validate(config.model_dump())
+    except ConfigError:
+        raise
     except Exception as exc:
         raise ConfigError(str(exc)) from exc
 
@@ -371,8 +383,9 @@ def main() -> None:
 
     p_run = sub.add_parser("run", help="Run an evaluation from a config file")
     p_run.add_argument("--config", required=True)
-    p_run.add_argument("--run-id", default=None, help="Name this run for later `diff` (default: auto-generated timestamp)")
-    p_run.add_argument("--no-save-run", action="store_true", dest="no_save_run", help="Don't persist this run for later diffing")
+    p_run.add_argument("--run-id", default=None, help="Name this run for later `diff` (implies --save-run)")
+    p_run.add_argument("--save-run", action="store_true", dest="save_run", help="Persist this run snapshot under runs_dir for later `diff`")
+    p_run.add_argument("--no-save-run", action="store_true", dest="no_save_run", help="Don't persist this run for later diffing (overrides YAML save_run: true)")
     _add_run_flags(p_run)
     p_run.set_defaults(func=cmd_run)
 

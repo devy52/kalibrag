@@ -26,6 +26,7 @@ import urllib.request
 from typing import Any, Optional
 
 from kalibrag.contracts.adapter import AdapterResponse, BaseAdapter
+from kalibrag.core.context import normalize_context
 
 
 class HttpAdapter(BaseAdapter):
@@ -81,22 +82,35 @@ class HttpAdapter(BaseAdapter):
                 output_val = data[key]
                 break
 
+        ctx_aliases = (
+            self.context_key,
+            "contexts",
+            "retrieved_context",
+            "retrieved_contexts",
+            "documents",
+            "docs",
+            "passages",
+            "chunks",
+        )
         ctx_val: Any = None
-        for key in (self.context_key, "contexts", "retrieved_context"):
+        for key in ctx_aliases:
             if key in data and data[key] is not None:
                 ctx_val = data[key]
                 break
-        if isinstance(ctx_val, str):
-            context_list: Optional[list[str]] = [ctx_val]
-        elif isinstance(ctx_val, list):
-            context_list = [str(c) for c in ctx_val]
-        else:
-            context_list = None
+        context_list, context_meta = normalize_context(ctx_val)
 
-        reserved = {self.output_key, self.context_key, "output", "answer", "response", "contexts", "retrieved_context"}
-        resp_meta = {k: v for k, v in data.items() if k not in reserved}
+        reserved = {
+            self.output_key,
+            "output",
+            "answer",
+            "response",
+            *ctx_aliases,
+        }
+        resp_meta: dict[str, Any] = {k: v for k, v in data.items() if k not in reserved}
         if isinstance(data.get("metadata"), dict):
             resp_meta.update(data["metadata"])
+        if any(context_meta):
+            resp_meta["context_metadata"] = context_meta
 
         return AdapterResponse(
             output=str(output_val),

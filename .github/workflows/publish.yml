@@ -1,8 +1,6 @@
 name: Publish to PyPI
 
 on:
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       target:
@@ -84,8 +82,10 @@ jobs:
         with:
           repository-url: https://test.pypi.org/legacy/
 
+  # Configure GitHub Environment Protection (`pypi` -> Required reviewers) in
+  # repository Settings so production PyPI publishing always requires manual approval.
   publish-pypi:
-    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.target == 'pypi')
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'pypi'
     needs: build-and-verify
     runs-on: ubuntu-latest
     environment:

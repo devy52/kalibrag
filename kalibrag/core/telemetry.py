@@ -21,6 +21,8 @@ from pathlib import Path
 from typing import Any, Iterable, Optional
 import uuid
 
+from kalibrag.core.context import normalize_context
+
 
 def _make_span_id(trace_id: str, index: int, example_id: Any) -> str:
     """Create a deterministic 16-char lowercase hex span ID."""
@@ -40,24 +42,45 @@ def format_openinference_span(
 
     scores: dict[str, Any] = dict(row.get("scores") or {})
     metadata: dict[str, Any] = dict(row.get("metadata") or {})
-    context_items = row.get("context") or []
+    error_msg = row.get("error")
 
-    # Derive pass flag cleanly when faithfulness exists, defaulting to True if unflagged.
+    raw_context = row.get("context")
+    norm_texts, norm_metas = normalize_context(raw_context if raw_context is not None else [])
+    retrieval_docs: list[dict[str, Any]] = []
+    for doc_text, doc_meta in zip(norm_texts or [], norm_metas):
+        entry: dict[str, Any] = {"document.content": doc_text}
+        if doc_meta:
+            entry["document.metadata"] = doc_meta
+        retrieval_docs.append(entry)
+
+    # Derive pass/fail only when established by an error, explicit flag, or faithfulness;
+    # omit eval.passed when indeterminate (e.g. generic/retrieval/graph tracks without eval_passed).
     faith_score = scores.get("faithfulness", scores.get("rag.faithfulness"))
     passed_flag = metadata.get("eval_passed")
-    if passed_flag is None:
-        passed_flag = (float(faith_score) >= 0.5) if faith_score is not None else True
+    resolved_passed: Optional[bool]
+    if error_msg:
+        resolved_passed = False
+    elif isinstance(passed_flag, bool):
+        resolved_passed = passed_flag
+    elif faith_score is not None:
+        try:
+            resolved_passed = float(faith_score) >= 0.5
+        except (TypeError, ValueError):
+            resolved_passed = None
+    else:
+        resolved_passed = None
 
     attributes: dict[str, Any] = {
         "input.value": row.get("input", ""),
         "output.value": row.get("output", ""),
-        "retrieval.documents": [
-            {"document.content": str(doc)} for doc in context_items
-        ],
+        "retrieval.documents": retrieval_docs,
         "eval.example_id": str(example_id),
         "eval.scores": scores,
-        "eval.passed": bool(passed_flag),
     }
+    if resolved_passed is not None:
+        attributes["eval.passed"] = resolved_passed
+    if error_msg:
+        attributes["eval.error"] = str(error_msg)
 
     if row.get("reference") is not None:
         attributes["reference.value"] = row.get("reference")
@@ -78,7 +101,7 @@ def format_openinference_span(
             "trace_id": resolved_trace_id,
             "span_id": span_id,
         },
-        "status_code": "OK",
+        "status_code": "ERROR" if error_msg else "OK",
         "attributes": attributes,
     }
 

@@ -1,0 +1,42 @@
+name: Feature Request
+description: Propose a missing capability, adapter, metric, or workflow improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: input
+    id: kalibrag_version
+    attributes:
+      label: KalibRAG version
+      placeholder: "0.3.5"
+    validations:
+      required: true
+  - type: input
+    id: python_os
+    attributes:
+      label: Python version and OS
+      placeholder: "Python 3.12.7 on Windows 11"
+    validations:
+      required: true
+  - type: input
+    id: framework_version
+    attributes:
+      label: Target framework / pipeline and version
+      placeholder: "LlamaIndex 0.12 / Arize Phoenix / custom"
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem statement / integration gap
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed API, CLI, or behavior
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Workarounds or alternatives considered

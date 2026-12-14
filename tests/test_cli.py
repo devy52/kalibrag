@@ -181,9 +181,17 @@ def test_cli_cache_clear_on_empty_dir(tmp_path):
 # -- Run store / diff --------------------------------------------------------
 
 
-def test_cli_run_saves_a_run_by_default(rag_project):
+def test_cli_run_does_not_save_run_by_default(rag_project):
     tmp_path, config = rag_project
     result = _run_cli("run", "--config", str(config))
+    assert result.returncode == 0, result.stderr
+    assert "Run saved as:" not in result.stdout
+    assert not (tmp_path / ".kalibrag" / "runs").exists()
+
+
+def test_cli_run_save_run_flag_persists_run(rag_project):
+    tmp_path, config = rag_project
+    result = _run_cli("run", "--config", str(config), "--save-run")
     assert result.returncode == 0, result.stderr
     assert "Run saved as:" in result.stdout
     assert list((tmp_path / ".kalibrag" / "runs").glob("*.json"))
@@ -191,10 +199,26 @@ def test_cli_run_saves_a_run_by_default(rag_project):
 
 def test_cli_run_no_save_run_flag_skips_saving(rag_project):
     tmp_path, config = rag_project
+    config.write_text(config.read_text() + "save_run: true\n")
     result = _run_cli("run", "--config", str(config), "--no-save-run")
     assert result.returncode == 0, result.stderr
     assert "Run saved as:" not in result.stdout
     assert not (tmp_path / ".kalibrag" / "runs").exists()
+
+
+def test_cli_run_rejects_conflicting_save_run_flags(rag_project):
+    _, config = rag_project
+    both = _run_cli("run", "--config", str(config), "--save-run", "--no-save-run")
+    assert both.returncode == 2
+    assert "Config error:" in both.stderr
+
+    iso = _run_cli("run", "--config", str(config), "--save-run", "--isolated")
+    assert iso.returncode == 2
+    assert "Config error:" in iso.stderr
+
+    run_id_conflict = _run_cli("run", "--config", str(config), "--run-id", "x", "--no-save-run")
+    assert run_id_conflict.returncode == 2
+    assert "Config error:" in run_id_conflict.stderr
 
 
 def test_cli_run_with_explicit_run_id(rag_project):

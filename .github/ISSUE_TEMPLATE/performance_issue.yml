@@ -1,0 +1,52 @@
+name: Performance Issue
+description: Report slow execution, concurrency bottlenecks, rate-limiter issues, or high memory usage
+title: "[Perf]: "
+labels: ["performance"]
+body:
+  - type: input
+    id: kalibrag_version
+    attributes:
+      label: KalibRAG version
+      placeholder: "0.3.5"
+    validations:
+      required: true
+  - type: input
+    id: python_os
+    attributes:
+      label: Python version and OS
+      placeholder: "Python 3.12.7 on Ubuntu 24.04"
+    validations:
+      required: true
+  - type: input
+    id: framework_version
+    attributes:
+      label: Framework, judge provider, and version
+      placeholder: "litellm 1.55 / asyncio / max_concurrency=8"
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproducible example (dataset size, concurrency, sync/async config)
+      render: yaml
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior / throughput
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior / observed timings or memory
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs, profiling output, or traceback (credentials and private data removed)
+      render: shell
+    validations:
+      required: true

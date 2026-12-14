@@ -154,3 +154,25 @@
 - **Addendum (2026-12-14 — Thinking-Model `max_tokens` Budget)**: Live Fireworks `deepseek-v4p1-flash` audit runs hit `thinking_truncation` (`finish_reason == "length"`, `content == None`) when `LiteLLMJudge` defaulted to `max_tokens=4096` in `compare()` (`10/60` on RAGBench) and even at `8192` on long multi-document items (`5/60` on RAGBench, `1/25` on FRAMES). Raised `LiteLLMJudge.DEFAULT_MAX_TOKENS` from `4096` to `8192`, added one-shot automatic escalation to `THINKING_ESCALATION_MAX_TOKENS = 16384` inside `_attempt_completion`/`_aattempt_completion` when `finish_reason == "length"` yields empty content (only when the caller did not set explicit `max_tokens`), added legacy fallback step-down to `COMPAT_FALLBACK_MAX_TOKENS = 4096` on max-token ceiling errors, kept `_extract_content()` strictly fail-closed (never reading `reasoning_content`) and `cache_fingerprint` unchanged, and added `max_tokens: Optional[int] = None` to `kalibrag.compare()`.
 - **Consequences**: `kalibrag validate` catches metric typos and invalid config fields offline; empty answers never score `1.0` faithfulness; `RunStore` blocks traversal; `LiteLLMJudge` defaults deterministically to `temperature=0.0` and `max_tokens=8192` (auto-escalating to `16384` on `length`-truncated reasoning responses and stepping down to `4096` on legacy ceilings) without mutating `cache_fingerprint`.
 - **Supersedes / Superseded-by**: None.
+
+---
+
+## ADR-008: `v0.3.5` Pre-Beta Hardening — Shared Context Normalization, Fail-Safe Telemetry, Opt-In `RunStore`, & Manual-Only PyPI Publishing
+
+- **Date**: 2026-12-14
+- **Status**: `accepted`
+- **Context**: Pre-beta developer-preview review of `v0.3.4` identified four product/release-safety issues: (1) `HttpAdapter` and `PythonCallableAdapter` stringified structured document objects (`{"page_content": ..., "metadata": ...}`, LlamaIndex `NodeWithScore`, Haystack `Document`) instead of extracting passage text and preserving source metadata separately; (2) `format_openinference_span()` defaulted `eval.passed` to `True` whenever `faithfulness` was absent (marking zero-score `generic`/`retrieval`/`graph` rows and errored rows as `eval.passed=True`, `status_code="OK"`); (3) `EvalConfig.save_run` defaulted to `True` on CLI/YAML runs (diverging from `kalibrag.evaluate()` and silently writing per-example JSON to `.kalibrag/runs/` on internal datasets); and (4) `.github/workflows/publish.yml` triggered production PyPI publishing automatically on `release: [published]`.
+- **Options Considered**:
+  1. Patch `HttpAdapter` and `telemetry.py` inline while keeping `save_run=True` and `release: [published]` triggers.
+  2. Extract a shared `normalize_context()` helper across `HttpAdapter`, `PythonCallableAdapter`, `EvalExample`, and `telemetry.py`; omit indeterminate `eval.passed` and mark errored spans `ERROR`; make `EvalConfig.save_run` opt-in (`False`) with CLI `--save-run`; and lock `publish.yml` to manual `workflow_dispatch`.
+- **Trade-off Matrix**:
+
+| Criterion | Option 1 (Minimal Patch) | Option 2 (`v0.3.5` Hardening) |
+|---|---|---|
+| Framework Integration (LangChain/LlamaIndex/Haystack) | Fixes HTTP dicts only; callable/objects still break | Uniform dict + duck-typed object extraction across HTTP, callable, dataset, and telemetry |
+| Observability Accuracy | Zero-score non-RAG spans still risk confusion if not scoped | Indeterminate `eval.passed` omitted; errored rows emit `status_code="ERROR"` and `eval.passed=False` |
+| Enterprise Data Privacy & Release Safety | CLI writes `.kalibrag/runs/` silently; GitHub Release auto-publishes to PyPI | Opt-in `save_run=False` across CLI + SDK; manual-only `workflow_dispatch` publishing |
+
+- **Decision & Rationale**: Adopt **Option 2** in `kalibrag 0.3.5` ahead of public TestPyPI developer preview.
+- **Consequences**: External RAG frameworks integrate cleanly without metadata leakage into judged text; OpenInference dashboards never receive fabricated `eval.passed=True` flags; CLI users opt in explicitly to `.kalibrag/runs/` persistence via `--save-run`, `--run-id`, or `save_run: true`; production PyPI cannot be triggered accidentally by a GitHub Release event.
+- **Supersedes / Superseded-by**: Supersedes the `v0.3.2` CLI default `save_run=True` behavior noted in `ADR-004`.

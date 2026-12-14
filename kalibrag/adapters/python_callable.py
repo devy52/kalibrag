@@ -21,6 +21,7 @@ import time
 from typing import Any, Callable, Optional, Union
 
 from kalibrag.contracts.adapter import AdapterResponse, BaseAdapter
+from kalibrag.core.context import normalize_context
 
 
 def _resolve_callable(target: Union[str, Callable[..., Any]]) -> Callable[..., Any]:
@@ -93,18 +94,29 @@ class PythonCallableAdapter(BaseAdapter):
                     break
             out = str(out_val)
 
+            ctx_aliases = (
+                "context",
+                "contexts",
+                "retrieved_context",
+                "retrieved_contexts",
+                "documents",
+                "docs",
+                "passages",
+                "chunks",
+            )
             ctx_raw: Any = None
-            for key in ("context", "contexts"):
+            for key in ctx_aliases:
                 if key in raw and raw[key] is not None:
                     ctx_raw = raw[key]
                     break
-            ctx = [str(c) for c in ctx_raw] if isinstance(ctx_raw, list) else (
-                [ctx_raw] if isinstance(ctx_raw, str) else None
-            )
+            ctx, context_meta = normalize_context(ctx_raw)
+            excluded = {"output", "answer", "response", "metadata", *ctx_aliases}
             meta = dict(raw.get("metadata") or {})
             for k, v in raw.items():
-                if k not in ("output", "answer", "response", "context", "contexts", "metadata"):
+                if k not in excluded:
                     meta[k] = v
+            if any(context_meta):
+                meta["context_metadata"] = context_meta
             return AdapterResponse(output=out, context=ctx, latency_ms=latency_ms, metadata=meta)
         return AdapterResponse(output=str(raw), context=None, latency_ms=latency_ms, metadata={})
 

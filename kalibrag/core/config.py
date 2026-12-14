@@ -150,9 +150,9 @@ class EvalConfig(BaseModel):
     on_error: Literal["record", "raise"] = "record"
     max_error_rate: Optional[float] = None
 
-    # Every run is saved as a plain JSON file by default, so it can be
-    # compared later with `kalibrag diff` without re-executing anything.
-    save_run: bool = True
+    # Historical run persistence is opt-in so sensitive datasets are not written
+    # to `.kalibrag/runs` unless requested (`save_run: true`, `--save-run`, or `--run-id`).
+    save_run: bool = False
     runs_dir: str = ".kalibrag/runs"
 
     # Single-parameter execution isolation: when true, disables both judge caching

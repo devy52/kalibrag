@@ -17,6 +17,8 @@ from typing import Any, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
+from kalibrag.core.context import normalize_context
+
 
 class EvalExample(BaseModel):
     """One row of an kalibrag dataset.
@@ -103,27 +105,15 @@ class EvalExample(BaseModel):
                         data["context"] = data.pop(alias)
                         break
 
-            # Coerce context into list[str]
+            # Coerce context into list[str] while preserving per-document metadata separately.
             if "context" in data and data["context"] is not None:
-                raw_ctx = data["context"]
-                if isinstance(raw_ctx, str):
-                    data["context"] = [raw_ctx]
-                elif isinstance(raw_ctx, (list, tuple)):
-                    cleaned = []
-                    for c in raw_ctx:
-                        if isinstance(c, str):
-                            cleaned.append(c)
-                        elif isinstance(c, dict):
-                            text = (
-                                c.get("text")
-                                or c.get("page_content")
-                                or c.get("content")
-                                or c.get("paragraph_text")
-                            )
-                            cleaned.append(str(text) if text is not None else json.dumps(c))
-                        else:
-                            cleaned.append(str(c))
-                    data["context"] = cleaned
+                norm_ctx, context_meta = normalize_context(data["context"])
+                if norm_ctx is not None:
+                    data["context"] = norm_ctx
+                if any(context_meta):
+                    meta = dict(data.get("metadata") or {})
+                    meta.setdefault("context_metadata", context_meta)
+                    data["metadata"] = meta
 
             # 4. Universal output / prediction aliases -> store in metadata["precomputed_output"]
             out_aliases = [

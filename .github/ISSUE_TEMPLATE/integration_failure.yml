@@ -1,0 +1,70 @@
+name: Integration Failure
+description: Report an integration problem with LangChain, LlamaIndex, Haystack, GraphRAG, or a custom API
+title: "[Integration]: "
+labels: ["integration"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Integration friction with real RAG pipelines is the highest-value feedback for KalibRAG. Please redact credentials and proprietary data.
+  - type: input
+    id: kalibrag_version
+    attributes:
+      label: KalibRAG version
+      placeholder: "0.3.5"
+    validations:
+      required: true
+  - type: input
+    id: python_os
+    attributes:
+      label: Python version and OS
+      placeholder: "Python 3.12.7 on macOS 15 / Ubuntu 24.04"
+    validations:
+      required: true
+  - type: input
+    id: framework_version
+    attributes:
+      label: Framework and version
+      description: Which RAG / GraphRAG framework or custom stack are you integrating with?
+      placeholder: "LangChain 0.3.x / LlamaIndex 0.12.x / Haystack 2.x / Custom FastAPI"
+    validations:
+      required: true
+  - type: dropdown
+    id: adapter_used
+    attributes:
+      label: Adapter / entrypoint used
+      options:
+        - HttpAdapter (`adapter: http`)
+        - PythonCallableAdapter (`adapter: callable`)
+        - Custom BaseAdapter subclass
+        - StaticAdapter (`adapter: static`)
+        - Python SDK (`kalibrag.evaluate` / `aevaluate` / `compare`)
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproducible example & response/document shape
+      description: Include the adapter call or a sanitized sample of your endpoint/pipeline response payload
+      render: python
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or traceback (credentials and private data removed)
+      render: shell
+    validations:
+      required: true

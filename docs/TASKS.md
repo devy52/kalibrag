@@ -4,12 +4,18 @@
 
 ## Current State / Next Step
 
-- **Current State**: `kalibrag v0.3.4` (pre-release security/validation hardening, thinking-model `8192 -> 16384` token escalation, `README.md` benchmark/shadow tables, and living docs sync) is verified locally against `pytest`, `pyright`, `bandit`, `build`, `twine`, and `check-wheel-contents`.
-- **Next Step**: Ready to commit/tag `v0.3.4` or publish to PyPI/TestPyPI on user request.
+- **Current State**: `kalibrag v0.3.5` (pre-beta developer-preview hardening: shared `normalize_context()`, fail-safe OpenInference `eval.passed` + `ERROR` status, opt-in `EvalConfig.save_run = False` + `--save-run`, manual-only `publish.yml`, dynamic `ci.yml` version check, Data Handling & Privacy docs, TestPyPI install guide, `.github/ISSUE_TEMPLATE/` + `SECURITY.md`, and `v0.3.3 -> v0.3.4` audit provenance note) is verified locally against `pytest` (`393 passed`), `pyright` (`0 errors`), `bandit` (`0` Medium/High), `build`, `twine`, and `check-wheel-contents`.
+- **Next Step**: Configure GitHub `pypi` environment Required Reviewers and TestPyPI Trusted Publishing in repository/TestPyPI settings, dispatch `publish.yml` with `target=testpypi`, verify clean-venv two-step install, and open external developer preview.
 
 ---
 
-## Release Workstreams (`v0.3.2` – `v0.3.4`)
+## Release Workstreams (`v0.3.2` – `v0.3.5`)
+
+### `v0.3.5` Completed Workstream — Developer Preview & Pre-Beta Readiness
+1. **Shared Context Normalization (`kalibrag/core/context.py`, `http.py`, `python_callable.py`, `dataset.py`)**: Extracted text (`page_content`, `text`, `content`, `passage`, `chunk`, `paragraph_text`, nested `node`, `.get_content()`) from LangChain/LlamaIndex/Haystack dicts and objects while preserving per-document metadata in `metadata["context_metadata"]`.
+2. **OpenInference Telemetry Pass/Fail & Error Fix (`kalibrag/core/telemetry.py`)**: Omitted indeterminate `eval.passed` on non-RAG tracks (`generic`, `retrieval`, `graph`) unless `eval_passed` is explicit; emitted `status_code="ERROR"`, `eval.error`, and `eval.passed=False` for errored rows; normalized structured context documents.
+3. **Opt-In `RunStore` (`config.py`, `cli.py`)**: Switched `EvalConfig.save_run` default to `False`, added `--save-run` and conflict validation to `kalibrag run`, and updated CLI/config tests.
+4. **Release Safety, Privacy Docs, & Issue Triage (`0.3.5`)**: Bumped version to `0.3.5`, removed automatic `release: [published]` trigger from `publish.yml`, made `ci.yml` version checks dynamic, added Data Handling & Privacy + TestPyPI install docs to `README.md`, added `.github/ISSUE_TEMPLATE/*` + `SECURITY.md`, clarified `v0.3.3 -> v0.3.4` audit provenance, and logged `ADR-008`.
 
 ### `v0.3.2` Completed Workstream — Python Library Parity & PyPI Packaging
 1. **Docs & Config Cleanup**: Removed `API-SPEC.md` / `UI-SPEC.md`; aligned `docs/`, `.env.example`, and `.gitignore` to the `pip`-installable Python library.

@@ -3,6 +3,28 @@
 All notable changes to `kalibrag` are documented here. The project follows
 semantic versioning, with pre-1.0 behavior changes called out explicitly.
 
+## 0.3.5 (2026-12-14)
+
+### Changed / Breaking (Pre-1.0)
+
+- `EvalConfig.save_run` now defaults to `False` (matching `kalibrag.evaluate()` / `aevaluate()`) so CLI and YAML runs do not write per-example JSON snapshots to `.kalibrag/runs/` unless explicitly opted in via `--save-run`, `--run-id`, or `save_run: true`. `kalibrag run` adds `--save-run` and rejects conflicting `--save-run` / `--no-save-run` / `--isolated` / `--run-id` flag combinations.
+
+### Fixed
+
+- **Structured Context Normalization (`kalibrag/core/context.py`, `http.py`, `python_callable.py`, `dataset.py`)**: Extracted a shared `normalize_context()` helper that extracts passage text (`page_content`, `text`, `content`, `passage`, `chunk`, `paragraph_text`, nested `node`, and `.get_content()`) from LangChain, LlamaIndex (`NodeWithScore`), Haystack, and custom dict/object documents while storing per-document metadata separately under `metadata["context_metadata"]`.
+- **OpenInference Telemetry Pass/Fail & Error Handling (`kalibrag/core/telemetry.py`)**: Stopped defaulting `eval.passed` to `True` when `metadata["eval_passed"]` and `faithfulness`/`rag.faithfulness` are absent (`generic`, `retrieval`, `graph` tracks now omit `eval.passed` when indeterminate); errored rows emit `status_code="ERROR"`, `eval.error`, and `eval.passed=False`, and structured context documents normalize cleanly into `retrieval.documents`.
+- **Release & CI Workflow Protection (`.github/workflows/publish.yml`, `ci.yml`)**: Removed the automatic `release: [published]` PyPI publish trigger from `publish.yml` so both `testpypi` and `pypi` require manual `workflow_dispatch`; replaced hardcoded version assertions in `ci.yml` with dynamic `pyproject.toml` version checks across Python 3.10–3.13.
+
+### Added
+
+- **Data Handling & Privacy + TestPyPI Docs (`README.md`, `docs/GUARDRAILS.md`, `SECURITY.md`)**: Documented what data is sent to LLM judge providers, what is written locally (including `score_with_proof` cache payloads, opt-in `RunStore`, reports, and telemetry), exact disable/isolation flags, deletion commands, and PyPA-safe two-step TestPyPI installation.
+- **External Tester Issue Templates & Security Policy (`.github/ISSUE_TEMPLATE/`, `SECURITY.md`)**: Added structured issue forms (`bug_report`, `integration_failure`, `metric_disagreement`, `performance_issue`, `feature_request`), disabled blank issues, and added a private security-reporting route.
+- **Audit Report Provenance (`_local_archive/benchmarks_v034/v034_audit_report.md`, `build_v034_audit_bundle.py`)**: Clarified that the `v0.3.3`-stamped benchmark artifacts were recorded on pre-bump `0.3.3` code containing `v0.3.4` hardening immediately prior to bumping `__version__` to `0.3.4`.
+
+### Verification
+
+- `pytest tests/ -rs -q` (`393 passed`, `0` failed, `0` skipped), `pyright` (`0 errors, 0 warnings, 0 informations`), `bandit -r kalibrag -ll -ii` (`0` Medium/High), `python -m build`, `twine check --strict dist/*`, and `check-wheel-contents dist/*.whl`.
+
 ## 0.3.4 (2026-12-14)
 
 ### Fixed
