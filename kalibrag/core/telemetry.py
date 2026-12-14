@@ -39,13 +39,26 @@ def _get_threshold_attr(threshold: Any, key: str) -> Any:
 def evaluate_thresholds_for_row(
     scores: dict[str, Any],
     thresholds: Iterable[Any],
-) -> tuple[bool, list[str]]:
-    """Evaluate a single row's score dictionary against configured thresholds."""
+) -> tuple[Optional[bool], list[str]]:
+    """Evaluate a single row's score dictionary against per-example bounds only.
+
+    Only ``worst_case_min`` and ``worst_case_max`` apply to individual rows.
+    Aggregate bounds (``min``, ``max``, ``tail_min``, ``tail_max``, and
+    ``max_failure_rate`` / ``failure_below``) belong to run-level evaluation
+    (``eval.run_passed`` / ``eval.run_threshold_failures``) and return ``None``
+    at row scope when no per-example bound is configured.
+    """
     failures: list[str] = []
+    has_per_example_bound = False
     for threshold in thresholds:
         metric = _get_threshold_attr(threshold, "metric")
         if not metric:
             continue
+        wmin = _get_threshold_attr(threshold, "worst_case_min")
+        wmax = _get_threshold_attr(threshold, "worst_case_max")
+        if wmin is None and wmax is None:
+            continue
+        has_per_example_bound = True
         if metric not in scores:
             failures.append(f"{metric}: missing score")
             continue
@@ -55,24 +68,39 @@ def evaluate_thresholds_for_row(
             failures.append(f"{metric}: non-numeric score {scores[metric]!r}")
             continue
 
-        for bound_name, op in (
-            ("min", "lt"),
-            ("worst_case_min", "lt"),
-            ("tail_min", "lt"),
-            ("failure_below", "lt"),
-            ("max", "gt"),
-            ("worst_case_max", "gt"),
-            ("tail_max", "gt"),
-        ):
-            bound = _get_threshold_attr(threshold, bound_name)
-            if bound is None:
-                continue
-            bound_val = float(bound)
-            if op == "lt" and val < bound_val:
-                failures.append(f"{metric}: {val:.3f} < {bound_val} ({bound_name})")
-            elif op == "gt" and val > bound_val:
-                failures.append(f"{metric}: {val:.3f} > {bound_val} ({bound_name})")
+        if wmin is not None:
+            bound_val = float(wmin)
+            if val < bound_val:
+                failures.append(f"{metric}: {val:.3f} < {bound_val} (worst_case_min)")
+        if wmax is not None:
+            bound_val = float(wmax)
+            if val > bound_val:
+                failures.append(f"{metric}: {val:.3f} > {bound_val} (worst_case_max)")
+
+    if not has_per_example_bound:
+        return None, []
     return len(failures) == 0, failures
+
+
+def evaluate_row_diagnostics(
+    scores: dict[str, Any],
+    thresholds: Iterable[Any],
+) -> list[str]:
+    """Return advisory per-row diagnostics (e.g. ``failure_below``) without failing ``eval.passed``."""
+    diagnostics: list[str] = []
+    for threshold in thresholds:
+        metric = _get_threshold_attr(threshold, "metric")
+        failure_below = _get_threshold_attr(threshold, "failure_below")
+        if not metric or failure_below is None or metric not in scores:
+            continue
+        try:
+            val = float(scores[metric])
+        except (TypeError, ValueError):
+            continue
+        bound_val = float(failure_below)
+        if val < bound_val:
+            diagnostics.append(f"{metric}: {val:.3f} < {bound_val} (below failure_below)")
+    return diagnostics
 
 
 def format_openinference_span(
@@ -81,6 +109,7 @@ def format_openinference_span(
     trace_id: Optional[str] = None,
     thresholds: Optional[Iterable[Any]] = None,
     run_passed: Optional[bool] = None,
+    run_threshold_failures: Optional[Iterable[str]] = None,
 ) -> dict[str, Any]:
     """Convert one kalibrag per-example evaluation row into an OpenInference span dict."""
     resolved_trace_id = trace_id or uuid.uuid4().hex
@@ -103,11 +132,13 @@ def format_openinference_span(
     # Resolution priority:
     # 1. Recorded row error -> False
     # 2. Explicit boolean metadata["eval_passed"]
-    # 3. Configured run thresholds (if non-empty); empty thresholds omit eval.passed
+    # 3. Configured per-example bounds (worst_case_min/worst_case_max); aggregate-only
+    #    or empty thresholds omit eval.passed and report run outcome via eval.run_passed
     # 4. Standalone row without threshold context -> legacy faithfulness >= 0.5 fallback
     faith_score = scores.get("faithfulness", scores.get("rag.faithfulness"))
     passed_flag = metadata.get("eval_passed")
     threshold_failures: list[str] = []
+    row_diagnostics: list[str] = []
     resolved_passed: Optional[bool]
 
     if error_msg:
@@ -120,6 +151,7 @@ def format_openinference_span(
             resolved_passed, threshold_failures = evaluate_thresholds_for_row(
                 scores, threshold_list
             )
+            row_diagnostics = evaluate_row_diagnostics(scores, threshold_list)
         else:
             resolved_passed = None
     elif faith_score is not None:
@@ -143,6 +175,15 @@ def format_openinference_span(
         attributes["eval.run_passed"] = bool(run_passed)
     if threshold_failures:
         attributes["eval.threshold_failures"] = threshold_failures
+    if row_diagnostics:
+        attributes["eval.row_diagnostics"] = row_diagnostics
+    run_failures_list = (
+        [str(item) for item in run_threshold_failures]
+        if run_threshold_failures is not None
+        else []
+    )
+    if run_failures_list:
+        attributes["eval.run_threshold_failures"] = run_failures_list
     if error_msg:
         attributes["eval.error"] = str(error_msg)
 
@@ -198,10 +239,12 @@ def export_openinference_jsonl(
     )
     failed_fn = getattr(raw_res, "failed_thresholds", None)
     run_passed: Optional[bool] = None
+    run_threshold_failures: Optional[list[str]] = None
     if callable(failed_fn):
         failed_out = failed_fn()
         if isinstance(failed_out, (list, tuple, set)):
-            run_passed = len(failed_out) == 0
+            run_threshold_failures = [str(item) for item in failed_out]
+            run_passed = len(run_threshold_failures) == 0
 
     resolved_trace_id = trace_id or uuid.uuid4().hex
     dest = Path(output_path)
@@ -215,6 +258,7 @@ def export_openinference_jsonl(
                 trace_id=resolved_trace_id,
                 thresholds=thresholds,
                 run_passed=run_passed,
+                run_threshold_failures=run_threshold_failures,
             )
             fh.write(json.dumps(span, default=str) + "\n")
 

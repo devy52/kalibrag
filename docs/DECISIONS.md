@@ -196,7 +196,7 @@
 | Local Regression Depth | Mocked unit checks only | Live `ThreadingHTTPServer`, async cancellation, anti-inflation, concurrent cache, and memory bounds |
 
 - **Decision & Rationale**: Adopt **Option 2**.
-- **Consequences**: OpenInference spans reflect configured thresholds faithfully (`eval.passed`, `eval.run_passed`, `eval.threshold_failures`) without fabricating pass/fail on unthresholded runs, while preserving the standalone `0.5` fallback only when `format_openinference_span(row)` is called directly without run/threshold context. Real TestPyPI installs can be validated across all target OSes, Python versions, and frameworks on demand.
+- **Consequences**: OpenInference spans separate per-example hard bounds (`worst_case_min`, `worst_case_max` -> `eval.passed`, `eval.threshold_failures`) from aggregate gates (`min`, `max`, `tail_min`, `tail_max`, `max_failure_rate` -> `eval.run_passed`, `eval.run_threshold_failures`), report `failure_below` solely as advisory `eval.row_diagnostics`, and omit `eval.passed` when no per-example bound is configured (preserving the standalone `0.5` fallback only when `format_openinference_span(row)` is called directly without run/threshold context). Real TestPyPI installs can be validated across all target OSes, Python versions, and frameworks on demand.
 - **Supersedes / Superseded-by**: Extends `ADR-008` telemetry semantics.
 
 ---
