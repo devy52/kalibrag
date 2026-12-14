@@ -3,6 +3,27 @@
 All notable changes to `kalibrag` are documented here. The project follows
 semantic versioning, with pre-1.0 behavior changes called out explicitly.
 
+## 0.3.6 (2026-12-14)
+
+### Fixed
+
+- **Threshold-Driven OpenInference Telemetry (`kalibrag/core/runner.py`, `telemetry.py`)**: Propagated `EvalConfig.thresholds` and `EvalResult.failed_thresholds()` into OpenInference spans (`eval.passed`, `eval.run_passed`, `eval.threshold_failures`) and omitted `eval.passed` on unthresholded runs (`ADR-009`).
+- **Context & HTTP Adapter Compatibility (`kalibrag/core/context.py`, `kalibrag/adapters/http.py`)**: Added `"excerpt"` and `"snippet"` to `_TEXT_FIELDS` plus `extra_text_fields` in `normalize_context()`; added `output_key` sequence support (e.g. `["text", "reason", "question"]`), `context_text_key`, and `trust_env=False` (`ProxyHandler({})` bypass) in `HttpAdapter`.
+- **Retrieval & Graph Refusal Detection (`kalibrag/evaluators/retrieval.py`, `kalibrag/evaluators/graph.py`)**: Updated `_extract_chunk_ids()` to fall through from `[chunk: <id>]` to token matching when the explicit chunk ID is not in `relevant_chunks`; expanded `REFUSAL_MARKERS` with `"sufficient information"`, `"insufficient information"`, `"request refused"`, `"blocked by"`, and `"below threshold"`.
+- **Regression Severity Ranking (`kalibrag/core/regression.py`)**: Ranked unit-scale quality/error regressions ahead of raw `latency_ms`/`cost` regressions in `detect_regressions()` so latency jitter cannot crowd quality drops past `REGRESSION_DISPLAY_LIMIT`.
+- **LiteLLM Error Banner Noise (`kalibrag/judges/litellm_judge.py`)**: Set `litellm.suppress_debug_info = True` on lazy `litellm` imports.
+
+### Added
+
+- **Cross-OS & Real-Framework TestPyPI Smoke Workflow (`.github/workflows/testpypi-smoke.yml`)**: Added 12-cell Windows/Ubuntu/macOS × Python 3.10–3.13 outside-repo install & CLI matrix plus real `langchain-core`, `llama-index-core`, and `haystack-ai` integration checks (`ADR-009`).
+- **Integration, Metric-Correctness, & Resilience Suites (`tests/test_integration_reliability.py`, `test_metric_correctness.py`, `test_operational_resilience.py`)**: Added live HTTP, async cancellation, anti-inflation, concurrent `FileCache`, rate-limiter recovery, cost accounting, and `tracemalloc` tests.
+- **Multi-Track `TRACK_NAME` & Per-Track `metrics` (`kalibrag/core/config.py`, `kalibrag/api.py`, `kalibrag/core/runner.py`)**: Supported optional `TRACK_NAME` evaluator prefixes (falling back on collisions) and `metrics: dict[str, list[str]]` per-track metric scoping and validation (`ADR-010`).
+- **Docs (`kalibrag/core/stats.py`, `README.md`)**: Clarified `paired_bootstrap_test(a, b)` `observed_a - observed_b` delta sign vs `kalibrag diff` and added a `uv pip install` TestPyPI snippet.
+
+### Verification
+
+- `pytest -q` (`417 passed`, `0` failed, `0` skipped), `pyright` (`0 errors, 0 warnings, 0 informations`), `bandit -r kalibrag -ll` (`0` Medium/High), `python -m build`, `twine check --strict dist/*`, and `check-wheel-contents dist/kalibrag-0.3.6-py3-none-any.whl`.
+
 ## 0.3.5 (2026-12-14)
 
 ### Changed / Breaking (Pre-1.0)

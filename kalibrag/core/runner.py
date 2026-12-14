@@ -11,8 +11,9 @@ Architecture Fit:
 from __future__ import annotations
 
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Optional
+from typing import Any, Optional, Union
 
 from kalibrag.contracts.adapter import AdapterResponse
 from kalibrag.contracts.judge_backend import BaseJudgeBackend
@@ -161,16 +162,61 @@ class EvalResult:
         )
 
 
+def _resolve_track_prefixes(
+    evaluator_classes: list[tuple[str, type[Any]]],
+) -> list[str]:
+    """Resolve concise multi-track score prefixes, falling back on raw track names on collision."""
+    candidates: list[str] = []
+    for track_name, cls in evaluator_classes:
+        alias = getattr(cls, "TRACK_NAME", None)
+        if isinstance(alias, str) and alias.strip():
+            candidates.append(alias.strip())
+        else:
+            candidates.append(track_name)
+    counts = Counter(candidates)
+    return [
+        track_name if counts[candidate] > 1 else candidate
+        for (track_name, _), candidate in zip(evaluator_classes, candidates)
+    ]
+
+
 def validate_metrics_for_tracks(
-    metrics: list[str],
+    metrics: Union[list[str], dict[str, list[str]]],
     evaluator_classes: list[tuple[str, type[Any]]],
 ) -> None:
     """Validate requested metric names against built-in evaluator schemas."""
     if not metrics:
         return
+    if isinstance(metrics, dict):
+        prefixes = _resolve_track_prefixes(evaluator_classes)
+        by_key: dict[str, tuple[str, type[Any]]] = {}
+        for (track_name, cls), prefix in zip(evaluator_classes, prefixes):
+            by_key[track_name] = (track_name, cls)
+            by_key.setdefault(prefix, (track_name, cls))
+        for key, track_metrics in metrics.items():
+            if key not in by_key:
+                raise ValueError(
+                    f"Unknown track {key!r} in metrics mapping; "
+                    f"configured tracks: {[t for t, _ in evaluator_classes]}"
+                )
+            if not track_metrics:
+                continue
+            track_name, cls = by_key[key]
+            if not hasattr(cls, "ALL_METRICS"):
+                continue
+            supported: set[str] = set(getattr(cls, "ALL_METRICS", ()))
+            supported.update(getattr(cls, "METRIC_ALIASES", ()))
+            unknown = [m for m in track_metrics if m not in supported]
+            if unknown:
+                raise ValueError(
+                    f"Unknown metric(s) {unknown} for track '{track_name}'. "
+                    f"Supported metrics: {sorted(supported)}"
+                )
+        return
+
     if any(not hasattr(cls, "ALL_METRICS") for _, cls in evaluator_classes):
         return
-    supported: set[str] = set()
+    supported = set()
     for _, cls in evaluator_classes:
         supported.update(getattr(cls, "ALL_METRICS", ()))
         supported.update(getattr(cls, "METRIC_ALIASES", ()))
@@ -252,11 +298,15 @@ class Runner:
             for track_name in track_names
         ]
         validate_metrics_for_tracks(self.config.metrics, resolved_classes)
+        track_prefixes = _resolve_track_prefixes(resolved_classes)
 
         evaluators: list[tuple[str, Any]] = []
-        for track_name, evaluator_cls in resolved_classes:
+        for (track_name, evaluator_cls), prefix in zip(resolved_classes, track_prefixes):
             if multi:
-                extra_kwargs = dict(self.config.evaluator_config.get(track_name, {}))
+                if track_name in self.config.evaluator_config:
+                    extra_kwargs = dict(self.config.evaluator_config.get(track_name, {}))
+                else:
+                    extra_kwargs = dict(self.config.evaluator_config.get(prefix, {}))
             else:
                 extra_kwargs = dict(self.config.evaluator_config)
             collision = RESERVED_EVALUATOR_KWARGS & extra_kwargs.keys()
@@ -271,10 +321,17 @@ class Runner:
                     extra_kwargs.setdefault("faithfulness_mode", self.config.faithfulness_mode)
                 if self.config.hallucination_penalty != 0.5:
                     extra_kwargs.setdefault("hallucination_penalty", self.config.hallucination_penalty)
+            if isinstance(self.config.metrics, dict):
+                track_metrics = self.config.metrics.get(track_name)
+                if track_metrics is None and prefix != track_name:
+                    track_metrics = self.config.metrics.get(prefix)
+                resolved_metrics = track_metrics or None
+            else:
+                resolved_metrics = self.config.metrics or None
             evaluator = evaluator_cls(
-                judge=judge, metrics=self.config.metrics or None, **extra_kwargs
+                judge=judge, metrics=resolved_metrics, **extra_kwargs
             )
-            evaluators.append((track_name, evaluator))
+            evaluators.append((prefix, evaluator))
 
         return examples, adapter, judge, multi, evaluators
 

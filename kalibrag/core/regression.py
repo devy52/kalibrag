@@ -98,9 +98,15 @@ def detect_regressions(
                     }
                 )
 
-    def _severity(r: dict[str, Any]) -> float:
-        # more negative delta = worse for higher-is-better; more positive delta = worse for higher-is-worse
-        return -r["delta"] if _bare_metric(r["metric"]) in _HIGHER_IS_WORSE_METRICS else r["delta"]
+    def _severity(r: dict[str, Any]) -> tuple[int, float]:
+        # Tier 0: unit-scale quality/error metrics sorted ahead of raw relative metrics
+        # (latency_ms, cost) so latency noise never hides quality drops past display limits.
+        bare = _bare_metric(r["metric"])
+        if bare in _HIGHER_IS_WORSE_RELATIVE:
+            rel = ((r["after"] - r["before"]) / r["before"]) if r["before"] > 0 else r["delta"]
+            return (1, -rel)
+        unit_severity = -r["delta"] if bare in _HIGHER_IS_WORSE_UNIT else r["delta"]
+        return (0, unit_severity)
 
     regressions.sort(key=_severity)
     return regressions

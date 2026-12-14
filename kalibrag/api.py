@@ -154,7 +154,7 @@ class EvaluationResult:
 def _build_eval_config(
     examples: List[EvalExample],
     track: Union[str, List[str]] = "rag",
-    metrics: Optional[List[str]] = None,
+    metrics: Optional[Union[List[str], Dict[str, List[str]]]] = None,
     adapter: str = "static",
     adapter_config: Optional[Dict[str, Any]] = None,
     judge_backend: str = "litellm",
@@ -183,7 +183,7 @@ def _build_eval_config(
         adapter=adapter,
         adapter_config=adapter_config or {},
         evaluator_config=evaluator_config or {},
-        metrics=metrics or [],
+        metrics=metrics if metrics is not None else [],
         judge_backend=judge_backend,
         judge_model=judge_model,
         judge_config=judge_config or {},
@@ -208,7 +208,7 @@ def _build_eval_config(
 def evaluate(
     data: Any,
     track: Union[str, List[str]] = "rag",
-    metrics: Optional[List[str]] = None,
+    metrics: Optional[Union[List[str], Dict[str, List[str]]]] = None,
     adapter: str = "static",
     adapter_config: Optional[Dict[str, Any]] = None,
     judge_backend: str = "litellm",
@@ -269,7 +269,7 @@ def evaluate(
 async def aevaluate(
     data: Any,
     track: Union[str, List[str]] = "rag",
-    metrics: Optional[List[str]] = None,
+    metrics: Optional[Union[List[str], Dict[str, List[str]]]] = None,
     adapter: str = "static",
     adapter_config: Optional[Dict[str, Any]] = None,
     judge_backend: str = "litellm",

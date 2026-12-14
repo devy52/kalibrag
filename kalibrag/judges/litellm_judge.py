@@ -59,6 +59,14 @@ THINKING_ESCALATION_MAX_TOKENS = 16384
 COMPAT_FALLBACK_MAX_TOKENS = 4096
 
 
+def _import_litellm() -> Any:
+    """Import litellm lazily while suppressing noisy help banners on errors."""
+    import litellm
+
+    setattr(litellm, "suppress_debug_info", True)
+    return litellm
+
+
 class LiteLLMJudge(BaseJudgeBackend):
     """Default provider-agnostic LLM judge.
 
@@ -148,7 +156,7 @@ class LiteLLMJudge(BaseJudgeBackend):
         return fp
 
     def score_with_proof(self, prompt: str) -> tuple[float, dict[str, Any]]:
-        import litellm
+        litellm = _import_litellm()
 
         messages = [
             {
@@ -200,7 +208,7 @@ class LiteLLMJudge(BaseJudgeBackend):
                 attempt += 1
 
     async def ascore_with_proof(self, prompt: str) -> tuple[float, dict[str, Any]]:
-        import litellm
+        litellm = _import_litellm()
 
         messages = [
             {
@@ -279,7 +287,7 @@ class LiteLLMJudge(BaseJudgeBackend):
         explicit_max_tokens: bool = False,
     ) -> str:
         """One logical attempt with parameter/format negotiation without consuming outer retries."""
-        import litellm
+        litellm = _import_litellm()
 
         call_kwargs = dict(kwargs)
         call_kwargs["response_format"] = response_format
@@ -344,7 +352,7 @@ class LiteLLMJudge(BaseJudgeBackend):
         explicit_max_tokens: bool = False,
     ) -> str:
         """Asynchronous counterpart to `_attempt_completion` using `litellm.acompletion`."""
-        import litellm
+        litellm = _import_litellm()
 
         call_kwargs = dict(kwargs)
         call_kwargs["response_format"] = response_format
@@ -471,7 +479,7 @@ class LiteLLMJudge(BaseJudgeBackend):
             cost_usd: Optional[float] = None
             if usage_reported and prompt_tokens is not None and completion_tokens is not None:
                 try:
-                    import litellm
+                    litellm = _import_litellm()
 
                     prompt_cost, completion_cost = litellm.cost_per_token(
                         model=self.model,

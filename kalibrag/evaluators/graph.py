@@ -82,6 +82,11 @@ REFUSAL_MARKERS = (
     "no evidence",
     "insufficient context",
     "not enough context",
+    "sufficient information",
+    "insufficient information",
+    "request refused",
+    "blocked by",
+    "below threshold",
 )
 
 

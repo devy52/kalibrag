@@ -109,9 +109,9 @@ class EvalConfig(BaseModel):
 
     # Subset of metrics each chosen evaluator should compute. Empty = every
     # metric that evaluator supports — this is the "all metrics" default,
-    # not something you have to opt into. In multi-track mode this filter
-    # applies independently to each evaluator.
-    metrics: list[str] = Field(default_factory=list)
+    # not something you have to opt into. Accepts either a flat list (applied
+    # across tracks) or a per-track mapping ``{track_name: [metric, ...]}``.
+    metrics: Union[list[str], dict[str, list[str]]] = Field(default_factory=list)
 
     judge_backend: str = "litellm"
     judge_model: str = "gpt-4o-mini"

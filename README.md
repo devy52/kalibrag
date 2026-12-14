@@ -38,7 +38,9 @@ python -m venv .venv
 # Windows PowerShell: .venv\Scripts\Activate.ps1
 # macOS/Linux:        source .venv/bin/activate
 python -m pip install "pydantic>=2,<3" "pyyaml>=6,<7" "litellm>=1,<2" "python-dotenv>=1,<2"
-python -m pip install --index-url https://test.pypi.org/simple/ --no-deps kalibrag==0.3.5
+python -m pip install --index-url https://test.pypi.org/simple/ --no-deps kalibrag==0.3.6
+# Or with uv:
+# uv pip install --default-index https://test.pypi.org/simple/ --no-deps kalibrag==0.3.6
 ```
 
 Verify the installation and run the zero-key recorded-judge example before pointing at your own pipeline:

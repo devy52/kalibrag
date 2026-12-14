@@ -56,6 +56,11 @@ def _extract_chunk_ids(context_item: str, relevant: Sequence[str]) -> list[str]:
     # Pattern 1: explicit graph/vector citation marker like [chunk: <id>]
     cids = re.findall(r"\[chunk:\s*([a-zA-Z0-9_\-\.]+)\]", context_item)
     if cids:
+        if any(cid in relevant_set for cid in cids):
+            return cids
+        found = [rel for rel in relevant if _matches_relevant_token(context_item, rel)]
+        if found:
+            return found
         return cids
 
     # Pattern 2: bracketed chunk ID [chunk_...]

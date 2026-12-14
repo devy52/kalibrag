@@ -236,7 +236,8 @@ def paired_bootstrap_test(
     """Run paired bootstrap resampling between ``scores_a`` and ``scores_b``.
 
     Supports ``metric="mean"`` (mean score delta) and ``metric="roc_auc"``
-    (requires binary ``y_true``).
+    (requires binary ``y_true``). Note: ``delta`` is ``observed_a - observed_b``
+    (opposite sign of ``kalibrag diff run_a run_b``, which prints ``B - A``).
     """
     if len(scores_a) != len(scores_b):
         raise ValueError(

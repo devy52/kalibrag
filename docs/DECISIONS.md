@@ -198,3 +198,25 @@
 - **Decision & Rationale**: Adopt **Option 2**.
 - **Consequences**: OpenInference spans reflect configured thresholds faithfully (`eval.passed`, `eval.run_passed`, `eval.threshold_failures`) without fabricating pass/fail on unthresholded runs, while preserving the standalone `0.5` fallback only when `format_openinference_span(row)` is called directly without run/threshold context. Real TestPyPI installs can be validated across all target OSes, Python versions, and frameworks on demand.
 - **Supersedes / Superseded-by**: Extends `ADR-008` telemetry semantics.
+
+---
+
+## ADR-010: `v0.3.6` RepoSage Field-Audit Ergonomics, Context/HTTP Compatibility, & Multi-Track Metric Scoping
+
+- **Date**: 2026-12-14
+- **Status**: `accepted`
+- **Context**: Field evaluation of `kalibrag==0.3.5` against RepoSage (`d:/PROJS/RepoSage`, `2,311` FastAPI chunks across `70` test cases + `acl`/`injection` suites) uncovered seven practical integration frictions: (1) `normalize_context()` missed `"excerpt"`/`"snippet"` and custom text keys on FastAPI citation dicts; (2) `HttpAdapter` accepted only a single `output_key` string (failing on union endpoints returning `text` vs `reason` vs `question`) and honored corporate system proxies for `127.0.0.1` without an opt-out; (3) `RetrievalEvaluator._extract_chunk_ids()` short-circuited on `[chunk: <uuid>]` even when `relevant_chunks` used doc slugs; (4) `GraphEvaluator.REFUSAL_MARKERS` missed common production refusal phrasings; (5) `detect_regressions()` ranked raw millisecond `latency_ms` deltas ahead of `[0, 1]` quality drops, pushing quality regressions past `REGRESSION_DISPLAY_LIMIT`; (6) multi-track custom evaluators produced long dotted-path metric prefixes without a `TRACK_NAME` alias or per-track `metrics` dict scoping; and (7) `LiteLLMJudge` printed verbose help banners on fail-closed provider errors.
+- **Options Considered**:
+  1. Require downstream projects to write custom Python adapters/wrappers for union schemas, proxy bypass, slug extraction, and per-track filtering.
+  2. Fix each ergonomics/correctness gap directly in `kalibrag` `0.3.6` while preserving backwards compatibility (`HttpAdapter.output_key`, `RESERVED_EVALUATOR_KWARGS = {"judge", "metrics"}` in `evaluator_config`, and `paired_bootstrap_test` sign convention).
+- **Trade-off Matrix**:
+
+| Criterion | Option 1 (Downstream Workarounds) | Option 2 (`kalibrag 0.3.6` Fixes) |
+|---|---|---|
+| Adapter Zero-Friction | Every REST service needs custom glue code | Union `output_key` sequence, `context_text_key`, `excerpt`/`snippet`, and `trust_env=False` built in |
+| Multi-Track Scoping | Flat `metrics` list disables validation if any custom evaluator omits `ALL_METRICS` | `metrics: dict[str, list[str]]` validates each track independently and `TRACK_NAME` keeps prefixes concise |
+| Backwards Compatibility | No risk | Preserved (`output_key` str, `evaluator_config` reserved-key guard, `paired_bootstrap_test` `a - b` sign) |
+
+- **Decision & Rationale**: Adopt **Option 2** for `kalibrag 0.3.6`.
+- **Consequences**: Union-typed HTTP endpoints, local proxy-isolated endpoints, mixed `[chunk: <uuid>]` + slug retrieval contexts, production refusal outputs, regression sorting, and multi-track custom evaluators work out of the box without breaking existing `0.3.5` contracts.
+- **Supersedes / Superseded-by**: Extends `ADR-008` and `ADR-009`.
