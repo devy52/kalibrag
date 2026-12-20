@@ -62,3 +62,6 @@ addopts = ["-p", "no:deepeval"]
 filterwarnings = [
     "ignore:`langchain-community` is being sunset:DeprecationWarning",
 ]
+
+[tool.ruff.lint]
+select = ["E9", "F63", "F7", "F82", "F401", "F841"]

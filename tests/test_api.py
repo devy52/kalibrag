@@ -342,7 +342,7 @@ def test_sdk_thresholds_save_run_and_save_report(tmp_path) -> None:
 
     html_out = passing.save_report(str(tmp_path / "report.html"), reporter="html")
     md_out = passing.save_report(str(tmp_path / "report.md"), reporter="markdown")
-    json_out = passing.save_report(str(tmp_path / "report.json"), reporter="json")
+    passing.save_report(str(tmp_path / "report.json"), reporter="json")
     assert (tmp_path / "report.html").is_file() and html_out.endswith(".html")
     assert (tmp_path / "report.md").is_file() and md_out.endswith(".md")
     assert len(json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))) == 2

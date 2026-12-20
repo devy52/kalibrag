@@ -295,7 +295,6 @@ def test_concurrent_execution_actually_overlaps_in_time(tmp_path):
     time is well under what N sequential delays would take."""
     import time
 
-    from kalibrag.contracts.adapter import BaseAdapter
 
     slow_dir = tmp_path / "slow_pkg"
     slow_dir.mkdir()
@@ -798,9 +797,7 @@ def test_latency_ms_always_present_and_reasonable(tmp_path):
 def test_latency_ms_reflects_actual_adapter_delay(tmp_path):
     """Not just present — actually measuring something real. A slow adapter
     must show up as a larger latency_ms than a fast one."""
-    import time
 
-    from kalibrag.contracts.adapter import BaseAdapter
 
     slow_module_dir = tmp_path / "slow_pkg"
     slow_module_dir.mkdir()

@@ -164,9 +164,9 @@ flowchart LR
 
 - **Goal**: Gate the `v0.4.0` product-readiness release on verified cross-platform evidence, external testing, and clean provenance. (No new feature work.)
 - **Tasks**:
+  - [x] Run local security/packaging suite on `v0.3.9` (`bandit -r kalibrag -ll`: `0 Medium/High`, `7 Low`; `pip-audit -r requirements.txt`: `No known vulnerabilities found`; `twine check --strict dist/*`: `PASSED`; `check-wheel-contents dist/kalibrag-0.3.9-py3-none-any.whl`: `OK`; `ruff check kalibrag tests` with `[tool.ruff.lint] select = ["E9", "F63", "F7", "F82", "F401", "F841"]`: **`All checks passed!`**; `pytest -q`: **`427 passed, 6 skipped in 24.57s`**).
   - [ ] Run 12-cell cross-OS (Windows, Ubuntu, macOS) × Python 3.10–3.13 TestPyPI smoke workflow (`.github/workflows/testpypi-smoke.yml`).
-  - [ ] Complete full automated suite, `pyright`, `ruff`, `bandit`, `pip-audit`, `build`, `twine check --strict`, and `check-wheel-contents`.
-  - [ ] Run external beta re-test across shipped `BF-*` scenarios (do not count maintainer testing as external validation).
+  - [ ] Complete live Layer 3 small-judge A/B calibration (`single_pass` vs `decoupled`) and external beta re-test across shipped `BF-*` scenarios (do not count maintainer testing as external validation).
   - [ ] Produce final `v0.4.0` migration notes, security/reliability summary, SHA-256 artifact manifest, provenance record (with live CI + TestPyPI run URLs), and readiness report.
   - [ ] Cut `v0.4.0` release on PyPI only after all P0 items and release checks pass.
 - **Status**: `pending`

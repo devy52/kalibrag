@@ -3,7 +3,6 @@ from __future__ import annotations
 import csv
 import json
 from pathlib import Path
-import pytest
 
 from kalibrag import evaluate, to_eval_examples, load_dataset, EvalExample
 

@@ -25,7 +25,7 @@ import re
 import threading
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Sequence, Type, cast
 
-from kalibrag.core.stats import classify_baseline_error
+from kalibrag.core.stats import classify_baseline_error as classify_baseline_error
 
 os.environ.setdefault("DEEPEVAL_TELEMETRY_OPT_OUT", "YES")
 
