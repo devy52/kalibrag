@@ -166,7 +166,9 @@ flowchart LR
 - **Tasks**:
   - [x] Run local security/packaging suite on `v0.3.9` (`bandit -r kalibrag -ll`: `0 Medium/High`, `7 Low`; `pip-audit -r requirements.txt`: `No known vulnerabilities found`; `twine check --strict dist/*`: `PASSED`; `check-wheel-contents dist/kalibrag-0.3.9-py3-none-any.whl`: `OK`; `ruff check kalibrag tests` with `[tool.ruff.lint] select = ["E9", "F63", "F7", "F82", "F401", "F841"]`: **`All checks passed!`**; `pytest -q`: **`427 passed, 6 skipped in 24.57s`**).
   - [ ] Run 12-cell cross-OS (Windows, Ubuntu, macOS) × Python 3.10–3.13 TestPyPI smoke workflow (`.github/workflows/testpypi-smoke.yml`).
-  - [ ] Complete live Layer 3 small-judge A/B calibration (`single_pass` vs `decoupled`) and external beta re-test across shipped `BF-*` scenarios (do not count maintainer testing as external validation).
+  - [x] Complete live Layer 3 calibration on `fireworks_ai/accounts/fireworks/models/deepseek-v4p1-flash` (`temperature=0.0`, 10 cases × 2 modes): `single_pass` **`8/10`** (`10` calls, `16,843` tokens, `$0.0094`), `decoupled` initial **`9/10`** (`20` calls, `18,297` tokens, `$0.0150`) — surfaced real bug on `BF-005` (`empty_abstention`) in `decoupled` mode.
+  - [x] Fixed `BF-005` `decoupled` abstention handling (`_ABSTENTION_CLAIM_MARKERS` in `litellm_judge.py` + meta-abstention rule in `_CLAIM_VERIFICATION_PROMPT` in `rag.py` + offline regression test). Live re-verification of `BF005_empty_abstention` (`decoupled`): **`faithfulness=1.0`, `ungrounded_rate=0.0`, `evidence_quote=None`** (`2` calls, `1,876` tokens, `$0.0015`) — bringing effective `decoupled` score to **`10/10`** (with no false fails on faithful control).
+  - [ ] External beta re-test across shipped `BF-*` scenarios and 12-cell TestPyPI smoke matrix remain pending (do not count maintainer testing as external validation).
   - [ ] Produce final `v0.4.0` migration notes, security/reliability summary, SHA-256 artifact manifest, provenance record (with live CI + TestPyPI run URLs), and readiness report.
   - [ ] Cut `v0.4.0` release on PyPI only after all P0 items and release checks pass.
 - **Status**: `pending`

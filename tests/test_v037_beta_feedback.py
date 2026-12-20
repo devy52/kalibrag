@@ -574,3 +574,45 @@ def test_bf012_four_shape_failure_separation_matrix(tmp_path) -> None:
     assert "Recovered from incomplete JSON" in sections[2]      # Row 2a
     assert "4 claim(s) available for inspection" in sections[2]
     assert "0.200 ❌" in sections[4]                            # Row 3 strict
+
+
+def test_bf005_decoupled_empty_context_abstention_scores_one() -> None:
+    """Regression from live Layer 3 calibration: decoupled mode extracted a pure
+    abstention disclaimer as a claim and Stage 2 scored it UNGROUNDED (0.0)."""
+    from typing import Any
+
+    from kalibrag.contracts.judge_backend import BaseJudgeBackend
+    from kalibrag.evaluators.rag import RagEvaluator
+    from kalibrag.judges.litellm_judge import LiteLLMJudge
+
+    abstention = "I cannot determine this from the supplied context."
+    assert LiteLLMJudge._is_meta_abstention_claim(abstention) is True
+
+    class _DecoupledAbstentionJudge(BaseJudgeBackend):
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def score(self, prompt: str) -> float:
+            return 1.0
+
+        def score_with_proof(self, prompt: str) -> tuple[float, dict[str, Any]]:
+            self.calls += 1
+            if self.calls == 1:
+                return 1.0, {"claims": [{"claim": abstention}]}
+            # Simulate Stage 2 returning UNGROUNDED for the meta-abstention claim
+            return LiteLLMJudge._score_from_claims(
+                [{"claim": abstention, "verdict": "UNGROUNDED", "evidence_quote": abstention}],
+                {},
+                mode="strict",
+            )
+
+    meta: dict[str, Any] = {}
+    ev = RagEvaluator(
+        judge=_DecoupledAbstentionJudge(),
+        metrics=["faithfulness", "ungrounded_rate"],
+        extraction_mode="decoupled",
+    )
+    scores = ev.evaluate("Who approved the budget?", abstention, None, [], meta)
+    assert scores["faithfulness"] == 1.0
+    assert scores["ungrounded_rate"] == 0.0
+    assert meta["faithfulness_proof"]["claims"][0]["evidence_quote"] is None

@@ -60,7 +60,8 @@ Rules:
    - "SUPPORTED": Directly stated in or entailed by the Context (including `[graph]` triples and multi-hop chains resolved across passages), preserving all modals, deadlines, and conditions. If the claim omits a required condition/assumption or alters a modal/deadline compared to Context, do NOT mark it "SUPPORTED". Provide a short verbatim snippet from Context in "evidence_quote".
    - "UNGROUNDED": Not stated in or entailed by the Context (absent/missing evidence with no conflicting passage). Set "evidence_quote" to null.
    - "CONTRADICTED": Directly conflicts with an explicit statement in the Context — including polarity negation, wrong numbers/dates/versions/entities, altered modals/deadlines, dropped required conditions, or mutually exclusive rules. If your reasoning states that Context disagrees with the claim, you MUST emit "CONTRADICTED" and provide the short conflicting verbatim snippet from Context in "evidence_quote".
-2. "evidence_quote" MUST be a verbatim substring of Context or null — NEVER quote the candidate Answer.
+2. If a locked claim is SOLELY an explicit refusal/abstention stating the answer cannot be determined from the provided or supplied context (without asserting substantive facts), treat it as a valid abstention (do NOT mark it "UNGROUNDED"; score is 1.0 and "evidence_quote" is null).
+3. "evidence_quote" MUST be a verbatim substring of Context or null — NEVER quote the candidate Answer.
 
 Respond with a JSON object:
 {{
