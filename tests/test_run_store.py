@@ -94,3 +94,64 @@ def test_delete_run_removes_snapshot_and_missing_raises(tmp_path):
 
     with pytest.raises(FileNotFoundError, match="No runs stored yet"):
         store.delete("to-delete")
+
+
+def test_bf008_run_store_records_effective_judge_config_and_redacts_secrets(tmp_path):
+    import json
+
+    config = EvalConfig(
+        track="rag",
+        dataset="d.jsonl",
+        adapter="static",
+        judge_backend="litellm",
+        judge_model="gpt-4o-mini",
+        faithfulness_mode="proportional",
+        evaluator_config={"extraction_mode": "decoupled"},
+        judge_config={
+            "temperature": 0.2,
+            "max_tokens": 4096,
+            "api_key": "sk-super-secret-value-1",
+            "extra_headers": {"Authorization": "Bearer secret-header-2"},
+            "authorization": "Bearer secret-auth-3",
+            "aws_secret_access_key": "aws-secret-4",
+            "custom_token": "tok-secret-5",
+            "nested": {"safe_opt": True, "client_secret": "nested-secret-6"},
+        },
+    )
+    result = EvalResult(config, [{"input": "q", "output": "a", "scores": {"faithfulness": 1.0}}])
+    runs_dir = tmp_path / "runs"
+    store = RunStore(str(runs_dir))
+    store.save(result, run_id="bf008-check")
+
+    raw_text = (runs_dir / "bf008-check.json").read_text(encoding="utf-8")
+    for leaked in (
+        "sk-super-secret-value-1",
+        "secret-header-2",
+        "secret-auth-3",
+        "aws-secret-4",
+        "tok-secret-5",
+        "nested-secret-6",
+    ):
+        assert leaked not in raw_text
+
+    loaded = json.loads(raw_text)
+    jc = loaded["judge_config"]
+    assert jc["temperature"] == 0.2
+    assert jc["max_tokens"] == 4096
+    assert jc["faithfulness_mode"] == "proportional"
+    assert jc["extraction_mode"] == "decoupled"
+    assert jc["nested"] == {"safe_opt": True}
+
+    # Default litellm temperature & max_tokens populated when omitted
+    default_cfg = EvalConfig(
+        track="rag",
+        dataset="d.jsonl",
+        adapter="static",
+        judge_backend="litellm",
+        judge_model="gpt-4o-mini",
+    )
+    store.save(EvalResult(default_cfg, []), run_id="bf008-defaults")
+    default_jc = store.load("bf008-defaults")["judge_config"]
+    assert default_jc["temperature"] == 0.0
+    assert default_jc["max_tokens"] == 8192
+    assert default_jc["faithfulness_mode"] == "strict"

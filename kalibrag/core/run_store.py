@@ -18,8 +18,51 @@ from pathlib import Path
 from typing import Any, Optional
 
 from kalibrag.core.runner import EvalResult
+from kalibrag.judges.litellm_judge import DEFAULT_MAX_TOKENS, _SENSITIVE_FINGERPRINT_KEYS
 
 _SAFE_RUN_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+_SENSITIVE_KEY_SUBSTRINGS = ("key", "secret", "token", "password", "auth", "header")
+_NON_SECRET_ALLOWED_KEYS = frozenset({"max_tokens", "max_completion_tokens", "tokens_per_minute"})
+
+
+def _is_sensitive_key(key: str) -> bool:
+    """Return True if a config key likely holds a credential, token, or auth header."""
+    lower = key.strip().lower()
+    if lower in _NON_SECRET_ALLOWED_KEYS:
+        return False
+    if lower in _SENSITIVE_FINGERPRINT_KEYS:
+        return True
+    return any(sub in lower for sub in _SENSITIVE_KEY_SUBSTRINGS)
+
+
+def _redact_value(value: Any) -> Any:
+    """Recursively drop sensitive dict keys from nested config structures."""
+    if isinstance(value, dict):
+        return {
+            str(k): _redact_value(v)
+            for k, v in value.items()
+            if not _is_sensitive_key(str(k))
+        }
+    if isinstance(value, list):
+        return [_redact_value(item) for item in value]
+    return value
+
+
+def _build_redacted_judge_config(result: EvalResult) -> dict[str, Any]:
+    """Assemble sanitized effective judge settings for the RunStore header (`BF-008`)."""
+    raw_jc = result.config.judge_config if isinstance(result.config.judge_config, dict) else {}
+    sanitized: dict[str, Any] = _redact_value(raw_jc)
+    if result.config.judge_backend in ("litellm", "ensemble"):
+        sanitized.setdefault("temperature", 0.0)
+        sanitized.setdefault("max_tokens", DEFAULT_MAX_TOKENS)
+    sanitized.setdefault("faithfulness_mode", result.config.faithfulness_mode)
+    ev_cfg = result.config.evaluator_config
+    if isinstance(ev_cfg, dict):
+        if "extraction_mode" in ev_cfg:
+            sanitized.setdefault("extraction_mode", ev_cfg["extraction_mode"])
+        elif isinstance(ev_cfg.get("rag"), dict) and "extraction_mode" in ev_cfg["rag"]:
+            sanitized.setdefault("extraction_mode", ev_cfg["rag"]["extraction_mode"])
+    return sanitized
 
 
 def _validate_run_id(run_id: str) -> str:
@@ -74,6 +117,7 @@ class RunStore:
             "adapter": result.config.adapter,
             "judge_backend": result.config.judge_backend,
             "judge_model": result.config.judge_model,
+            "judge_config": _build_redacted_judge_config(result),
             "aggregate": result.aggregate(),
             "error_count": result.error_count,
             "error_rate": result.error_rate,

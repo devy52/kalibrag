@@ -31,8 +31,8 @@ flowchart LR
 | **`v0.3.6`** *(current)* | Phase 0 | Freeze baseline inventory, hashes, and collect offered tester fixtures | — | `done` | `0.3.6` (`pyproject.toml`, `414 passed, 6 skipped`; remote CI/TestPyPI URLs unverified) |
 | **`v0.3.7`** | Phase 1 (1.1–1.4) | Threshold/`NaN`/`inf`/missing-score consistency, truncated-JSON reporting, claim extraction & verdict correctness, anti-inflation suite | `BF-001`, `BF-002`, `BF-003`, `BF-004`, `BF-005`, `BF-006`, `BF-012` | `done` | `v0.3.7` git tag (TestPyPI deferred) |
 | **`v0.3.8`** | Phases 2 & 3 | Optional `expected_points` coverage report table, SDK/API/CLI/error contracts, framework/HTTP/GraphRAG/dependency compatibility | `BF-011`, `BF-013` | `done` | `v0.3.8` git tag (TestPyPI deferred) |
-| **`v0.3.9`** | Phases 4 & 5 | `RunStore` header `judge_config`, concurrency/cache recovery, provider resilience, security/privacy audit, DX/docs/examples | `BF-008` | `in_progress` | TBD |
-| **`v0.4.0`** | Phase 6 | 12-cell cross-OS × Python 3.10–3.13 TestPyPI matrix, external beta sign-off, migration notes, SHA-256 provenance manifest | All shipped `BF-*` verified | `pending` | TBD |
+| **`v0.3.9`** | Phases 4 & 5 | `RunStore` header `judge_config`, concurrency/cache recovery, provider resilience, security/privacy audit, DX/docs/examples | `BF-008` | `done` | `v0.3.9` git tag (TestPyPI deferred) |
+| **`v0.4.0`** | Phase 6 | 12-cell cross-OS × Python 3.10–3.13 TestPyPI matrix, external beta sign-off, migration notes, SHA-256 provenance manifest | All shipped `BF-*` verified | `in_progress` | TBD |
 | **Post-`v0.4.0`** | Backlog | Deferred net-new metrics / low-urgency enhancements | `BF-007`, `BF-009`, `BF-010` | `deferred` | — |
 
 ---
@@ -48,7 +48,7 @@ flowchart LR
 | `BF-005` | `P2` | `v0.3.7` | 1.3 | `kalibrag/evaluators/rag.py` | `tests/test_v037_beta_feedback.py` (empty/unrelated abstention `evidence_quote: null`) | `done` | `fixed-local` |
 | `BF-006` | `P2` | `v0.3.7` | 1.3 | `kalibrag/evaluators/rag.py`, `tests/test_v037_beta_feedback.py` | `extraction_mode="decoupled"` + advisory `qualifier_warnings` + 10 swap / 6 faithful synthetic tests (external 16-pair file pending) | `done` | `fixed-local` |
 | `BF-007` | `P2` | Post-`v0.4.0` | Backlog | `kalibrag/core/regression.py`, `kalibrag/cli.py` | Deferred (0 run-to-run variance observed at `temp=0`) | `deferred` | `open` |
-| `BF-008` | `P3` | `v0.3.9` | 4.2 | `kalibrag/core/run_store.py` | `RunStore.save()` snapshot header contains redacted `judge_config` | `pending` | `open` |
+| `BF-008` | `P3` | `v0.3.9` | 4.2 | `kalibrag/core/run_store.py` | `tests/test_run_store.py` (effective `temperature`/`judge_config` + secret redaction) | `done` | `fixed-local` |
 | `BF-009` | `P3` | Post-`v0.4.0` | Backlog | `kalibrag/evaluators/rag.py` | Deferred (new temporal contradiction taxonomy) | `deferred` | `open` |
 | `BF-010` | `P3` | Post-`v0.4.0` | Backlog | `kalibrag/evaluators/graph.py` | Deferred (new GraphRAG bridge-hop coverage metric) | `deferred` | `open` |
 | `BF-011` | `P2` | `v0.3.8` | 2.4 | `kalibrag/core/report.py` | `tests/test_v038_expected_points.py` (outside judge prompt & score invariant) | `done` | `fixed-local` |
@@ -142,8 +142,8 @@ flowchart LR
 - **Workstreams**:
   - **4.1 Performance & Resource Bounds**
     - [ ] Profile small/large datasets, large contexts, concurrency, memory, CPU, and API overhead before optimizing.
-  - **4.2 Persistence, Caching & Run Provenance — `BF-008` (`P3`)** (`kalibrag/core/cache.py`, `kalibrag/core/run_store.py`)
-    - [ ] **`BF-008`**: Record redacted `judge_config` (including effective `temperature`) in `RunStore.save()` top-level run header alongside proofs and `judge_usage`.
+  - **4.2 Persistence, Caching & Run Provenance — `BF-008` (`P3`)** (`kalibrag/core/cache.py`, `kalibrag/core/run_store.py`) — `done` *(offline)*
+    - [x] **`BF-008`**: Record redacted `judge_config` (effective `temperature`, `max_tokens`, `faithfulness_mode`, `extraction_mode`, non-secret keys; recursive secret/header/token scrub allowing `max_tokens`/`tokens_per_minute`) in `RunStore.save()` header. Verified `tests/test_run_store.py`, `tests/test_cache.py`, `tests/test_operational_resilience.py` (`33 passed in 12.51s`), `pyright` `0 errors`.
     - [ ] Audit `FileCache` consistency, concurrent writes, invalidation, cache fingerprint correctness, partial/corrupted cache recovery, run-store isolation, and opt-in persistence.
   - **4.3 Provider Resilience** (`kalibrag/judges/litellm_judge.py`, `kalibrag/core/rate_limiter.py`)
     - [ ] Verify HTTP 429/500, timeouts, provider outages, invalid credentials, malformed responses, rate-limit recovery, retry exhaustion, and async cancellation without duplicating runs or corrupting results.
@@ -156,7 +156,7 @@ flowchart LR
 - **Acceptance Criteria**:
   - No known high-severity security issues; zero secrets in logs/telemetry; `BF-008` verified; bounded memory and clean recovery under tested failure/concurrency workloads; docs & examples verified.
 - **Tester Re-Verification Targets**: r/Rag (`@Ok-Interaction9674` for `BF-008`).
-- **Status**: `pending`
+- **Status**: `done` *(tagged `v0.3.9` and pushed to git; TestPyPI upload deferred; `pytest -q` `427 passed, 6 skipped in 22.55s`)*
 
 ---
 

@@ -4,8 +4,8 @@
 
 ## Current State / Next Step
 
-- **Current State**: `kalibrag v0.3.8` bumped (`pyproject.toml`, `kalibrag/__init__.py`, `CHANGELOG.md`, `dist/kalibrag-0.3.8*`; TestPyPI deferred). Includes `BF-011`, `BF-013`, Phase 2–3 audit, and dynamic version test fix (`pytest -q`: `426 passed, 6 skipped`, `pyright`: `0 errors`).
-- **Next Step**: Implement **`v0.3.9`** **`BF-008`** (`P3`: redacted `judge_config` + effective `temperature` in `RunStore` header) and Phases 4–5 per [BETA_FEEDBACK_IMPLEMENTATION.md](BETA_FEEDBACK_IMPLEMENTATION.md). Beta tester reports (`BF-001`–`BF-013`) are tracked in [BETA_FEEDBACK.md](BETA_FEEDBACK.md); `BF-007`, `BF-009`, and `BF-010` are deferred post-`v0.4.0`. On every future version bump: bump version, sync docs, rebuild `dist/` + audit bundle, delete old bundles/dists, and commit & push to `origin/main`.
+- **Current State**: `kalibrag v0.3.9` bumped (`pyproject.toml`, `kalibrag/__init__.py`, `CHANGELOG.md`, `dist/kalibrag-0.3.9*`; TestPyPI deferred). All 10/10 in-scope beta feedback items (`BF-001`–`BF-006`, `BF-008`, `BF-011`–`BF-013`) are implemented and verified offline locally (`pytest -q`: `427 passed, 6 skipped in 22.55s`).
+- **Next Step**: Execute **`v0.4.0` Phase 6** release gates — install `kalibrag[audit]` (`ruff`, `bandit`, `pip-audit`, `twine`, `check-wheel-contents`), run live Layer 3 small-judge A/B calibration (`single_pass` vs `decoupled`), collect external fixtures (`@nickzoomer`, `@nootxlm`, `@shizhen-yi`), publish to TestPyPI + run 12-cell cross-OS × Python 3.10–3.13 smoke matrix (`.github/workflows/testpypi-smoke.yml`), and cut `v0.4.0` once all P0 gates pass. Deferred post-`v0.4.0`: `BF-007`, `BF-009`, `BF-010`.
 
 ---
 

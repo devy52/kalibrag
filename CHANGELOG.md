@@ -3,6 +3,18 @@
 All notable changes to `kalibrag` are documented here. The project follows
 semantic versioning, with pre-1.0 behavior changes called out explicitly.
 
+## 0.3.9 (2026-12-20)
+
+### Added
+
+- **Redacted `judge_config` in `RunStore` Header — `BF-008` (`kalibrag/core/run_store.py`, `tests/test_run_store.py`)**: Persisted sanitized `judge_config` (including effective `temperature`, `max_tokens`, `faithfulness_mode`, and `extraction_mode`) in `RunStore.save()` top-level JSON snapshots while recursively redacting sensitive keys (`_SENSITIVE_FINGERPRINT_KEYS` plus `key`, `secret`, `token`, `password`, `auth`, `header` substrings, preserving `max_tokens`, `max_completion_tokens`, and `tokens_per_minute`).
+
+### Verification
+
+- `pytest -q`: `427 passed, 6 skipped in 22.55s`; `pyright`: `0 errors, 0 warnings, 0 informations`.
+- All 10/10 in-scope beta feedback items (`BF-001`–`BF-006`, `BF-008`, `BF-011`–`BF-013`) are implemented and verified offline locally; `BF-007`, `BF-009`, and `BF-010` are deferred post-`v0.4.0`.
+- `ruff` and `bandit` were not installed in local `.venv`; TestPyPI package not yet published (git tag only).
+
 ## 0.3.8 (2026-12-20)
 
 ### Added
