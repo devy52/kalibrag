@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 310" width="840" height="310" role="img" aria-label="KalibRAG shadow benchmark ITT accuracy comparison against ragas and deepeval">
+  <rect width="840" height="310" rx="14" fill="#0b0d10"/>
+  <rect x="0.5" y="0.5" width="839" height="309" rx="13.5" fill="none" stroke="rgba(255,255,255,0.08)"/>
+
+  <!-- Header -->
+  <text x="28" y="34" fill="#eef1f2" font-family="'IBM Plex Mono', Consolas, monospace" font-size="13" font-weight="600">KALIBRAG v0.3.4–v0.3.6 · SHADOW BENCHMARK (ITT ACCURACY %)</text>
+  <text x="28" y="53" fill="#868d95" font-family="'IBM Plex Mono', Consolas, monospace" font-size="10.5">Observed runs vs. ragas &amp; deepeval (100% completion rate across all kalibrag runs; 0% runtime errors)</text>
+
+  <!-- Legend -->
+  <g transform="translate(556, 23)" font-family="'IBM Plex Mono', Consolas, monospace" font-size="10.5" fill="#cfd3d7">
+    <rect x="0" y="0" width="10" height="10" rx="2" fill="#4fd1c5"/>
+    <text x="15" y="9">kalibrag</text>
+    <rect x="82" y="0" width="10" height="10" rx="2" fill="#e0a344"/>
+    <text x="97" y="9">ragas</text>
+    <rect x="148" y="0" width="10" height="10" rx="2" fill="#5e6670"/>
+    <text x="163" y="9">deepeval</text>
+  </g>
+
+  <!-- Grid lines (x=220 to x=780 => width=560 for 0-100%) -->
+  <g stroke="rgba(255,255,255,0.06)" stroke-width="1">
+    <line x1="220" y1="78" x2="220" y2="262"/>
+    <line x1="360" y1="78" x2="360" y2="262" stroke-dasharray="3 4"/>
+    <line x1="500" y1="78" x2="500" y2="262" stroke-dasharray="3 4"/>
+    <line x1="640" y1="78" x2="640" y2="262" stroke-dasharray="3 4"/>
+    <line x1="780" y1="78" x2="780" y2="262"/>
+  </g>
+  <g font-family="'IBM Plex Mono', Consolas, monospace" font-size="10" fill="#6e747b" text-anchor="middle">
+    <text x="220" y="279">0%</text>
+    <text x="360" y="279">25%</text>
+    <text x="500" y="279">50%</text>
+    <text x="640" y="279">75%</text>
+    <text x="780" y="279">100%</text>
+  </g>
+
+  <!-- Row 1: Pooled-1800 (80.9 / 72.4 / 54.9) -->
+  <g transform="translate(0, 82)">
+    <text x="28" y="18" fill="#eef1f2" font-family="'IBM Plex Mono', Consolas, monospace" font-size="11.5" font-weight="600">Pooled-1800</text>
+    <text x="28" y="33" fill="#868d95" font-family="'IBM Plex Mono', Consolas, monospace" font-size="9.5">7 datasets · Nemotron 550B</text>
+    <rect x="220" y="2" width="453" height="10" rx="2" fill="#4fd1c5"/>
+    <text x="679" y="11" fill="#4fd1c5" font-family="'IBM Plex Mono', Consolas, monospace" font-size="10" font-weight="600">80.9%</text>
+    <rect x="220" y="14" width="405" height="10" rx="2" fill="#e0a344"/>
+    <text x="631" y="23" fill="#e0a344" font-family="'IBM Plex Mono', Consolas, monospace" font-size="10">72.4%</text>
+    <rect x="220" y="26" width="307" height="10" rx="2" fill="#5e6670"/>
+    <text x="533" y="35" fill="#868d95" font-family="'IBM Plex Mono', Consolas, monospace" font-size="10">54.9%</text>
+  </g>
+
+  <!-- Row 2: Core-700 (83.4 / 72.6 / N/A) -->
+  <g transform="translate(0, 128)">
+    <text x="28" y="18" fill="#eef1f2" font-family="'IBM Plex Mono', Consolas, monospace" font-size="11.5" font-weight="600">Core-700</text>
+    <text x="28" y="33" fill="#868d95" font-family="'IBM Plex Mono', Consolas, monospace" font-size="9.5">7 datasets · DeepSeek v4p1</text>
+    <rect x="220" y="4" width="467" height="10" rx="2" fill="#4fd1c5"/>
+    <text x="693" y="13" fill="#4fd1c5" font-family="'IBM Plex Mono', Consolas, monospace" font-size="10" font-weight="600">83.4%</text>
+    <rect x="220" y="17" width="407" height="10" rx="2" fill="#e0a344"/>
+    <text x="633" y="26" fill="#e0a344" font-family="'IBM Plex Mono', Consolas, monospace" font-size="10">72.6%</text>
+    <text x="226" y="37" fill="#6e747b" font-family="'IBM Plex Mono', Consolas, monospace" font-size="9">deepeval not run on Core-700</text>
+  </g>
+
+  <!-- Row 3: RAGBench N=60 (78.3 / 60.0 / 35.0) -->
+  <g transform="translate(0, 174)">
+    <text x="28" y="18" fill="#eef1f2" font-family="'IBM Plex Mono', Consolas, monospace" font-size="11.5" font-weight="600">RAGBench (N=60)</text>
+    <text x="28" y="33" fill="#868d95" font-family="'IBM Plex Mono', Consolas, monospace" font-size="9.5">Err: 0% / 6.7% / 28.3%</text>
+    <rect x="220" y="2" width="438" height="10" rx="2" fill="#4fd1c5"/>
+    <text x="664" y="11" fill="#4fd1c5" font-family="'IBM Plex Mono', Consolas, monospace" font-size="10" font-weight="600">78.3%</text>
+    <rect x="220" y="14" width="336" height="10" rx="2" fill="#e0a344"/>
+    <text x="562" y="23" fill="#e0a344" font-family="'IBM Plex Mono', Consolas, monospace" font-size="10">60.0%</text>
+    <rect x="220" y="26" width="196" height="10" rx="2" fill="#5e6670"/>
+    <text x="422" y="35" fill="#868d95" font-family="'IBM Plex Mono', Consolas, monospace" font-size="10">35.0%</text>
+  </g>
+
+  <!-- Row 4: FRAMES Arm B N=25 (100.0 / 52.0 / 44.0) -->
+  <g transform="translate(0, 220)">
+    <text x="28" y="18" fill="#eef1f2" font-family="'IBM Plex Mono', Consolas, monospace" font-size="11.5" font-weight="600">FRAMES Arm B</text>
+    <text x="28" y="33" fill="#868d95" font-family="'IBM Plex Mono', Consolas, monospace" font-size="9.5">N=25 abstention split</text>
+    <rect x="220" y="2" width="560" height="10" rx="2" fill="#4fd1c5"/>
+    <text x="786" y="11" fill="#4fd1c5" font-family="'IBM Plex Mono', Consolas, monospace" font-size="10" font-weight="600">100%</text>
+    <rect x="220" y="14" width="291" height="10" rx="2" fill="#e0a344"/>
+    <text x="517" y="23" fill="#e0a344" font-family="'IBM Plex Mono', Consolas, monospace" font-size="10">52.0%</text>
+    <rect x="220" y="26" width="246" height="10" rx="2" fill="#5e6670"/>
+    <text x="472" y="35" fill="#868d95" font-family="'IBM Plex Mono', Consolas, monospace" font-size="10">44.0%</text>
+  </g>
+
+  <text x="28" y="298" fill="#6e747b" font-family="'IBM Plex Mono', Consolas, monospace" font-size="9.5">Source: github.com/devy52/kalibrag README · Note: RGB info_integration remains harder (53.3% vs ragas 86.7%)</text>
+</svg>

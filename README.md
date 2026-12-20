@@ -57,6 +57,8 @@ For additional Ragas-backed RAG metrics on top of the built-in ones, see
 
 ## Benchmarks & Shadow Comparison
 
+![KalibRAG shadow benchmark ITT accuracy comparison against ragas and deepeval](docs/assets/kalibrag-benchmark.svg)
+
 All benchmark scores below are observed empirical measurements (`kalibrag v0.3.4` hardening + `LiteLLMJudge` `8192 -> 16384` auto-escalation), reported on full intent-to-treat (**ITT**) subsets unless labeled as matched completions (`Common`).
 
 ### Live `v0.3.4` Self-Audit & Shadow Comparison (`deepseek-v4p1-flash`)
