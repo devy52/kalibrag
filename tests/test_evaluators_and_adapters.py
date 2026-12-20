@@ -200,7 +200,15 @@ def test_kalibrag_package_alias_and_dataframe_latency():
         track="text_similarity",
         metrics=["exact_match"],
     )
-    assert kalibrag.__version__ == "0.3.6"
+    import pathlib
+    import re
+
+    pyproject_text = (pathlib.Path(__file__).resolve().parent.parent / "pyproject.toml").read_text(
+        encoding="utf-8"
+    )
+    match = re.search(r'^version\s*=\s*"([^"]+)"', pyproject_text, re.MULTILINE)
+    assert match is not None
+    assert kalibrag.__version__ == match.group(1)
     assert res.per_example[0]["scores"]["latency_ms"] is not None
     try:
         import pandas  # noqa: F401  # pyright: ignore[reportMissingImports]

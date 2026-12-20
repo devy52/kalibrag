@@ -30,8 +30,8 @@ flowchart LR
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **`v0.3.6`** *(current)* | Phase 0 | Freeze baseline inventory, hashes, and collect offered tester fixtures | — | `done` | `0.3.6` (`pyproject.toml`, `414 passed, 6 skipped`; remote CI/TestPyPI URLs unverified) |
 | **`v0.3.7`** | Phase 1 (1.1–1.4) | Threshold/`NaN`/`inf`/missing-score consistency, truncated-JSON reporting, claim extraction & verdict correctness, anti-inflation suite | `BF-001`, `BF-002`, `BF-003`, `BF-004`, `BF-005`, `BF-006`, `BF-012` | `done` | `v0.3.7` git tag (TestPyPI deferred) |
-| **`v0.3.8`** | Phases 2 & 3 | Optional `expected_points` coverage report table, SDK/API/CLI/error contracts, framework/HTTP/GraphRAG/dependency compatibility | `BF-011`, `BF-013` | `in_progress` | TBD |
-| **`v0.3.9`** | Phases 4 & 5 | `RunStore` header `judge_config`, concurrency/cache recovery, provider resilience, security/privacy audit, DX/docs/examples | `BF-008` | `pending` | TBD |
+| **`v0.3.8`** | Phases 2 & 3 | Optional `expected_points` coverage report table, SDK/API/CLI/error contracts, framework/HTTP/GraphRAG/dependency compatibility | `BF-011`, `BF-013` | `done` | `v0.3.8` git tag (TestPyPI deferred) |
+| **`v0.3.9`** | Phases 4 & 5 | `RunStore` header `judge_config`, concurrency/cache recovery, provider resilience, security/privacy audit, DX/docs/examples | `BF-008` | `in_progress` | TBD |
 | **`v0.4.0`** | Phase 6 | 12-cell cross-OS × Python 3.10–3.13 TestPyPI matrix, external beta sign-off, migration notes, SHA-256 provenance manifest | All shipped `BF-*` verified | `pending` | TBD |
 | **Post-`v0.4.0`** | Backlog | Deferred net-new metrics / low-urgency enhancements | `BF-007`, `BF-009`, `BF-010` | `deferred` | — |
 
@@ -51,9 +51,9 @@ flowchart LR
 | `BF-008` | `P3` | `v0.3.9` | 4.2 | `kalibrag/core/run_store.py` | `RunStore.save()` snapshot header contains redacted `judge_config` | `pending` | `open` |
 | `BF-009` | `P3` | Post-`v0.4.0` | Backlog | `kalibrag/evaluators/rag.py` | Deferred (new temporal contradiction taxonomy) | `deferred` | `open` |
 | `BF-010` | `P3` | Post-`v0.4.0` | Backlog | `kalibrag/evaluators/graph.py` | Deferred (new GraphRAG bridge-hop coverage metric) | `deferred` | `open` |
-| `BF-011` | `P2` | `v0.3.8` | 2.4 | `kalibrag/evaluators/rag.py`, `kalibrag/core/report.py` | Optional `metadata.expected_points` kept outside judge prompt | `pending` | `open` |
+| `BF-011` | `P2` | `v0.3.8` | 2.4 | `kalibrag/core/report.py` | `tests/test_v038_expected_points.py` (outside judge prompt & score invariant) | `done` | `fixed-local` |
 | `BF-012` | `P2` | `v0.3.7` | 1.4 | `kalibrag/core/report.py`, `tests/test_v037_beta_feedback.py` | 4-shape (+ truncated Row 2a) offline matrix; full Row 2b visual separation completes with `BF-011`/`BF-013` in `v0.3.8` | `done` | `fixed-local` |
-| `BF-013` | `P2` | `v0.3.8` | 2.4 | `kalibrag/core/report.py`, `tests/` | Optional per-point coverage table in `report.md` (GH `#2` repro) | `pending` | `open` |
+| `BF-013` | `P2` | `v0.3.8` | 2.4 | `kalibrag/core/report.py`, `tests/test_v038_expected_points.py` | Optional per-point coverage table in `report.md` (`omitted_from_answer` / `dropped_by_judge` / `failed_in_proof` / `hallucinated_in_proof` / `covered`) | `done` | `fixed-local` |
 
 ---
 
@@ -116,11 +116,14 @@ flowchart LR
     - [ ] Test invalid YAML, missing files, invalid metrics, bad config types, permission errors, interruption, path collisions, Windows paths, and machine-readable output/exit codes.
   - **2.3 Standardized Error Contracts**
     - [ ] Distinguish configuration, adapter, provider, judge, metric, persistence, and internal errors with actionable messages and zero secret leakage.
-  - **2.4 Optional Expected-Points Coverage Table — `BF-011` + `BF-013` (`P2`)** (`kalibrag/core/report.py`, `tests/`)
-    - [ ] Support optional `metadata.expected_points` + optional separate excerpt/claim mapping (`{"owner": {"excerpt": "...", "claim": null}}`).
-    - [ ] Enforce invariant: `expected_points` MUST stay outside the faithfulness judge prompt and MUST NOT alter faithfulness score computation.
-    - [ ] Render optional per-point coverage table in `report.md` so `1.0` rows with unchecked/dropped points are immediately visible.
-    - [ ] Pin `@shizhen-yi` GH `#2` offline repro fixture (`before-you-act`).
+  - **2.1–2.3 Public API, CLI & Error Audit** — `done`
+    - [x] Audited `tests/test_api.py`, `tests/test_config.py`, `tests/test_cli.py`, `tests/test_integration_reliability.py`, `tests/test_v036_reposage_feedback.py`, `tests/test_evaluators_and_adapters.py`, and `tests/test_graph_metrics.py`; caught and fixed hardcoded `kalibrag.__version__ == "0.3.6"` in `tests/test_evaluators_and_adapters.py` (now reads `pyproject.toml` dynamically).
+    - [x] Audited `kalibrag/adapters/http.py` URL scheme checks and header non-exposure in error paths.
+  - **2.4 Optional Expected-Points Coverage Table — `BF-011` + `BF-013` (`P2`)** (`kalibrag/core/report.py`, `tests/test_v038_expected_points.py`) — `done`
+    - [x] Support optional `metadata.expected_points` + optional separate excerpt/claim mapping (`metadata.expected_point_checks`).
+    - [x] Enforce invariant: `expected_points` stays strictly outside `rag.py` / judge prompts and never alters scores.
+    - [x] Render optional per-point coverage table in `report.md` + aggregate count of `1.0` faithfulness rows with missing/unmatched expected points.
+    - [x] Verified 4 distinct states (`omitted_from_answer`, `dropped_by_judge`, `failed_in_proof`, `hallucinated_in_proof`) + graceful degradation (`38 passed in 0.36s`, `pyright` `0 errors`).
   - **3.1–3.4 Integrations & Interoperability** (`kalibrag/adapters/`, `kalibrag/evaluators/graph.py`)
     - [ ] Validate real LangChain `Document`/retriever, LlamaIndex `Node`/`NodeWithScore`, and Haystack `Document`/pipeline integrations.
     - [ ] Audit `HttpAdapter` (multi-schema, auth/headers/env, proxy, timeouts, retries, rate limiting, malformed JSON, large responses, connection failures).
@@ -129,7 +132,7 @@ flowchart LR
 - **Acceptance Criteria**:
   - Predictable sync/async API and CLI exit codes; zero secret leakage in errors; `BF-011`/`BF-013` verified outside judge prompt; standard supported pipelines integrate without modifying KalibRAG internals.
 - **Tester Re-Verification Targets**: HF Discuss (`@BeeRosaDavis`), GitHub Issue `#2` (`@shizhen-yi`).
-- **Status**: `pending`
+- **Status**: `done` *(tagged `v0.3.8` and pushed to git; TestPyPI upload deferred; `pytest -q` `426 passed, 6 skipped in 13.76s`, `pyright` `0 errors`)*
 
 ---
 

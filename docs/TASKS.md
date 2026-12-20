@@ -4,8 +4,8 @@
 
 ## Current State / Next Step
 
-- **Current State**: `kalibrag v0.3.7` bumped locally (`pyproject.toml`, `kalibrag/__init__.py`, `CHANGELOG.md`, `ADR-011`, `dist/kalibrag-0.3.7*`) — TestPyPI upload intentionally deferred. Includes Phase 1.1 threshold consistency, `BF-001`–`BF-006`, and `BF-012` (`pytest -q`: `423 passed, 6 skipped`, `pyright`: `0 errors`).
-- **Next Step**: Continuing into **`v0.3.8`** — implement **`BF-011` + `BF-013`** (optional `metadata.expected_points` per-point coverage table in `report.md`, strictly outside judge prompt & score) per [BETA_FEEDBACK_IMPLEMENTATION.md](BETA_FEEDBACK_IMPLEMENTATION.md). Beta tester reports (`BF-001`–`BF-013`) are tracked in [BETA_FEEDBACK.md](BETA_FEEDBACK.md); `BF-007`, `BF-009`, and `BF-010` are deferred post-`v0.4.0`. On every future version bump: bump version, sync docs, rebuild `dist/` + audit bundle, delete old bundles/dists, and commit & push to `origin/main`.
+- **Current State**: `kalibrag v0.3.8` bumped (`pyproject.toml`, `kalibrag/__init__.py`, `CHANGELOG.md`, `dist/kalibrag-0.3.8*`; TestPyPI deferred). Includes `BF-011`, `BF-013`, Phase 2–3 audit, and dynamic version test fix (`pytest -q`: `426 passed, 6 skipped`, `pyright`: `0 errors`).
+- **Next Step**: Implement **`v0.3.9`** **`BF-008`** (`P3`: redacted `judge_config` + effective `temperature` in `RunStore` header) and Phases 4–5 per [BETA_FEEDBACK_IMPLEMENTATION.md](BETA_FEEDBACK_IMPLEMENTATION.md). Beta tester reports (`BF-001`–`BF-013`) are tracked in [BETA_FEEDBACK.md](BETA_FEEDBACK.md); `BF-007`, `BF-009`, and `BF-010` are deferred post-`v0.4.0`. On every future version bump: bump version, sync docs, rebuild `dist/` + audit bundle, delete old bundles/dists, and commit & push to `origin/main`.
 
 ---
 

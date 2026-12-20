@@ -20,9 +20,9 @@ Issues and feature requests collected from `v0.3.6` beta outreach threads for we
 | `BF-008` | `open` | `P3` | `v0.3.9` | r/Rag (`@Ok-Interaction9674`) | Record effective `temperature` / `judge_config` in `RunStore` run header alongside proofs | `kalibrag/core/run_store.py` |
 | `BF-009` | `open` | `P3` | Post-`v0.4.0` | r/Rag (`@Ok-Interaction9674`) | Split `contradiction_rate` between pure fabrication vs. stale/superseded context (temporal RAG) | `kalibrag/evaluators/rag.py` |
 | `BF-010` | `open` | `P3` | Post-`v0.4.0` | r/Rag (`@Ok-Interaction9674`) | Track entity-bridging hop coverage separately from direct lexical chunk recall | `kalibrag/evaluators/graph.py` |
-| `BF-011` | `open` | `P2` | `v0.3.8` | HF Discuss (`@BeeRosaDavis`) | Optional expected-points checklist in dataset `metadata` (outside judge prompt) to flag `1.0` scores missing key points | `kalibrag/evaluators/rag.py`, `kalibrag/core/report.py` |
+| `BF-011` | `fixed-local` | `P2` | `v0.3.8` | HF Discuss (`@BeeRosaDavis`) | Optional expected-points checklist in dataset `metadata` (outside judge prompt) to flag `1.0` scores missing key points | `kalibrag/core/report.py`, `tests/test_v038_expected_points.py` |
 | `BF-012` | `fixed-local` | `P2` | `v0.3.7` | HF Discuss (`@nootxlm`) | Add 4-shape report/regression test matrix separating omitted point, judge-dropped claim, wrong verdict, and hallucinated extra claim (`G4`) | `kalibrag/core/report.py`, `tests/test_v037_beta_feedback.py` |
-| `BF-013` | `open` | `P2` | `v0.3.8` | GitHub Issue [#2](https://github.com/devy52/kalibrag/issues/2) (`@shizhen-yi`) | Render optional per-point coverage table in `report.md` from `metadata.expected_points` + separate answer-excerpt/claim mapping (outside judge prompt) | `kalibrag/core/report.py`, `tests/` |
+| `BF-013` | `fixed-local` | `P2` | `v0.3.8` | GitHub Issue [#2](https://github.com/devy52/kalibrag/issues/2) (`@shizhen-yi`) | Render optional per-point coverage table in `report.md` from `metadata.expected_points` + separate answer-excerpt/claim mapping (outside judge prompt) | `kalibrag/core/report.py`, `tests/test_v038_expected_points.py` |
 
 ---
 

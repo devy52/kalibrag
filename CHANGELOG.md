@@ -3,6 +3,21 @@
 All notable changes to `kalibrag` are documented here. The project follows
 semantic versioning, with pre-1.0 behavior changes called out explicitly.
 
+## 0.3.8 (2026-12-20)
+
+### Added
+
+- **External Expected-Points Coverage Table — `BF-011`, `BF-013` (`kalibrag/core/report.py`, `tests/test_v038_expected_points.py`)**: Added optional `metadata["expected_points"]` and `metadata["expected_point_checks"]` rendering in `MarkdownReporter` (`**Expected-point coverage** *(external to judge prompt & score)*`) classifying each point into `covered`, `omitted_from_answer`, `dropped_by_judge`, `failed_in_proof`, or `hallucinated_in_proof` (`G4`), plus an aggregate header count for `1.0` faithfulness rows with gaps. Zero changes to `kalibrag/evaluators/rag.py` — guaranteed outside judge prompts and scores.
+
+### Fixed
+
+- **Dynamic Version Test Assertion (`tests/test_evaluators_and_adapters.py`)**: Replaced hardcoded `kalibrag.__version__ == "0.3.6"` with a dynamic check against `pyproject.toml`.
+
+### Verification
+
+- `pytest -q`: `426 passed, 6 skipped in 13.76s`; `pyright`: `0 errors, 0 warnings, 0 informations`.
+- `ruff` and `bandit` were not installed in the local `.venv` at tag time; TestPyPI package not yet published (git tag only).
+
 ## 0.3.7 (2026-12-20)
 
 ### Fixed

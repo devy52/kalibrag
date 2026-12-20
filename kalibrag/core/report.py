@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from datetime import datetime, timezone
 from html import escape
 from pathlib import Path
@@ -138,6 +139,128 @@ def _extract_recovered_proof_info(row: dict[str, Any]) -> Optional[int]:
             return total
         return 0
     return None
+
+
+def _extract_proof_dict(row: dict[str, Any]) -> Optional[dict[str, Any]]:
+    """Return the primary faithfulness proof dictionary from a row's metadata, if present."""
+    metadata = row.get("metadata")
+    if not isinstance(metadata, dict):
+        return None
+    proof = metadata.get("faithfulness_proof")
+    if isinstance(proof, dict):
+        return proof
+    for key, value in metadata.items():
+        if isinstance(key, str) and key.endswith(".faithfulness_proof") and isinstance(value, dict):
+            return value
+    return None
+
+
+_EP_STOPWORDS = {
+    "the", "and", "for", "with", "from", "that", "this", "are", "was", "were", "has", "have",
+}
+
+
+def _clean_md_cell(value: Any) -> str:
+    """Format an optional value as a safe single-line Markdown table cell."""
+    if value is None:
+        return "—"
+    text = " ".join(str(value).split()).replace("|", "\\|")
+    return text if text else "—"
+
+
+def _evaluate_expected_points(row: dict[str, Any]) -> Optional[list[dict[str, Any]]]:
+    """Compute external per-point coverage diagnostics from metadata without calling any judge.
+
+    Supports:
+    - ``metadata["expected_points"]``: list[str] of checklist labels.
+    - Optional ``metadata["expected_point_checks"]``: dict[label, {"excerpt", "claim", "verdict"}].
+    Never mutates scores or prompts (`BF-011` / `BF-013`).
+    """
+    metadata = row.get("metadata")
+    if not isinstance(metadata, dict):
+        return None
+    raw_points = metadata.get("expected_points")
+    if not isinstance(raw_points, list) or not raw_points:
+        return None
+    points = [str(p).strip() for p in raw_points if isinstance(p, str) and p.strip()]
+    if not points:
+        return None
+
+    raw_checks = metadata.get("expected_point_checks")
+    checks = raw_checks if isinstance(raw_checks, dict) else {}
+    answer_text = str(row.get("output") or "")
+    answer_lower = answer_text.lower()
+    proof = _extract_proof_dict(row)
+    claims = proof.get("claims", []) if isinstance(proof, dict) and isinstance(proof.get("claims"), list) else []
+
+    results: list[dict[str, Any]] = []
+    for point in points:
+        explicit = checks.get(point)
+        if isinstance(explicit, dict):
+            raw_excerpt = explicit.get("excerpt")
+            raw_claim = explicit.get("claim")
+            excerpt = str(raw_excerpt).strip() if isinstance(raw_excerpt, str) and raw_excerpt.strip() else None
+            claim_text = str(raw_claim).strip() if isinstance(raw_claim, str) and raw_claim.strip() else None
+            verdict = str(explicit.get("verdict") or "").strip().upper()
+            in_answer = excerpt is not None
+            in_proof = claim_text is not None
+        else:
+            point_tokens = [
+                tok
+                for tok in re.findall(r"\b[a-z0-9]+\b", point.lower())
+                if tok not in _EP_STOPWORDS and (len(tok) >= 3 or any(ch.isdigit() for ch in tok))
+            ]
+            if not point_tokens:
+                point_tokens = [point.lower()]
+            in_answer = all(tok in answer_lower for tok in point_tokens)
+            excerpt = point if in_answer else None
+            matched_claim: Optional[dict[str, Any]] = None
+            for c in claims:
+                if not isinstance(c, dict):
+                    continue
+                ct = str(c.get("claim") or "")
+                ct_lower = ct.lower()
+                if all(tok in ct_lower for tok in point_tokens):
+                    matched_claim = c
+                    break
+            in_proof = matched_claim is not None
+            claim_text = str(matched_claim.get("claim")).strip() if matched_claim and matched_claim.get("claim") else None
+            verdict = str(matched_claim.get("verdict") or "").strip().upper() if matched_claim else ""
+
+        if in_answer and in_proof:
+            status = "failed_in_proof" if verdict in ("UNGROUNDED", "CONTRADICTED") else "covered"
+        elif in_answer and not in_proof:
+            status = "dropped_by_judge"
+        elif not in_answer and in_proof:
+            status = "hallucinated_in_proof"
+        else:
+            status = "omitted_from_answer"
+
+        results.append(
+            {
+                "point": point,
+                "status": status,
+                "excerpt": excerpt,
+                "claim": claim_text,
+            }
+        )
+    return results
+
+
+def _row_has_perfect_faithfulness_with_gap(row: dict[str, Any], ep_rows: Optional[list[dict[str, Any]]]) -> bool:
+    if not ep_rows:
+        return False
+    scores = row.get("scores")
+    if not isinstance(scores, dict):
+        return False
+    faith = scores.get("faithfulness", scores.get("rag.faithfulness"))
+    if faith is None or isinstance(faith, bool):
+        return False
+    try:
+        is_perfect = float(faith) == 1.0
+    except (TypeError, ValueError):
+        return False
+    return is_perfect and any(item["status"] != "covered" for item in ep_rows)
 
 
 def _format_metric_value(name: str, value: float) -> str:
@@ -382,6 +505,14 @@ class MarkdownReporter(BaseReporter):
         recovered_count = sum(1 for r in results if _extract_recovered_proof_info(r) is not None)
         if recovered_count:
             lines.append(f"- **Recovered proofs (truncated JSON):** {recovered_count} / {n}")
+        ep_by_row = [_evaluate_expected_points(r) for r in results]
+        ep_gap_count = sum(
+            1 for r, ep in zip(results, ep_by_row) if _row_has_perfect_faithfulness_with_gap(r, ep)
+        )
+        if ep_gap_count:
+            lines.append(
+                f"- **Perfect faithfulness with missing/unmatched expected points:** {ep_gap_count} / {n}"
+            )
         cache_stats = run_info.get("cache_stats")
         if cache_stats:
             lines.append(
@@ -536,6 +667,21 @@ class MarkdownReporter(BaseReporter):
                     f"> ⚠️ **Recovered from incomplete JSON** — "
                     f"{recovered_claims} claim(s) available for inspection."
                 )
+                lines.append("")
+
+            ep_rows = ep_by_row[i - 1]
+            if ep_rows:
+                lines.append("**Expected-point coverage** *(external to judge prompt & score)*:")
+                lines.append("")
+                lines.append("| Expected point | Status | Answer excerpt | Proof claim |")
+                lines.append("|---|---|---|---|")
+                for item in ep_rows:
+                    lines.append(
+                        f"| {_clean_md_cell(item['point'])} "
+                        f"| `{item['status']}` "
+                        f"| {_clean_md_cell(item['excerpt'])} "
+                        f"| {_clean_md_cell(item['claim'])} |"
+                    )
                 lines.append("")
 
             if metric_names:
