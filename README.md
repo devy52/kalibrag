@@ -52,6 +52,8 @@ kalibrag --help
 kalibrag run --config examples/rag_example/config.yaml
 ```
 
+![kalibrag v0.3.6 zero-key CLI demo](docs/assets/kalibrag-demo.gif)
+
 For additional Ragas-backed RAG metrics on top of the built-in ones, see
 [Optional: Ragas-backed evaluator](#optional-ragas-backed-rag-evaluator).
 
