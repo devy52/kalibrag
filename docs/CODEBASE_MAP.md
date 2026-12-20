@@ -77,6 +77,6 @@ kalibrag/
 │       ├── dummy_judge.py              # Deterministic hash pseudo-scorer for offline testing
 │       ├── ensemble_judge.py           # EnsembleJudge + Cohen's kappa & Krippendorff's alpha
 │       └── litellm_judge.py            # LiteLLMJudge (`temperature=0.0`, `8192 -> 16384` thinking escalation, JSON salvage, scoring modes)
-├── docs/                               # Canonical Python library documentation suite
+├── docs/                               # Canonical Python library documentation suite (including living `BETA_FEEDBACK.md` triage log & `BETA_FEEDBACK_IMPLEMENTATION.md` phased plan)
 └── tests/                              # Unit, integration, metric-correctness, operational-resilience, telemetry-threshold, & release suites (`test_v034_hardening.py`, `test_v035_beta_readiness.py`, `test_v036_telemetry_thresholds.py`, `test_v036_reposage_feedback.py`, `test_integration_reliability.py`, `test_metric_correctness.py`, `test_operational_resilience.py`)
 ```

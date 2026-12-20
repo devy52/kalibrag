@@ -1,0 +1,109 @@
+# BETA_FEEDBACK.md — Weekly Beta Tester Issue Tracker
+
+> **Canonical Navigation**: [Root README](../README.md) | [Docs Hub](README.md) | [PRD](PRD.md) | [TRD](TRD.md) | [ARCHITECTURE](ARCHITECTURE.md) | [DESIGN](DESIGN.md) | [FLOWS](FLOWS.md) | [ONTOLOGY](ONTOLOGY.md) | [GUARDRAILS](GUARDRAILS.md) | [CODEBASE_MAP](CODEBASE_MAP.md) | [DECISIONS](DECISIONS.md) | [TASKS](TASKS.md) | [TESTS-INSTRUCTIONS](TESTS-INSTRUCTIONS.md) | [VALIDATION_PLAN](VALIDATION_PLAN.md) | [BETA_FEEDBACK](BETA_FEEDBACK.md) | [BETA_FEEDBACK_IMPLEMENTATION](BETA_FEEDBACK_IMPLEMENTATION.md)
+
+## Triage Summary
+
+Living tracker paired with [BETA_FEEDBACK_IMPLEMENTATION.md](BETA_FEEDBACK_IMPLEMENTATION.md). Update both files in the same change when items are triaged, implemented, verified, or deferred.
+
+Issues and feature requests collected from `v0.3.6` beta outreach threads for weekly review and prioritization.
+
+| ID | Status | Priority | Target Version | Source | Summary | Target Area |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `BF-001` | `open` | `P1` | `v0.3.7` | HF Discuss (`@John6666`) | Surface `salvaged_from_truncated_json` + claim count in `report.md` and run summary | `kalibrag/core/report.py`, `tests/` |
+| `BF-002` | `open` | `P2` | `v0.3.7` | HF Discuss (`@John6666`) | Tighten `CONTRADICTED` vs `UNGROUNDED` distinction for explicit conflicts/version mismatches | `kalibrag/evaluators/rag.py`, `kalibrag/judges/litellm_judge.py` |
+| `BF-003` | `open` | `P2` | `v0.3.7` | HF Discuss (`@John6666`) | Prevent claim extraction from inventing claims answered by context but omitted from candidate answer (`G4`) | `kalibrag/evaluators/rag.py` |
+| `BF-004` | `open` | `P2` | `v0.3.7` | HF Discuss (`@John6666`) | Preserve conditional assumptions in claim extraction/grading (MEMERAG `query_id 439`) | `kalibrag/evaluators/rag.py` |
+| `BF-005` | `open` | `P2` | `v0.3.7` | HF Discuss (`@John6666`) | Keep `evidence_quote: null` (or separate answer span) on abstentions with empty/unrelated context | `kalibrag/evaluators/rag.py` |
+| `BF-006` | `open` | `P2` | `v0.3.7` | r/LangChain (`@nickzoomer`, `@Subject_Drummer_4961`) | Decouple claim extraction from context + add deterministic modality/qualifier checks & 16-pair regression fixtures | `kalibrag/evaluators/rag.py`, `tests/test_metric_correctness.py` |
+| `BF-007` | `open` | `P2` | Post-`v0.4.0` | r/LangChain (`@nickzoomer`, `@Subject_Drummer_4961`) | Support multi-run judge variance / "within noise" band in `kalibrag diff` / `compare` | `kalibrag/core/regression.py`, `kalibrag/cli.py` |
+| `BF-008` | `open` | `P3` | `v0.3.9` | r/Rag (`@Ok-Interaction9674`) | Record effective `temperature` / `judge_config` in `RunStore` run header alongside proofs | `kalibrag/core/run_store.py` |
+| `BF-009` | `open` | `P3` | Post-`v0.4.0` | r/Rag (`@Ok-Interaction9674`) | Split `contradiction_rate` between pure fabrication vs. stale/superseded context (temporal RAG) | `kalibrag/evaluators/rag.py` |
+| `BF-010` | `open` | `P3` | Post-`v0.4.0` | r/Rag (`@Ok-Interaction9674`) | Track entity-bridging hop coverage separately from direct lexical chunk recall | `kalibrag/evaluators/graph.py` |
+| `BF-011` | `open` | `P2` | `v0.3.8` | HF Discuss (`@BeeRosaDavis`) | Optional expected-points checklist in dataset `metadata` (outside judge prompt) to flag `1.0` scores missing key points | `kalibrag/evaluators/rag.py`, `kalibrag/core/report.py` |
+| `BF-012` | `open` | `P2` | `v0.3.7` | HF Discuss (`@nootxlm`) | Add 4-shape report/regression test matrix separating omitted point, judge-dropped claim, wrong verdict, and hallucinated extra claim (`G4`) | `kalibrag/core/report.py`, `tests/` |
+| `BF-013` | `open` | `P2` | `v0.3.8` | GitHub Issue [#2](https://github.com/devy52/kalibrag/issues/2) (`@shizhen-yi`) | Render optional per-point coverage table in `report.md` from `metadata.expected_points` + separate answer-excerpt/claim mapping (outside judge prompt) | `kalibrag/core/report.py`, `tests/` |
+
+---
+
+## Detailed Issue Log
+
+### `BF-001` — Surface `salvaged_from_truncated_json` in `report.md` & Run Summary
+- **Source:** [HF Discuss #193807/2](https://discuss.huggingface.co/t/beta-testers-wanted-kalibrag-v0-3-6-testpypi-claim-level-rag-graphrag-evaluation-cross-framework-comparison/193807/2) (`@John6666`, 2026-12-15)
+- **Observed Behavior:** When a judge response is truncated mid-second-claim (`max_tokens=64` on a 2-claim answer), `_parse_proof_payload` salvages the first `SUPPORTED` claim, sets `salvaged_from_truncated_json: true` in `metadata.faithfulness_proof`, and scores `1.0` (`Pass` / `healthy`). `report.md` does not display the recovery flag, making truncated partial proofs indistinguishable from complete judgments.
+- **Requested Change:**
+  - Display `"Recovered from incomplete JSON"` and `"N claim(s) available for inspection"` (without an implied denominator) next to affected rows in `report.md`.
+  - Show the count of recovered rows in the aggregate run summary.
+  - Add a pinned two-cut-point offline regression test (one cut before the second verdict, one cut after the second verdict, plus full response).
+
+### `BF-002` — `CONTRADICTED` vs. `UNGROUNDED` Verdict Drift on Explicit Conflicts
+- **Source:** [HF Discuss #193807/2](https://discuss.huggingface.co/t/beta-testers-wanted-kalibrag-v0-3-6-testpypi-claim-level-rag-graphrag-evaluation-cross-framework-comparison/193807/2) (`@John6666`, 2026-12-15)
+- **Observed Behavior:** Using `Qwen3-4B-Instruct-2507` GGUF, direct contradictions (e.g., `"A receipt is not required"` vs. `"A receipt is required"`, `"Go 1.22.0"` vs. `"Go 1.23.0"`) were described as contradictions in `reasoning` but emitted as `UNGROUNDED` with `evidence_quote: null`, shifting `strict` faithfulness from `0.125` to `0.225` and omitting them from contradiction-filtered diagnostics.
+- **Requested Change:** Tighten prompt/examples for `CONTRADICTED` vs. `UNGROUNDED` while keeping missing-evidence controls (`G3`) as `UNGROUNDED`.
+
+### `BF-003` — Claim Extraction Attributing Unstated Context Claims to the Answer (`G4`)
+- **Source:** [HF Discuss #193807/2](https://discuss.huggingface.co/t/beta-testers-wanted-kalibrag-v0-3-6-testpypi-claim-level-rag-graphrag-evaluation-cross-framework-comparison/193807/2) (`@John6666`, 2026-12-15)
+- **Observed Behavior:** On a partial answer (`"It removes every entry."`) to a two-part question, the judge extracted two claims—including `"sync.Map.Clear was introduced in Go 1.23.0"` from the context/question—and scored `1.0`.
+- **Requested Change:** Ensure claim extraction only extracts assertions actually made by the candidate answer (using the question only for coreference resolution), and add `G4`-style regression cases.
+
+### `BF-004` — Dropped Hypothetical / Conditional Qualifiers Graded as `SUPPORTED` (MEMERAG `439`)
+- **Source:** [HF Discuss #193807/2](https://discuss.huggingface.co/t/beta-testers-wanted-kalibrag-v0-3-6-testpypi-claim-level-rag-graphrag-evaluation-cross-framework-comparison/193807/2) (`@John6666`, 2026-12-15)
+- **Observed Behavior:** On MEMERAG English `query_id 439`, the answer stated `2.4 AU` without carrying over the passage's hypothetical greenhouse-gas assumption. Human label was `Not Supported` (`Wrong reasoning`), while the judge scored `1.0` (`SUPPORTED`) and restored the condition in its reasoning.
+- **Requested Change:** Add paired conditional vs. unqualified answer fixtures to test extraction/verdict sensitivity to dropped conditions.
+
+### `BF-005` — Abstention `evidence_quote` Quoting Candidate Answer on Empty/Unrelated Context
+- **Source:** [HF Discuss #193807/2](https://discuss.huggingface.co/t/beta-testers-wanted-kalibrag-v0-3-6-testpypi-claim-level-rag-graphrag-evaluation-cross-framework-comparison/193807/2) (`@John6666`, 2026-12-15)
+- **Observed Behavior:** When the candidate abstained (`"I cannot determine this from the supplied context."`) against empty or unrelated context, the judge put the candidate's abstention sentence in `evidence_quote`.
+- **Requested Change:** Keep `evidence_quote: null` for abstentions when no retrieved passage is cited (or separate answer span from context quote) so whitespace quote-matching checks remain clean.
+
+### `BF-006` — Qualifier-Swap Regression Fixtures & Context Leakage in Claim Extraction
+- **Source:** [r/LangChain `1yl1z9c`](https://www.reddit.com/r/LangChain/comments/1yl1z9c/looking_for_early_adopters_to_stresstest_kalibrag/) (`@nickzoomer`, `@Subject_Drummer_4961`, 2026-12-15 & 2026-12-16)
+- **Observed Behavior:**
+  - Follow-up test (2026-12-16): `@nickzoomer` ran **16 single-qualifier swap pairs × 3 runs** on local `Qwen 4B` at `temperature=0`.
+  - Numbers, hard negation, and `"in Q3"` vs. `"by Q3"` were caught every time (no false fails on faithful answers).
+  - **10 of 16 qualifier swaps scored `1.0` on all 3 runs**: `before`/`on` deadlines, `may` → `will`, `must` → `should`, and all 4 deleted-condition cases (e.g., removing `"if the manager approves"` still scored `1.0`).
+  - **Root cause in proofs:** During extraction, the judge rewrites the candidate's claim back into the context's wording (restoring deleted conditions/modalities) before grading it—so the grader evaluates a sentence the answer never actually said.
+- **Requested Change:**
+  - Pin `@nickzoomer`'s 16-pair fixture file (offered in thread) as regression tests.
+  - Evaluate decoupling claim extraction (answer-only, no context visible) from claim verification (against context).
+  - Add lightweight deterministic modality/qualifier-flip diagnostics (`may`/`will`, `must`/`should`, `before`/`on`).
+
+### `BF-007` — Multi-Run Judge Variance & "Within Noise" Band in `detect_regressions`
+- **Source:** [r/LangChain `1yl1z9c`](https://www.reddit.com/r/LangChain/comments/1yl1z9c/looking_for_early_adopters_to_stresstest_kalibrag/) (`@nickzoomer`, `@Subject_Drummer_4961`, 2026-12-15 & 2026-12-16)
+- **Observed Behavior:** `detect_regressions()` compares single-run scores against a fixed `threshold` (default `0.1`), which cannot distinguish small sampling/judge noise (e.g. `0.03`) from real regressions on LLM-judged metrics. *(Update 2026-12-16: `@nickzoomer` noted 0 run-to-run variance across 3 runs at `temperature=0` on local `Qwen 4B`, confirming `BF-006` misses are deterministic rather than sampling noise.)*
+- **Requested Change:** Evaluate optional multi-run repeats, mean/variance reporting, and a "within noise" band for LLM-judged regression diffs.
+
+### `BF-008` — Record Effective `temperature` / `judge_config` in `RunStore` Header
+- **Source:** [r/Rag `1ykoows`](https://www.reddit.com/r/Rag/comments/1ykoows/looking_for_early_adopters_to_stresstest_kalibrag/) (`@Ok-Interaction9674`, 2026-12-14)
+- **Observed Behavior:** `RunStore.save()` persists `per_example` (including `faithfulness_proof` claims/verdicts) and `judge_usage`, but does not explicitly include `judge_config` (such as `temperature`) in the top-level run snapshot header.
+- **Requested Change:** Include `judge_config` (with sensitive keys redacted) in `RunStore.save()` payloads.
+
+### `BF-009` — Split `contradiction_rate` into Pure Fabrication vs. Stale/Superseded Context
+- **Source:** [r/Rag `1ykoows`](https://www.reddit.com/r/Rag/comments/1ykoows/looking_for_early_adopters_to_stresstest_kalibrag/) (`@Ok-Interaction9674`, 2026-12-14)
+- **Observed Behavior:** Temporal RAG systems can cite superseded chunks/edges that a context-local faithfulness judge scores `1.0` or lumps into generic `CONTRADICTED`.
+- **Requested Change:** Explore optional temporal/superseded-context contradiction breakdown for temporal RAG evaluations.
+
+### `BF-010` — Separate Entity-Bridging Hop Coverage from Direct Lexical Chunk Recall
+- **Source:** [r/Rag `1ykoows`](https://www.reddit.com/r/Rag/comments/1ykoows/looking_for_early_adopters_to_stresstest_kalibrag/) (`@Ok-Interaction9674`, 2026-12-14)
+- **Observed Behavior:** In GraphRAG, missing bridge edges can be masked by healthy direct lexical chunk recall.
+- **Requested Change:** Explore separate bridge-hop vs. direct-chunk retrieval coverage diagnostics in `GraphEvaluator`.
+
+### `BF-011` — Optional Expected-Points Checklist Outside the Faithfulness Judge Prompt
+- **Source:** [HF Discuss #193807/4](https://discuss.huggingface.co/t/beta-testers-wanted-kalibrag-v0-3-6-testpypi-claim-level-rag-graphrag-evaluation-cross-framework-comparison/193807/4) (`@BeeRosaDavis`, 2026-12-18)
+- **Observed Behavior:** Because faithfulness grades only claims extracted from the candidate answer, silent omissions (or truncated-JSON drops as in `BF-001`) can still score `1.0`.
+- **Requested Change:** Add an optional expected-points checklist in dataset `metadata` (e.g., `["return window", "receipt requirement"]`), kept outside the faithfulness judge's prompt, and report which items were addressed vs. checked so users can filter for `1.0` scores with unchecked items.
+
+### `BF-012` — 4-Shape Failure-Separation Test Matrix (`BF-001` / `BF-003` / `BF-011`)
+- **Source:** [HF Discuss #193807/6](https://discuss.huggingface.co/t/beta-testers-wanted-kalibrag-v0-3-6-testpypi-claim-level-rag-graphrag-evaluation-cross-framework-comparison/193807/6) & [#193807/7](https://discuss.huggingface.co/t/beta-testers-wanted-kalibrag-v0-3-6-testpypi-claim-level-rag-graphrag-evaluation-cross-framework-comparison/193807/7) (`@nootxlm`, 2026-12-19 & 2026-12-20)
+- **Observed Behavior:**
+  - `@nootxlm` ran the 3-row test (`test_omission.py`) against `kalibrag 0.3.6` using a 5-point returns policy + fixed judge replies via the LiteLLM seam (5-point checklist kept in `metadata`, confirmed absent from every judge prompt):
+    - **Row 1 (answer omits refund point):** `strict=1.000`, `proportional=1.000`.
+    - **Row 2 (answer states all 5, judge drops sale-items claim):** `strict=1.000`, `proportional=1.000` (4 claims in proof). **Identical to Row 1 in every score** in `report.md`; only lining the proof up against the external checklist separates them.
+    - **Row 3 (answer states all 5, judge marks refund `CONTRADICTED`):** `strict=0.200`, `proportional=0.800`, `contradiction_rate=0.200` (separates cleanly in the report on its own).
+  - Offered to share `test_omission.py` as a reference/fixture.
+- **Requested Change:** Build a 4-row offline fixture (Rows 1–3 + `G4` reverse-direction control) verifying that `report.md` renders distinct row statuses/labels rather than pooling Rows 1 & 2 into identical `1.000` entries.
+
+### `BF-013` — Per-Point Coverage Table in `report.md` (`expected_points` + Annotated Excerpt/Claim Map)
+- **Source:** [GitHub Issue #2](https://github.com/devy52/kalibrag/issues/2) (`@shizhen-yi`, 2026-12-19) — directly references [HF Discuss #193807/5](https://discuss.huggingface.co/t/beta-testers-wanted-kalibrag-v0-3-6-testpypi-claim-level-rag-graphrag-evaluation-cross-framework-comparison/193807/5) (reply to `@BeeRosaDavis`).
+- **Observed Behavior:** Tested `0.3.6` (`02a06e59`) on Python 3.13.15 / macOS arm64 with static adapter + recorded judge + 5-row synthetic owner/destination fixture (`metadata.expected_points = ["destination", "owner"]`). 4 of 5 rows scored `1.0` (`healthy`) including: answer omitted owner + proof absent, answer named owner + proof absent, and answer omitted owner + proof claimed supported owner (G4-like). `expected_points` survived in metadata but rendered no coverage section in `report.md`.
+- **Requested Change:** Add an optional per-point coverage table in `report.md` using `metadata.expected_points` and an optional separate mapping (`{"owner": {"excerpt": "...", "claim": null}}`) kept outside the judge prompt and faithfulness score. Includes a full offline repro snippet and linked fixture (`shizhen-yi/before-you-act`).

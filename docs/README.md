@@ -23,6 +23,8 @@ Documentation for `kalibrag`, a `pip`-installable Python evaluation library, CLI
 | [**TASKS**](TASKS.md) | Active handoff state (`v0.3.2`–`v0.3.6` release workstreams) |
 | [**TESTS-INSTRUCTIONS**](TESTS-INSTRUCTIONS.md) | Local test, coverage, `pyright`, and build verification commands |
 | [**VALIDATION_PLAN**](VALIDATION_PLAN.md) | Meta-evaluation and regression verification plan |
+| [**BETA_FEEDBACK**](BETA_FEEDBACK.md) | Living beta tester issue triage log (`BF-001`–`BF-013`) |
+| [**BETA_FEEDBACK_IMPLEMENTATION**](BETA_FEEDBACK_IMPLEMENTATION.md) | Living phased implementation plan (`v0.3.6` → `v0.3.7` → `v0.3.8` → `v0.3.9` → `v0.4.0`) |
 
 ---
 
