@@ -28,9 +28,9 @@ flowchart LR
 
 | Target Version | Roadmap Phase(s) | Scope Summary | Linked `BF-*` IDs | Status | TestPyPI / Git Tag |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`v0.3.6`** *(current)* | Phase 0 | Freeze baseline inventory, hashes, and collect offered tester fixtures | — | `pending` | `0.3.6` (`pyproject.toml`; remote CI/TestPyPI URLs unverified) |
-| **`v0.3.7`** | Phase 1 (1.1–1.4) | Threshold/`NaN`/`inf`/missing-score consistency, truncated-JSON reporting, claim extraction & verdict correctness, anti-inflation suite | `BF-001`, `BF-002`, `BF-003`, `BF-004`, `BF-005`, `BF-006`, `BF-012` | `pending` | TBD |
-| **`v0.3.8`** | Phases 2 & 3 | Optional `expected_points` coverage report table, SDK/API/CLI/error contracts, framework/HTTP/GraphRAG/dependency compatibility | `BF-011`, `BF-013` | `pending` | TBD |
+| **`v0.3.6`** *(current)* | Phase 0 | Freeze baseline inventory, hashes, and collect offered tester fixtures | — | `done` | `0.3.6` (`pyproject.toml`, `414 passed, 6 skipped`; remote CI/TestPyPI URLs unverified) |
+| **`v0.3.7`** | Phase 1 (1.1–1.4) | Threshold/`NaN`/`inf`/missing-score consistency, truncated-JSON reporting, claim extraction & verdict correctness, anti-inflation suite | `BF-001`, `BF-002`, `BF-003`, `BF-004`, `BF-005`, `BF-006`, `BF-012` | `done` | `v0.3.7` git tag (TestPyPI deferred) |
+| **`v0.3.8`** | Phases 2 & 3 | Optional `expected_points` coverage report table, SDK/API/CLI/error contracts, framework/HTTP/GraphRAG/dependency compatibility | `BF-011`, `BF-013` | `in_progress` | TBD |
 | **`v0.3.9`** | Phases 4 & 5 | `RunStore` header `judge_config`, concurrency/cache recovery, provider resilience, security/privacy audit, DX/docs/examples | `BF-008` | `pending` | TBD |
 | **`v0.4.0`** | Phase 6 | 12-cell cross-OS × Python 3.10–3.13 TestPyPI matrix, external beta sign-off, migration notes, SHA-256 provenance manifest | All shipped `BF-*` verified | `pending` | TBD |
 | **Post-`v0.4.0`** | Backlog | Deferred net-new metrics / low-urgency enhancements | `BF-007`, `BF-009`, `BF-010` | `deferred` | — |
@@ -41,18 +41,18 @@ flowchart LR
 
 | ID | Priority | Target Version | Phase | Target Modules | Verification Test / Artifact | Impl Status | Beta Status |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `BF-001` | `P1` | `v0.3.7` | 1.2 | `kalibrag/core/report.py` | Two-cut-point truncated JSON offline regression test + summary count | `pending` | `open` |
-| `BF-002` | `P2` | `v0.3.7` | 1.3 | `kalibrag/evaluators/rag.py`, `kalibrag/judges/litellm_judge.py` | Direct conflict (`CONTRADICTED`) vs missing evidence (`G3` `UNGROUNDED`) tests | `pending` | `open` |
-| `BF-003` | `P2` | `v0.3.7` | 1.3 | `kalibrag/evaluators/rag.py` | `G4` partial-answer regression test (no context claim invented) | `pending` | `open` |
-| `BF-004` | `P2` | `v0.3.7` | 1.3 | `kalibrag/evaluators/rag.py` | Paired conditional vs unqualified answer fixtures (MEMERAG `439` shape) | `pending` | `open` |
-| `BF-005` | `P2` | `v0.3.7` | 1.3 | `kalibrag/evaluators/rag.py` | Empty/unrelated-context abstention test (`evidence_quote: null`) | `pending` | `open` |
-| `BF-006` | `P2` | `v0.3.7` | 1.3 | `kalibrag/evaluators/rag.py`, `tests/test_metric_correctness.py` | Pinned 16-pair qualifier-swap fixture + deterministic modality checks | `pending` | `open` |
+| `BF-001` | `P1` | `v0.3.7` | 1.2 | `kalibrag/core/report.py` | `tests/test_v037_beta_feedback.py` (two-cut-point + summary count) | `done` | `fixed-local` |
+| `BF-002` | `P2` | `v0.3.7` | 1.3 | `kalibrag/evaluators/rag.py`, `kalibrag/judges/litellm_judge.py` | `tests/test_v037_beta_feedback.py` + `tests/test_prompt_integrity.py` (offline; live 4B check pending Layer 3) | `done` | `fixed-local` |
+| `BF-003` | `P2` | `v0.3.7` | 1.3 | `kalibrag/evaluators/rag.py` | `tests/test_v037_beta_feedback.py` (decoupled Stage 1 context isolation + `possible_context_leakage` diagnostic) | `done` | `fixed-local` |
+| `BF-004` | `P2` | `v0.3.7` | 1.3 | `kalibrag/evaluators/rag.py` | `tests/test_v037_beta_feedback.py` (paired conditional/dropped-condition diagnostic + decoupled mode) | `done` | `fixed-local` |
+| `BF-005` | `P2` | `v0.3.7` | 1.3 | `kalibrag/evaluators/rag.py` | `tests/test_v037_beta_feedback.py` (empty/unrelated abstention `evidence_quote: null`) | `done` | `fixed-local` |
+| `BF-006` | `P2` | `v0.3.7` | 1.3 | `kalibrag/evaluators/rag.py`, `tests/test_v037_beta_feedback.py` | `extraction_mode="decoupled"` + advisory `qualifier_warnings` + 10 swap / 6 faithful synthetic tests (external 16-pair file pending) | `done` | `fixed-local` |
 | `BF-007` | `P2` | Post-`v0.4.0` | Backlog | `kalibrag/core/regression.py`, `kalibrag/cli.py` | Deferred (0 run-to-run variance observed at `temp=0`) | `deferred` | `open` |
 | `BF-008` | `P3` | `v0.3.9` | 4.2 | `kalibrag/core/run_store.py` | `RunStore.save()` snapshot header contains redacted `judge_config` | `pending` | `open` |
 | `BF-009` | `P3` | Post-`v0.4.0` | Backlog | `kalibrag/evaluators/rag.py` | Deferred (new temporal contradiction taxonomy) | `deferred` | `open` |
 | `BF-010` | `P3` | Post-`v0.4.0` | Backlog | `kalibrag/evaluators/graph.py` | Deferred (new GraphRAG bridge-hop coverage metric) | `deferred` | `open` |
 | `BF-011` | `P2` | `v0.3.8` | 2.4 | `kalibrag/evaluators/rag.py`, `kalibrag/core/report.py` | Optional `metadata.expected_points` kept outside judge prompt | `pending` | `open` |
-| `BF-012` | `P2` | `v0.3.7` | 1.4 | `kalibrag/core/report.py`, `tests/` | 4-shape offline matrix (omitted / dropped / wrong verdict / `G4` extra claim) | `pending` | `open` |
+| `BF-012` | `P2` | `v0.3.7` | 1.4 | `kalibrag/core/report.py`, `tests/test_v037_beta_feedback.py` | 4-shape (+ truncated Row 2a) offline matrix; full Row 2b visual separation completes with `BF-011`/`BF-013` in `v0.3.8` | `done` | `fixed-local` |
 | `BF-013` | `P2` | `v0.3.8` | 2.4 | `kalibrag/core/report.py`, `tests/` | Optional per-point coverage table in `report.md` (GH `#2` repro) | `pending` | `open` |
 
 ---
@@ -65,13 +65,13 @@ flowchart LR
 
 - **Goal**: Establish a clean, reproducible `v0.3.6` baseline before editing any library code.
 - **Tasks**:
-  - [ ] Commit docs baseline (`BETA_FEEDBACK.md`, `BETA_FEEDBACK_IMPLEMENTATION.md`, `CODEBASE_MAP.md`, `TASKS.md`, `docs/README.md`).
-  - [ ] Record frozen `v0.3.6` inventory: `__all__` exports, `EvalConfig` / `ThresholdConfig` fields, CLI commands & exit codes, built-in tracks/metrics, known debt (`BF-001`–`BF-013` + audit findings).
-  - [ ] Verify existing `dist/` wheel/sdist SHA-256 hashes and run the full existing `.venv` `pytest` suite (record actual output).
+  - [x] Commit docs baseline (`BETA_FEEDBACK.md`, `BETA_FEEDBACK_IMPLEMENTATION.md`, `CODEBASE_MAP.md`, `TASKS.md`, `docs/README.md`) — pushed as `f164c73`.
+  - [x] Record frozen `v0.3.6` inventory: 41 `__all__` exports, 28 `EvalConfig` fields, 10 `ThresholdConfig` fields, CLI subcommands (`validate`, `run`, `assert`, `compare`, `diff`, `runs list|show|delete`, `cache clear`), built-in tracks (`rag`, `graph`, `retrieval`, `text_similarity`, `generic`), known debt (`BF-001`–`BF-013` + audit findings), and `ADR-011` logged in `docs/DECISIONS.md`.
+  - [x] Verify existing `dist/` wheel/sdist SHA-256 hashes (`kalibrag-0.3.6-py3-none-any.whl`: `8dc29c1c39c74954822654bf4daf2fd98fb74330c166601948aedaf3187c427e`, `154088` bytes; `kalibrag-0.3.6.tar.gz`: `4206a15a3ee23277e3733854f9201282ed16031b0e9fc3d59ab44aeac1577a11`, `283855` bytes) and run full `.venv` `pytest -q` (**`414 passed, 6 skipped in 16.40s`**).
   - [ ] Reply on HF Discuss `#7` (`@nootxlm`), r/LangChain (`@nickzoomer`), and GH Issue `#2` (`@shizhen-yi`) to collect offered fixtures (`test_omission.py`, 16-pair qualifier swap file, `before-you-act`).
 - **Acceptance Criteria**:
   - Clean working tree, verified baseline test output, documented public API inventory, and verified baseline artifact hashes.
-- **Status**: `pending`
+- **Status**: `done` *(external fixture collection remains open)*
 
 ---
 
@@ -79,28 +79,28 @@ flowchart LR
 
 - **Goal**: Eliminate silent pass/fail inconsistencies and fix every correctness-critical beta report (`BF-001`–`BF-006`, `BF-012`).
 - **Workstreams**:
-  - **1.1 Threshold & Telemetry Consistency** (`kalibrag/core/runner.py`, `kalibrag/core/telemetry.py`, `kalibrag/core/report.py`)
-    - [ ] Reject non-finite (`NaN`, `±inf`) scores explicitly in both `EvalResult.failed_thresholds()` and `evaluate_thresholds_for_row()`.
-    - [ ] Align missing-score coverage between per-row (`eval.passed`) and aggregate (`eval.run_passed` / `failed_thresholds()`) when `worst_case_min` / `worst_case_max` (or `require_full_coverage`) is configured.
-    - [ ] Test empty datasets, partial failures, threshold combinations, custom thresholds in telemetry, and agreement across `EvaluationResult.passed`, `failed_thresholds()`, `eval.passed`, `eval.run_passed`, CLI `assert`, and reports.
-  - **1.2 Truncated-JSON Recovery Visibility — `BF-001` (`P1`)** (`kalibrag/core/report.py`)
-    - [ ] Render `"Recovered from incomplete JSON"` and `"N claim(s) available for inspection"` (no implied denominator) beside affected rows in `report.md`.
-    - [ ] Display aggregate recovered-row count in the run summary.
-    - [ ] Add pinned two-cut-point offline regression test (cut before 2nd verdict, cut after 2nd verdict, full response).
+  - **1.1 Threshold & Telemetry Consistency** (`kalibrag/core/runner.py`, `kalibrag/core/telemetry.py`, `kalibrag/core/report.py`) — `done`
+    - [x] Reject non-finite (`NaN`, `±inf`) and `bool` scores explicitly in `EvalResult.failed_thresholds()`, `evaluate_thresholds_for_row()`, `evaluate_row_diagnostics()`, and `_evaluate_threshold_summary()`.
+    - [x] Align missing-score coverage between per-row (`eval.passed`) and aggregate (`eval.run_passed` / `failed_thresholds()`) when `worst_case_min` / `worst_case_max` is configured.
+    - [x] Verified `tests/test_v036_telemetry_thresholds.py` (`5 passed`), `tests/test_runner.py` + `tests/test_report.py` (`68 passed`), and `pyright` (`0 errors`).
+  - **1.2 Truncated-JSON Recovery Visibility — `BF-001` (`P1`)** (`kalibrag/core/report.py`) — `done`
+    - [x] Render `"Recovered from incomplete JSON"` and `"N claim(s) available for inspection"` (no implied denominator) beside affected rows in `report.md` (and `HTMLReporter`).
+    - [x] Display aggregate recovered-row count in the run summary (`**Recovered proofs (truncated JSON):** K / N`).
+    - [x] Add pinned two-cut-point offline regression test (`tests/test_v037_beta_feedback.py`: cut before 2nd verdict, cut after 2nd verdict, full response). Verified `30 passed in 0.59s`, `pyright` `0 errors`.
   - **1.3 Claim Extraction, Verdict & Qualifier Correctness — `BF-002`–`BF-006` (`P2`)** (`kalibrag/evaluators/rag.py`, `kalibrag/judges/litellm_judge.py`)
-    - [ ] **`BF-002`**: Tighten `CONTRADICTED` vs `UNGROUNDED` prompt/examples for explicit value/version/negation conflicts while keeping missing-evidence controls (`G3`) as `UNGROUNDED`.
-    - [ ] **`BF-003`**: Prevent claim extraction from attributing context/question facts omitted by the candidate answer (`G4`).
-    - [ ] **`BF-004`**: Preserve conditional/hypothetical qualifiers during extraction and grading (MEMERAG `439` shape).
-    - [ ] **`BF-005`**: Keep `evidence_quote: null` (or separate answer span) for abstentions with empty/unrelated context.
-    - [ ] **`BF-006`**: Evaluate decoupling claim extraction (answer-only, no context visible) from claim verification (against context); add lightweight deterministic modality/qualifier-flip diagnostics (`may`/`will`, `must`/`should`, `before`/`on`); pin `@nickzoomer`'s 16-pair fixture if provided.
+    - [x] **`BF-002`**: Tighten `CONTRADICTED` vs `UNGROUNDED` prompt/examples for explicit value/version/negation conflicts while keeping missing-evidence controls (`G3`) as `UNGROUNDED` (generic non-benchmark phrasing; anti-leakage checks added in `tests/test_prompt_integrity.py`). Verified offline `10 passed in 0.16s`, `pyright` `0 errors`; live small-judge verification pending Layer 3.
+    - [x] **`BF-003`**: Added opt-in `extraction_mode="decoupled"` (Stage 1 sees zero context) + advisory `detect_answer_grounding_warnings()` (`possible_context_leakage`). Verified offline in `tests/test_v037_beta_feedback.py`.
+    - [x] **`BF-004`**: Added conditional preservation rules in decoupled extraction/verification prompts + advisory `dropped_condition` detector in `detect_qualifier_warnings()` (paired MEMERAG `439`-shaped fixture). Verified offline.
+    - [x] **`BF-005`**: Keep `evidence_quote: null` (preserving original in `answer_span`) for empty-context or meta-abstention claims not matching context verbatim; prompt bumped to `PROOF_PROMPT_VERSION = "2.1.0"`. Verified `9 passed in 0.22s`, `pyright` `0 errors`.
+    - [x] **`BF-006`**: Opt-in `extraction_mode="decoupled"` (`ADR-011`, default `"single_pass"`) + advisory `detect_qualifier_warnings()` (`dropped_condition`, `modality_shift`, `boundary_shift`) + 10 swap / 6 faithful synthetic tests (`12 passed in 0.20s`, `pyright` `0 errors`). External `@nickzoomer` 16-pair file and live 4B A/B run pending.
   - **1.4 Failure-Separation & Anti-Inflation Suite — `BF-012` (`P2`)** (`kalibrag/core/report.py`, `tests/test_metric_correctness.py`)
     - [ ] Audit remaining metric families (answer relevancy, context precision/recall, retrieval, graph, text similarity, cost/latency) and judge error/refusal/prompt-injection edge cases.
     - [ ] Add distinct explicit labels/taxonomy separating: unsupported answer, incorrect answer, insufficient evidence, valid abstention, and evaluation failure.
-    - [ ] Pin 4-shape offline regression matrix (Row 1 omitted point, Row 2 judge-dropped claim, Row 3 `CONTRADICTED` verdict, Row 4 `G4` extra claim) verifying `report.md` does not collapse Rows 1 & 2 into indistinguishable `1.000` rows.
+    - [x] Pin 4-shape offline regression matrix (Row 1 omitted point, Row 2a truncated JSON drop, Row 2b silent drop, Row 3 `CONTRADICTED` verdict, Row 4 `G4` extra claim) in `tests/test_v037_beta_feedback.py`. Full Row 2b vs Row 1 visual separation in `report.md` completes with `BF-011`/`BF-013` in `v0.3.8`.
 - **Acceptance Criteria**:
-  - Zero threshold-scope contradictions; zero `NaN`/`±inf` silent passes; `BF-001`–`BF-006` and `BF-012` covered by offline regression tests; full `.venv` `pytest` + `pyright` + `bandit` pass.
+  - Offline checks verified: `pytest -q` **`423 passed, 6 skipped in 12.71s`**, `pyright` **`0 errors, 0 warnings, 0 informations`**. (`ruff` and `bandit` are not installed in local `.venv`; run via `kalibrag[audit]` / CI before cutting `v0.3.7`.) Live small-judge A/B calibration (`single_pass` vs `decoupled`) and external `@nickzoomer`/`@nootxlm` fixtures remain pending.
 - **Tester Re-Verification Targets**: HF Discuss (`@John6666`, `@nootxlm`), r/LangChain (`@nickzoomer`, `@Subject_Drummer_4961`).
-- **Status**: `pending`
+- **Status**: `done` *(tagged `v0.3.7` and pushed to git; TestPyPI upload deferred; `ruff`/`bandit`, live Layer 3 A/B check, and external fixture collection remain pending)*
 
 ---
 

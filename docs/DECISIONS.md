@@ -220,3 +220,27 @@
 - **Decision & Rationale**: Adopt **Option 2** for `kalibrag 0.3.6`.
 - **Consequences**: Union-typed HTTP endpoints, local proxy-isolated endpoints, mixed `[chunk: <uuid>]` + slug retrieval contexts, production refusal outputs, regression sorting, and multi-track custom evaluators work out of the box without breaking existing `0.3.5` contracts.
 - **Supersedes / Superseded-by**: Extends `ADR-008` and `ADR-009`.
+
+---
+
+## ADR-011: Decoupled Claim Extraction Mode & Advisory Qualifier-Flip Diagnostics
+
+- **Date**: 2026-12-20
+- **Status**: `accepted`
+- **Context**: `v0.3.6` external beta reports (`BF-002`–`BF-006`) documented two structural limits of single-pass claim extraction: (1) exposing `Context` while extracting claims lets smaller judges invent unstated context facts (`G4`, `BF-003`) or rewrite dropped conditions/modalities back to context wording (`BF-004`, `BF-006`, where 10/16 qualifier swaps scored `1.0` on local `Qwen 4B` at `temperature=0`); and (2) changing verdicts deterministically on regex heuristics risks false fails on faithful paraphrases. Meanwhile, unconditionally switching to 2-stage extraction would double judge calls, cost, and latency for every existing user and invalidate single-pass cache entries.
+- **Options Considered**:
+  1. Prompt-tune the single-pass faithfulness prompt only.
+  2. Replace single-pass extraction unconditionally with 2-stage decoupled extraction (`extract` answer-only → `verify` against context).
+  3. Add configurable `extraction_mode: "single_pass" | "decoupled"` (defaulting to `"single_pass"` in `v0.3.7` to preserve cost, latency, and cache compatibility) **plus** always-on, zero-cost deterministic `qualifier_warnings` / answer-grounding diagnostics in `metadata["faithfulness_proof"]` (advisory only; does not mutate scores or verdicts).
+- **Trade-off Matrix**:
+
+| Criterion | Option 1 (Prompt Only) | Option 2 (Always Decoupled) | Option 3 (`extraction_mode` + Advisory Checks) |
+|---|---|---|---|
+| Stops Context Leakage in Extraction | No (context stays visible in prompt) | Yes | Yes when `extraction_mode="decoupled"` |
+| LLM Call Cost & Latency | 1× (unchanged) | 2× for all runs | 1× default; 2× opt-in |
+| False-Fail Risk on Faithful Answers | Low | Low | Low (heuristics are advisory, never score-mutating) |
+| A/B Calibration & Cache Safety | Cannot isolate extraction stage | Breaks baseline cost/cache parity | Preserves `single_pass` baseline; stage-scoped cache keys |
+
+- **Decision & Rationale**: Adopt **Option 3** for `kalibrag v0.3.7`. Defaulting to `"single_pass"` avoids breaking existing users' budgets and cache baselines while `"decoupled"` enables isolated Stage 1 (answer + question coreference only, zero context) → Stage 2 (verify locked claims against context) evaluation and live A/B calibration against `v0.3.6`. Advisory `qualifier_warnings` surface `may`/`will`, `must`/`should`, `before`/`on`, and dropped-condition risks without introducing uncalibrated verdict downgrades.
+- **Consequences**: `RagEvaluator` and `EvalConfig` gain `extraction_mode` (default `"single_pass"`); `FileCache` keys differentiate extraction modes/stages; `metadata["faithfulness_proof"]` may carry advisory `qualifier_warnings` and `answer_grounding_warnings`. Revisit making `"decoupled"` the default only after live calibration confirms catch-rate gains justify 2× call cost.
+- **Supersedes / Superseded-by**: Extends `ADR-001` and `ADR-007`.

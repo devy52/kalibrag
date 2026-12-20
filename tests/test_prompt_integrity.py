@@ -11,7 +11,7 @@ from kalibrag.judges.dummy_judge import DummyJudgeBackend
 
 
 def test_proof_prompt_contains_no_benchmark_derived_examples() -> None:
-    assert PROOF_PROMPT_VERSION == "2.0.0"
+    assert PROOF_PROMPT_VERSION == "2.1.0"
     leaked_phrases = (
         "downtown Albany",
         "Albany",
@@ -24,6 +24,12 @@ def test_proof_prompt_contains_no_benchmark_derived_examples() -> None:
         "has more than one species",
         "based on a true story",
         "anemia/disorder",
+        # v0.3.6 beta tester fixture phrases must never leak into the prompt
+        "sync.Map.Clear",
+        "Go 1.22.0",
+        "Go 1.23.0",
+        "receipt is not required",
+        "2.4 AU",
     )
     prompt_lower = _PROOF_FAITHFULNESS_PROMPT.lower()
     for phrase in leaked_phrases:

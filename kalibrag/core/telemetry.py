@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from pathlib import Path
 from typing import Any, Iterable, Optional
 import uuid
@@ -67,6 +68,9 @@ def evaluate_thresholds_for_row(
         except (TypeError, ValueError):
             failures.append(f"{metric}: non-numeric score {scores[metric]!r}")
             continue
+        if isinstance(scores[metric], bool) or not math.isfinite(val):
+            failures.append(f"{metric}: non-finite score {scores[metric]!r}")
+            continue
 
         if wmin is not None:
             bound_val = float(wmin)
@@ -96,6 +100,8 @@ def evaluate_row_diagnostics(
         try:
             val = float(scores[metric])
         except (TypeError, ValueError):
+            continue
+        if isinstance(scores[metric], bool) or not math.isfinite(val):
             continue
         bound_val = float(failure_below)
         if val < bound_val:

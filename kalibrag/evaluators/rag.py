@@ -20,7 +20,61 @@ from kalibrag.contracts.evaluator import BaseEvaluator
 from kalibrag.contracts.judge_backend import BaseJudgeBackend
 
 
-PROOF_PROMPT_VERSION = "2.0.0"
+PROOF_PROMPT_VERSION = "2.1.0"
+VALID_EXTRACTION_MODES = ("single_pass", "decoupled")
+
+_CLAIM_EXTRACTION_PROMPT = """You are extracting atomic factual claims strictly from the Answer below.
+Use the Question ONLY to resolve pronouns or ellipsis — do NOT add facts from the Question that the Answer did not state.
+
+Question:
+{question}
+
+Answer:
+{answer}
+
+Rules:
+1. Extract at most 6-8 atomic factual claims actually asserted by the Answer.
+2. Preserve EVERY modal verb, hedging word, obligation, deadline preposition, and conditional/hypothetical qualifier EXACTLY as written in the Answer (e.g., keep "may" vs "will", "must" vs "should", "before" vs "on"/"after", and any "if"/"unless"/"only if"/"assuming" clauses).
+3. Do NOT drop conditions, soften/strengthen modals, or invent unstated facts.
+
+Respond with a JSON object:
+{{
+  "claims": [
+    {{"claim": "<atomic claim preserving exact answer wording and qualifiers>"}}
+  ]
+}}"""
+
+_CLAIM_VERIFICATION_PROMPT = """You are an expert fact-checking judge verifying a LOCKED list of extracted claims against the provided Context.
+
+Question:
+{question}
+
+Context:
+{context}
+
+Locked Claims (do NOT rewrite, add, delete, or restore missing qualifiers):
+{claims_json}
+
+Rules:
+1. Grade EACH locked claim as written against ONLY the provided Context:
+   - "SUPPORTED": Directly stated in or entailed by the Context (including `[graph]` triples and multi-hop chains resolved across passages), preserving all modals, deadlines, and conditions. If the claim omits a required condition/assumption or alters a modal/deadline compared to Context, do NOT mark it "SUPPORTED". Provide a short verbatim snippet from Context in "evidence_quote".
+   - "UNGROUNDED": Not stated in or entailed by the Context (absent/missing evidence with no conflicting passage). Set "evidence_quote" to null.
+   - "CONTRADICTED": Directly conflicts with an explicit statement in the Context — including polarity negation, wrong numbers/dates/versions/entities, altered modals/deadlines, dropped required conditions, or mutually exclusive rules. If your reasoning states that Context disagrees with the claim, you MUST emit "CONTRADICTED" and provide the short conflicting verbatim snippet from Context in "evidence_quote".
+2. "evidence_quote" MUST be a verbatim substring of Context or null — NEVER quote the candidate Answer.
+
+Respond with a JSON object:
+{{
+  "claims": [
+    {{
+      "claim": "<exact locked claim text>",
+      "verdict": "SUPPORTED" | "UNGROUNDED" | "CONTRADICTED",
+      "evidence_quote": "<short verbatim quote from context or null>",
+      "reasoning": "<brief one-phrase explanation>"
+    }}
+  ],
+  "score": <float between 0.0 and 1.0>,
+  "reasoning": "<one-sentence summary>"
+}}"""
 
 _PROOF_FAITHFULNESS_PROMPT = """You are an expert fact-checking judge evaluating whether a generated Answer is strictly faithful to the provided Context in relation to the Question.
 
@@ -43,10 +97,11 @@ Instructions:
    - Ignore benign conversational framing, meta-observations that the passages do not mention a topic, and clear numeric/lexical equivalents ("4" vs "four", "laptop" vs "notebook computer").
 2. For each claim, verify whether it is supported ONLY by the provided Context:
    - "SUPPORTED": Directly stated in or entailed by the Context (including Knowledge Graph triples like "[graph] (:A)-[:REL]->(:B)" and multi-hop chains resolved across passages). When the Context contains multiple passages or alternative options, a claim is SUPPORTED if ANY passage in the Context supports it (do not mark it CONTRADICTED merely because another passage offers an alternative, and treat symmetric relations like "A is a variant of B" as equivalent to "B is a variant of A"). Provide a short verbatim snippet in "evidence_quote".
-   - "UNGROUNDED": Not stated in or entailed by the Context, adds unverified factual modifiers not in the Question or Context, or substitutes an evasive truism instead of answering the Question. Set "evidence_quote" to null.
-   - "CONTRADICTED": Conflicts with the Context (e.g., attributing a role, citation passage number, or fact to the wrong entity or passage). Provide the short conflicting snippet in "evidence_quote".
+   - "UNGROUNDED": Not stated in or entailed by the Context (absent/missing evidence with no conflicting passage), adds unverified factual modifiers not in the Question or Context, or substitutes an evasive truism instead of answering the Question. Use "UNGROUNDED" ONLY when the Context does not contradict the claim, and set "evidence_quote" to null.
+   - "CONTRADICTED": Directly conflicts with an explicit statement in the Context — including polarity negation (affirming what Context denies or denying what Context requires), wrong numbers/dates/versions/entities, or mutually exclusive rules. If your reasoning states that the Context disagrees with or conflicts with the claim, you MUST emit "CONTRADICTED" (not "UNGROUNDED") and provide the short conflicting verbatim snippet from the Context in "evidence_quote".
 3. Score calculation:
    - If the Answer is SOLELY an explicit refusal/abstention ("I cannot answer based on the context") without making substantive factual claims, score is 1.0. If the Answer states substantive claims or steps before a trailing refusal line, evaluate all substantive claims.
+   - "evidence_quote" MUST be a verbatim substring of the Context or null — NEVER quote the candidate Answer (set "evidence_quote" to null for abstentions when no passage in Context is cited).
    - Focus on the relevant passages and `[graph]` triples, and keep "evidence_quote" and "reasoning" brief (one short phrase).
 
 Respond with a JSON object:
@@ -227,6 +282,132 @@ _STOPWORDS = {
     "the", "a", "an", "is", "are", "was", "were", "in", "on", "at", "to", "for",
     "of", "and", "or", "by", "with", "from", "as", "that", "this", "it", "be",
 }
+
+_CONDITION_RE = re.compile(
+    r"\b(?:if|unless|only if|provided that|assuming|in the event|subject to)\b",
+    re.IGNORECASE,
+)
+_MODAL_WEAK_RE = re.compile(r"\b(?:may|might|could|optional|optionally)\b", re.IGNORECASE)
+_MODAL_STRONG_RE = re.compile(r"\b(?:will|must|shall|required|always)\b", re.IGNORECASE)
+_OBLIGATION_HARD_RE = re.compile(r"\b(?:must|shall|required)\b", re.IGNORECASE)
+_OBLIGATION_SOFT_RE = re.compile(r"\b(?:should|recommended|advised|may)\b", re.IGNORECASE)
+_DEADLINE_BEFORE_RE = re.compile(r"\bbefore\b", re.IGNORECASE)
+_DEADLINE_ON_RE = re.compile(r"\bon\b(?=\s+(?:the\s+)?(?:\d|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun))", re.IGNORECASE)
+_DEADLINE_AFTER_RE = re.compile(r"\bafter\b", re.IGNORECASE)
+_DEADLINE_BY_RE = re.compile(r"\bby\b", re.IGNORECASE)
+
+
+def detect_qualifier_warnings(
+    answer: str, claims: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Advisory deterministic detector for dropped conditions, modal flips, and deadline shifts.
+
+    Never mutates scores or verdicts (`ADR-011`); surfaces candidate mismatches between
+    ``evidence_quote`` and ``answer``/``claim`` for human and regression inspection.
+    """
+    warnings: list[dict[str, Any]] = []
+    answer_text = answer or ""
+    for idx, claim_obj in enumerate(claims):
+        if not isinstance(claim_obj, dict):
+            continue
+        verdict = str(claim_obj.get("verdict", "")).strip().upper()
+        if verdict != "SUPPORTED":
+            continue
+        quote = claim_obj.get("evidence_quote")
+        if not isinstance(quote, str) or not quote.strip():
+            continue
+        claim_text = str(claim_obj.get("claim", ""))
+        combined_answer = f"{answer_text} {claim_text}"
+
+        # 1. Dropped conditional / hypothetical qualifier
+        quote_cond = _CONDITION_RE.search(quote)
+        if quote_cond and not _CONDITION_RE.search(answer_text) and not _CONDITION_RE.search(claim_text):
+            warnings.append(
+                {
+                    "claim_index": idx,
+                    "warning_type": "dropped_condition",
+                    "context_marker": quote_cond.group(0).lower(),
+                    "detail": "Context quote contains a conditional qualifier absent from answer/claim.",
+                }
+            )
+
+        # 2. Modal strengthening (e.g. may -> will/must) or weakening (must -> should/may)
+        if _MODAL_WEAK_RE.search(quote) and _MODAL_STRONG_RE.search(answer_text) and not _MODAL_WEAK_RE.search(answer_text):
+            warnings.append(
+                {
+                    "claim_index": idx,
+                    "warning_type": "modality_shift",
+                    "direction": "strengthened",
+                    "detail": "Context uses weak/permissive modality while answer asserts strong/mandatory modality.",
+                }
+            )
+        elif _OBLIGATION_HARD_RE.search(quote) and _OBLIGATION_SOFT_RE.search(answer_text) and not _OBLIGATION_HARD_RE.search(answer_text):
+            warnings.append(
+                {
+                    "claim_index": idx,
+                    "warning_type": "modality_shift",
+                    "direction": "weakened",
+                    "detail": "Context uses mandatory modality while answer softens obligation.",
+                }
+            )
+
+        # 3. Deadline / boundary preposition shifts (before <-> on / after / by)
+        if _DEADLINE_BEFORE_RE.search(quote) and not _DEADLINE_BEFORE_RE.search(answer_text):
+            if _DEADLINE_ON_RE.search(answer_text) or _DEADLINE_AFTER_RE.search(answer_text) or _DEADLINE_BY_RE.search(answer_text):
+                warnings.append(
+                    {
+                        "claim_index": idx,
+                        "warning_type": "boundary_shift",
+                        "detail": "Context specifies 'before' boundary while answer uses a different deadline preposition.",
+                    }
+                )
+        elif _DEADLINE_ON_RE.search(quote) and not _DEADLINE_ON_RE.search(answer_text):
+            if _DEADLINE_BEFORE_RE.search(answer_text) or _DEADLINE_AFTER_RE.search(answer_text):
+                warnings.append(
+                    {
+                        "claim_index": idx,
+                        "warning_type": "boundary_shift",
+                        "detail": "Context specifies 'on' boundary while answer uses 'before'/'after'.",
+                    }
+                )
+        # Keep reference to combined_answer explicit only if needed in future checks
+        _ = combined_answer
+
+    return warnings
+
+
+def detect_answer_grounding_warnings(
+    answer: str, question: str, claims: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Flag claims whose key tokens are mostly absent from answer+question (possible G4 leakage)."""
+    source_tokens = set(
+        re.findall(r"\b[a-z0-9]+(?:\.[a-z0-9]+)*\b", f"{answer} {question}".lower())
+    )
+    warnings: list[dict[str, Any]] = []
+    for idx, claim_obj in enumerate(claims):
+        if not isinstance(claim_obj, dict):
+            continue
+        claim_text = str(claim_obj.get("claim", "")).strip()
+        if not claim_text:
+            continue
+        content_tokens = [
+            tok
+            for tok in re.findall(r"\b[a-z0-9]+(?:\.[a-z0-9]+)*\b", claim_text.lower())
+            if tok not in _STOPWORDS and (len(tok) >= 3 or any(ch.isdigit() for ch in tok))
+        ]
+        if len(content_tokens) < 2:
+            continue
+        missing = [tok for tok in content_tokens if tok not in source_tokens]
+        if len(missing) >= 2 and (len(missing) / len(content_tokens)) >= 0.5:
+            warnings.append(
+                {
+                    "claim_index": idx,
+                    "warning_type": "possible_context_leakage",
+                    "missing_tokens": missing,
+                    "detail": "Extracted claim introduces tokens mostly absent from the answer and question.",
+                }
+            )
+    return warnings
 
 
 def resolve_hallucination_spans(answer: str, claims: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -487,6 +668,7 @@ class RagEvaluator(BaseEvaluator):
         metrics: Optional[list[str]] = None,
         faithfulness_mode: str = "strict",
         hallucination_penalty: float = 0.5,
+        extraction_mode: str = "single_pass",
     ) -> None:
         from kalibrag.judges.litellm_judge import LiteLLMJudge, VALID_FAITHFULNESS_MODES
 
@@ -494,10 +676,15 @@ class RagEvaluator(BaseEvaluator):
             raise ValueError(
                 f"faithfulness_mode must be one of {VALID_FAITHFULNESS_MODES}; got {faithfulness_mode!r}"
             )
+        if extraction_mode not in VALID_EXTRACTION_MODES:
+            raise ValueError(
+                f"extraction_mode must be one of {VALID_EXTRACTION_MODES}; got {extraction_mode!r}"
+            )
         self.judge = judge
         self.metrics = metrics or list(self.DEFAULT_METRICS)
         self.faithfulness_mode = faithfulness_mode
         self.hallucination_penalty = LiteLLMJudge._validate_hallucination_penalty(hallucination_penalty)
+        self.extraction_mode = extraction_mode
         self._last_proof_var: contextvars.ContextVar[Optional[dict[str, Any]]] = contextvars.ContextVar(
             f"kalibrag_rag_last_proof_{id(self)}", default=None
         )
@@ -527,6 +714,34 @@ class RagEvaluator(BaseEvaluator):
         "ungrounded_rate",
     )
 
+    @staticmethod
+    def _normalize_whitespace(text: str) -> str:
+        return " ".join(str(text).split()).lower()
+
+    @classmethod
+    def _sanitize_abstention_evidence_quotes(
+        cls, claims: list[dict[str, Any]], context_text: str
+    ) -> None:
+        """Ensure empty-context or meta-abstention claims never copy the Answer into evidence_quote."""
+        from kalibrag.judges.litellm_judge import LiteLLMJudge
+
+        empty_context = not context_text or context_text == "(no context retrieved)"
+        norm_context = "" if empty_context else cls._normalize_whitespace(context_text)
+        for claim in claims:
+            if not isinstance(claim, dict):
+                continue
+            quote = claim.get("evidence_quote")
+            if not isinstance(quote, str) or not quote.strip():
+                continue
+            claim_text = str(claim.get("claim", ""))
+            is_abstention = LiteLLMJudge._is_meta_abstention_claim(claim_text)
+            if not (empty_context or is_abstention):
+                continue
+            norm_quote = cls._normalize_whitespace(quote)
+            if empty_context or (norm_quote and norm_quote not in norm_context):
+                claim.setdefault("answer_span", quote)
+                claim["evidence_quote"] = None
+
     def _postprocess_faithfulness(
         self,
         output: str,
@@ -534,6 +749,8 @@ class RagEvaluator(BaseEvaluator):
         proof: dict[str, Any],
         metadata: Optional[dict[str, Any]],
         scores: dict[str, float],
+        context_text: str = "",
+        example_input: str = "",
     ) -> tuple[Optional[float], Optional[float], float]:
         from kalibrag.judges.litellm_judge import LiteLLMJudge
 
@@ -548,6 +765,19 @@ class RagEvaluator(BaseEvaluator):
         )
         ens_con_rates = ens_info.get("member_contradiction_rates") if isinstance(ens_info, dict) else None
         ens_ung_rates = ens_info.get("member_ungrounded_rates") if isinstance(ens_info, dict) else None
+
+        if isinstance(claims, list) and claims:
+            if context_text:
+                self._sanitize_abstention_evidence_quotes(claims, context_text)
+            qual_warnings = detect_qualifier_warnings(output, claims)
+            if qual_warnings:
+                proof["qualifier_warnings"] = qual_warnings
+            if example_input or output:
+                grounding_warnings = detect_answer_grounding_warnings(output, example_input, claims)
+                if grounding_warnings:
+                    proof["answer_grounding_warnings"] = grounding_warnings
+        if isinstance(proof, dict) and self.extraction_mode != "single_pass":
+            proof.setdefault("extraction_mode", self.extraction_mode)
 
         if isinstance(ens_info, dict) and isinstance(ens_support_ratios, list) and ens_support_ratios:
             # Preserve ensemble-aggregated faithfulness and average claim rates across members.
@@ -737,6 +967,38 @@ class RagEvaluator(BaseEvaluator):
         if needs_faithfulness:
             if empty_output:
                 faithfulness, proof = 0.0, self._empty_output_proof()
+            elif self.extraction_mode == "decoupled":
+                extract_prompt = _CLAIM_EXTRACTION_PROMPT.format(
+                    question=example_input,
+                    answer=output,
+                )
+                _, extract_proof = self.judge.score_with_proof(extract_prompt)
+                raw_extracted = (
+                    extract_proof.get("claims", []) if isinstance(extract_proof, dict) else []
+                )
+                locked_claims = [
+                    {"claim": str(c.get("claim", "")).strip()}
+                    for c in raw_extracted
+                    if isinstance(c, dict) and str(c.get("claim", "")).strip()
+                ]
+                if locked_claims:
+                    verify_prompt = _CLAIM_VERIFICATION_PROMPT.format(
+                        question=example_input,
+                        context=context_text,
+                        claims_json=json.dumps(locked_claims, ensure_ascii=False, indent=2),
+                    )
+                    faithfulness, proof = self.judge.score_with_proof(verify_prompt)
+                    if isinstance(proof, dict):
+                        proof["extraction_mode"] = "decoupled"
+                else:
+                    faithfulness_prompt = _PROOF_FAITHFULNESS_PROMPT.format(
+                        question=example_input,
+                        context=context_text,
+                        answer=output,
+                    )
+                    faithfulness, proof = self.judge.score_with_proof(faithfulness_prompt)
+                    if isinstance(proof, dict):
+                        proof["extraction_fallback"] = "single_pass"
             else:
                 faithfulness_prompt = _PROOF_FAITHFULNESS_PROMPT.format(
                     question=example_input,
@@ -745,7 +1007,15 @@ class RagEvaluator(BaseEvaluator):
                 )
                 faithfulness, proof = self.judge.score_with_proof(faithfulness_prompt)
             contradiction_rate, ungrounded_rate, resolved_faithfulness = (
-                self._postprocess_faithfulness(output, faithfulness, proof, metadata, scores)
+                self._postprocess_faithfulness(
+                    output,
+                    faithfulness,
+                    proof,
+                    metadata,
+                    scores,
+                    context_text=context_text,
+                    example_input=example_input,
+                )
             )
 
         if "context_precision" in self.metrics:
@@ -811,6 +1081,38 @@ class RagEvaluator(BaseEvaluator):
         if needs_faithfulness:
             if empty_output:
                 faithfulness, proof = 0.0, self._empty_output_proof()
+            elif self.extraction_mode == "decoupled":
+                extract_prompt = _CLAIM_EXTRACTION_PROMPT.format(
+                    question=example_input,
+                    answer=output,
+                )
+                _, extract_proof = await self.judge.ascore_with_proof(extract_prompt)
+                raw_extracted = (
+                    extract_proof.get("claims", []) if isinstance(extract_proof, dict) else []
+                )
+                locked_claims = [
+                    {"claim": str(c.get("claim", "")).strip()}
+                    for c in raw_extracted
+                    if isinstance(c, dict) and str(c.get("claim", "")).strip()
+                ]
+                if locked_claims:
+                    verify_prompt = _CLAIM_VERIFICATION_PROMPT.format(
+                        question=example_input,
+                        context=context_text,
+                        claims_json=json.dumps(locked_claims, ensure_ascii=False, indent=2),
+                    )
+                    faithfulness, proof = await self.judge.ascore_with_proof(verify_prompt)
+                    if isinstance(proof, dict):
+                        proof["extraction_mode"] = "decoupled"
+                else:
+                    faithfulness_prompt = _PROOF_FAITHFULNESS_PROMPT.format(
+                        question=example_input,
+                        context=context_text,
+                        answer=output,
+                    )
+                    faithfulness, proof = await self.judge.ascore_with_proof(faithfulness_prompt)
+                    if isinstance(proof, dict):
+                        proof["extraction_fallback"] = "single_pass"
             else:
                 faithfulness_prompt = _PROOF_FAITHFULNESS_PROMPT.format(
                     question=example_input,
@@ -819,7 +1121,15 @@ class RagEvaluator(BaseEvaluator):
                 )
                 faithfulness, proof = await self.judge.ascore_with_proof(faithfulness_prompt)
             contradiction_rate, ungrounded_rate, resolved_faithfulness = (
-                self._postprocess_faithfulness(output, faithfulness, proof, metadata, scores)
+                self._postprocess_faithfulness(
+                    output,
+                    faithfulness,
+                    proof,
+                    metadata,
+                    scores,
+                    context_text=context_text,
+                    example_input=example_input,
+                )
             )
 
         if "context_precision" in self.metrics:

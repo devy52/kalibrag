@@ -11,6 +11,7 @@ Architecture Fit:
 from __future__ import annotations
 
 import json
+import math
 from datetime import datetime, timezone
 from html import escape
 from pathlib import Path
@@ -55,6 +56,17 @@ def _evaluate_threshold_summary(
 ) -> Optional[tuple[str, bool]]:
     bounds: list[str] = []
     passed = True
+    has_non_finite = (
+        not math.isfinite(avg)
+        or any(
+            isinstance(v, bool)
+            or not isinstance(v, (int, float))
+            or not math.isfinite(float(v))
+            for v in values
+        )
+    )
+    if has_non_finite:
+        passed = False
 
     min_val = t.get("min")
     max_val = t.get("max")
@@ -102,6 +114,30 @@ def _evaluate_threshold_summary(
     if not bounds:
         return None
     return "; ".join(bounds), passed
+
+
+def _extract_recovered_proof_info(row: dict[str, Any]) -> Optional[int]:
+    """Return available claim count if a row's faithfulness proof was salvaged from truncated JSON."""
+    metadata = row.get("metadata")
+    if not isinstance(metadata, dict):
+        return None
+    candidates: list[Any] = []
+    if "faithfulness_proof" in metadata:
+        candidates.append(metadata["faithfulness_proof"])
+    for key, value in metadata.items():
+        if isinstance(key, str) and key.endswith(".faithfulness_proof"):
+            candidates.append(value)
+    for proof in candidates:
+        if not isinstance(proof, dict) or not proof.get("salvaged_from_truncated_json"):
+            continue
+        claims = proof.get("claims")
+        if isinstance(claims, list):
+            return len(claims)
+        total = proof.get("total_claims")
+        if isinstance(total, int) and not isinstance(total, bool) and total >= 0:
+            return total
+        return 0
+    return None
 
 
 def _format_metric_value(name: str, value: float) -> str:
@@ -233,6 +269,7 @@ class HTMLReporter(BaseReporter):
 
         rows_html_parts = []
         error_count = sum(1 for r in results if r.get("error"))
+        recovered_count = sum(1 for r in results if _extract_recovered_proof_info(r) is not None)
         for r in results:
             cells = []
             for m in metric_names:
@@ -251,9 +288,16 @@ class HTMLReporter(BaseReporter):
                 if r.get("error")
                 else ""
             )
+            recovered_claims = _extract_recovered_proof_info(r)
+            rec_html = (
+                f'<div style="color:#fbbf24;">Recovered from incomplete JSON '
+                f"({recovered_claims} claim(s) available for inspection)</div>"
+                if recovered_claims is not None
+                else ""
+            )
             rows_html_parts.append(
                 f"<tr><td>{escape(str(r['input'])[:200])}</td>"
-                f"<td>{escape(str(r['output'])[:200])}{err_html}</td>{''.join(cells)}</tr>"
+                f"<td>{escape(str(r['output'])[:200])}{err_html}{rec_html}</td>{''.join(cells)}</tr>"
             )
 
         judge_usage = _format_judge_usage(run_info)
@@ -268,10 +312,15 @@ class HTMLReporter(BaseReporter):
             rows_html="\n".join(rows_html_parts),
             judge_usage_html=judge_usage_html,
         )
-        if error_count:
+        if error_count or recovered_count:
+            extra_parts: list[str] = []
+            if error_count:
+                extra_parts.append(f"{error_count} error(s)")
+            if recovered_count:
+                extra_parts.append(f"{recovered_count} recovered proof(s)")
             html = html.replace(
                 f"{len(results)} examples · {len(metric_names)} metric(s)",
-                f"{len(results)} examples · {len(metric_names)} metric(s) · {error_count} error(s)",
+                f"{len(results)} examples · {len(metric_names)} metric(s) · {' · '.join(extra_parts)}",
             )
         Path(output_path).parent.mkdir(parents=True, exist_ok=True)
         with open(output_path, "w", encoding="utf-8") as f:
@@ -330,6 +379,9 @@ class MarkdownReporter(BaseReporter):
         error_count = sum(1 for r in results if r.get("error"))
         if error_count:
             lines.append(f"- **Errors:** {error_count} / {n}")
+        recovered_count = sum(1 for r in results if _extract_recovered_proof_info(r) is not None)
+        if recovered_count:
+            lines.append(f"- **Recovered proofs (truncated JSON):** {recovered_count} / {n}")
         cache_stats = run_info.get("cache_stats")
         if cache_stats:
             lines.append(
@@ -476,6 +528,14 @@ class MarkdownReporter(BaseReporter):
                 lines.append("**Error:**")
                 lines.append("")
                 lines.append(_fence(r["error"]))
+                lines.append("")
+
+            recovered_claims = _extract_recovered_proof_info(r)
+            if recovered_claims is not None:
+                lines.append(
+                    f"> ⚠️ **Recovered from incomplete JSON** — "
+                    f"{recovered_claims} claim(s) available for inspection."
+                )
                 lines.append("")
 
             if metric_names:

@@ -10,18 +10,18 @@ Issues and feature requests collected from `v0.3.6` beta outreach threads for we
 
 | ID | Status | Priority | Target Version | Source | Summary | Target Area |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `BF-001` | `open` | `P1` | `v0.3.7` | HF Discuss (`@John6666`) | Surface `salvaged_from_truncated_json` + claim count in `report.md` and run summary | `kalibrag/core/report.py`, `tests/` |
-| `BF-002` | `open` | `P2` | `v0.3.7` | HF Discuss (`@John6666`) | Tighten `CONTRADICTED` vs `UNGROUNDED` distinction for explicit conflicts/version mismatches | `kalibrag/evaluators/rag.py`, `kalibrag/judges/litellm_judge.py` |
-| `BF-003` | `open` | `P2` | `v0.3.7` | HF Discuss (`@John6666`) | Prevent claim extraction from inventing claims answered by context but omitted from candidate answer (`G4`) | `kalibrag/evaluators/rag.py` |
-| `BF-004` | `open` | `P2` | `v0.3.7` | HF Discuss (`@John6666`) | Preserve conditional assumptions in claim extraction/grading (MEMERAG `query_id 439`) | `kalibrag/evaluators/rag.py` |
-| `BF-005` | `open` | `P2` | `v0.3.7` | HF Discuss (`@John6666`) | Keep `evidence_quote: null` (or separate answer span) on abstentions with empty/unrelated context | `kalibrag/evaluators/rag.py` |
-| `BF-006` | `open` | `P2` | `v0.3.7` | r/LangChain (`@nickzoomer`, `@Subject_Drummer_4961`) | Decouple claim extraction from context + add deterministic modality/qualifier checks & 16-pair regression fixtures | `kalibrag/evaluators/rag.py`, `tests/test_metric_correctness.py` |
+| `BF-001` | `fixed-local` | `P1` | `v0.3.7` | HF Discuss (`@John6666`) | Surface `salvaged_from_truncated_json` + claim count in `report.md` and run summary | `kalibrag/core/report.py`, `tests/test_v037_beta_feedback.py` |
+| `BF-002` | `fixed-local` | `P2` | `v0.3.7` | HF Discuss (`@John6666`) | Tighten `CONTRADICTED` vs `UNGROUNDED` distinction for explicit conflicts/version mismatches | `kalibrag/evaluators/rag.py`, `tests/test_v037_beta_feedback.py` |
+| `BF-003` | `fixed-local` | `P2` | `v0.3.7` | HF Discuss (`@John6666`) | Prevent claim extraction from inventing claims answered by context but omitted from candidate answer (`G4`) | `kalibrag/evaluators/rag.py`, `tests/test_v037_beta_feedback.py` |
+| `BF-004` | `fixed-local` | `P2` | `v0.3.7` | HF Discuss (`@John6666`) | Preserve conditional assumptions in claim extraction/grading (MEMERAG `query_id 439`) | `kalibrag/evaluators/rag.py`, `tests/test_v037_beta_feedback.py` |
+| `BF-005` | `fixed-local` | `P2` | `v0.3.7` | HF Discuss (`@John6666`) | Keep `evidence_quote: null` (or separate answer span) on abstentions with empty/unrelated context | `kalibrag/evaluators/rag.py`, `tests/test_v037_beta_feedback.py` |
+| `BF-006` | `fixed-local` | `P2` | `v0.3.7` | r/LangChain (`@nickzoomer`, `@Subject_Drummer_4961`) | Decouple claim extraction from context + add deterministic modality/qualifier checks & 16-pair regression fixtures | `kalibrag/evaluators/rag.py`, `tests/test_v037_beta_feedback.py` |
 | `BF-007` | `open` | `P2` | Post-`v0.4.0` | r/LangChain (`@nickzoomer`, `@Subject_Drummer_4961`) | Support multi-run judge variance / "within noise" band in `kalibrag diff` / `compare` | `kalibrag/core/regression.py`, `kalibrag/cli.py` |
 | `BF-008` | `open` | `P3` | `v0.3.9` | r/Rag (`@Ok-Interaction9674`) | Record effective `temperature` / `judge_config` in `RunStore` run header alongside proofs | `kalibrag/core/run_store.py` |
 | `BF-009` | `open` | `P3` | Post-`v0.4.0` | r/Rag (`@Ok-Interaction9674`) | Split `contradiction_rate` between pure fabrication vs. stale/superseded context (temporal RAG) | `kalibrag/evaluators/rag.py` |
 | `BF-010` | `open` | `P3` | Post-`v0.4.0` | r/Rag (`@Ok-Interaction9674`) | Track entity-bridging hop coverage separately from direct lexical chunk recall | `kalibrag/evaluators/graph.py` |
 | `BF-011` | `open` | `P2` | `v0.3.8` | HF Discuss (`@BeeRosaDavis`) | Optional expected-points checklist in dataset `metadata` (outside judge prompt) to flag `1.0` scores missing key points | `kalibrag/evaluators/rag.py`, `kalibrag/core/report.py` |
-| `BF-012` | `open` | `P2` | `v0.3.7` | HF Discuss (`@nootxlm`) | Add 4-shape report/regression test matrix separating omitted point, judge-dropped claim, wrong verdict, and hallucinated extra claim (`G4`) | `kalibrag/core/report.py`, `tests/` |
+| `BF-012` | `fixed-local` | `P2` | `v0.3.7` | HF Discuss (`@nootxlm`) | Add 4-shape report/regression test matrix separating omitted point, judge-dropped claim, wrong verdict, and hallucinated extra claim (`G4`) | `kalibrag/core/report.py`, `tests/test_v037_beta_feedback.py` |
 | `BF-013` | `open` | `P2` | `v0.3.8` | GitHub Issue [#2](https://github.com/devy52/kalibrag/issues/2) (`@shizhen-yi`) | Render optional per-point coverage table in `report.md` from `metadata.expected_points` + separate answer-excerpt/claim mapping (outside judge prompt) | `kalibrag/core/report.py`, `tests/` |
 
 ---

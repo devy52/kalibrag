@@ -3,6 +3,25 @@
 All notable changes to `kalibrag` are documented here. The project follows
 semantic versioning, with pre-1.0 behavior changes called out explicitly.
 
+## 0.3.7 (2026-12-20)
+
+### Fixed
+
+- **Threshold & Telemetry Consistency (`kalibrag/core/runner.py`, `telemetry.py`, `report.py`)**: Explicitly rejected `NaN`, `±inf`, and `bool` scores in `EvalResult.failed_thresholds()`, `evaluate_thresholds_for_row()`, `evaluate_row_diagnostics()`, and `_evaluate_threshold_summary()`. Aligned missing-score handling so `worst_case_min` / `worst_case_max` fail at both row (`eval.passed`) and run (`eval.run_passed` / `failed_thresholds()`) scope when any example lacks the metric.
+- **Truncated-JSON Recovery Visibility — `BF-001` (`kalibrag/core/report.py`)**: Surfaced `salvaged_from_truncated_json` warnings (`"Recovered from incomplete JSON"` and `"{N} claim(s) available for inspection"`, without an implied denominator) next to affected rows and reported aggregate recovered-proof counts in both `MarkdownReporter` and `HTMLReporter`.
+- **Abstention `evidence_quote` Sanitization — `BF-005` (`kalibrag/evaluators/rag.py`)**: Prompt bumped to `PROOF_PROMPT_VERSION = "2.1.0"` forbidding quoting the candidate `Answer` in `evidence_quote`; added `_sanitize_abstention_evidence_quotes()` to clear non-context quotes to `None` while preserving the original text in `answer_span`.
+- **`CONTRADICTED` vs. `UNGROUNDED` Verdict Rules — `BF-002` (`kalibrag/evaluators/rag.py`)**: Tightened `_PROOF_FAITHFULNESS_PROMPT` using generic, non-benchmark phrasing covering polarity negation, wrong numbers/dates/versions/entities, and mutually exclusive rules while keeping absent/missing evidence strictly `UNGROUNDED` (`evidence_quote: null`).
+
+### Added
+
+- **Opt-In Decoupled Claim Extraction & Advisory Qualifier Diagnostics — `BF-003`, `BF-004`, `BF-006` (`kalibrag/evaluators/rag.py`, `ADR-011`)**: Added `extraction_mode: "single_pass" | "decoupled"` (default `"single_pass"`, passed via `evaluator_config`) where Stage 1 extracts claims from `answer` + `question` only (zero `context` in prompt) and Stage 2 verifies locked claims against `context` (with `single_pass` fallback if Stage 1 returns 0 claims). Added zero-cost advisory `detect_qualifier_warnings()` (`dropped_condition`, `modality_shift`, `boundary_shift`) and `detect_answer_grounding_warnings()` (`possible_context_leakage`).
+- **Beta Feedback Regression Suite — `BF-001`–`BF-006`, `BF-012` (`tests/test_v037_beta_feedback.py`, `tests/test_prompt_integrity.py`)**: Added two-cut-point truncated-JSON tests, abstention quote-sanitization tests (sync + async), `CONTRADICTED` vs `G3` tests, decoupled Stage 1 context-isolation & parity tests, qualifier-swap & faithful-control tests, the 4-shape (+ truncated Row 2a) failure-separation matrix, and beta-fixture anti-leakage checks.
+
+### Verification
+
+- `pytest -q`: `423 passed, 6 skipped in 12.71s`; `pyright`: `0 errors, 0 warnings, 0 informations`.
+- `ruff` and `bandit` were not installed in the local `.venv` at tag time; TestPyPI package not yet published (git tag only).
+
 ## 0.3.6 (2026-12-14)
 
 ### Fixed

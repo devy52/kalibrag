@@ -10,6 +10,7 @@ Architecture Fit:
 
 from __future__ import annotations
 
+import math
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -89,7 +90,6 @@ class EvalResult:
     def failed_thresholds(self) -> list[str]:
         from kalibrag.core.stats import failure_rate, percentile
 
-        agg = self.aggregate()
         failures: list[str] = []
 
         error_failure = self.error_gate_failure()
@@ -97,14 +97,46 @@ class EvalResult:
             failures.append(error_failure)
 
         for t in self.config.thresholds:
-            values = [
+            raw_values = [
                 row["scores"][t.metric] for row in self.per_example if t.metric in row["scores"]
             ]
-            if not values:
+            if not raw_values:
                 failures.append(f"{t.metric}: no scores reported (check track/metrics config)")
                 continue
 
-            mean = agg[t.metric]
+            values: list[float] = []
+            invalid_count = 0
+            for raw_val in raw_values:
+                if isinstance(raw_val, bool):
+                    invalid_count += 1
+                    continue
+                try:
+                    num = float(raw_val)
+                except (TypeError, ValueError):
+                    invalid_count += 1
+                    continue
+                if not math.isfinite(num):
+                    invalid_count += 1
+                    continue
+                values.append(num)
+            if invalid_count:
+                failures.append(
+                    f"{t.metric}: {invalid_count} non-finite or non-numeric score(s)"
+                )
+
+            if (t.worst_case_min is not None or t.worst_case_max is not None) and (
+                len(raw_values) < len(self.per_example)
+            ):
+                missing_count = len(self.per_example) - len(raw_values)
+                failures.append(
+                    f"{t.metric}: missing score on {missing_count}/{len(self.per_example)} "
+                    f"example(s) (required by worst_case bound)"
+                )
+
+            if not values:
+                continue
+
+            mean = sum(values) / len(values)
             if t.min is not None and mean < t.min:
                 failures.append(f"{t.metric}: mean {mean:.3f} < {t.min} (min)")
             if t.max is not None and mean > t.max:

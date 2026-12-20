@@ -313,3 +313,115 @@ def test_telemetry_aggregate_only_failure_rate_and_tail_semantics(tmp_path) -> N
         assert "eval.threshold_failures" not in attrs
         assert attrs["eval.run_passed"] is False
         assert any("exact_match" in f and "tail_min" in f for f in attrs["eval.run_threshold_failures"])
+
+
+def test_non_finite_scores_rejected_across_thresholds_telemetry_and_report(tmp_path) -> None:
+    import math
+
+    from kalibrag.core.config import EvalConfig
+    from kalibrag.core.report import MarkdownReporter, _evaluate_threshold_summary
+    from kalibrag.core.runner import EvalResult
+    from kalibrag.core.telemetry import (
+        evaluate_row_diagnostics,
+        evaluate_thresholds_for_row,
+        format_openinference_span,
+    )
+
+    for bad_val in (math.nan, math.inf, -math.inf, True):
+        cfg = EvalConfig(
+            track="rag",
+            dataset="dummy.jsonl",
+            adapter="static",
+            thresholds=[
+                ThresholdConfig(
+                    metric="faithfulness",
+                    min=0.5,
+                    max=1.0,
+                    worst_case_min=0.5,
+                    worst_case_max=1.0,
+                    max_failure_rate=0.1,
+                    failure_below=0.5,
+                )
+            ],
+        )
+        rows = [{"id": "r1", "input": "Q", "output": "A", "scores": {"faithfulness": bad_val}}]
+        result = EvalResult(config=cfg, per_example=rows)
+
+        failures = result.failed_thresholds()
+        assert any("non-finite or non-numeric" in f for f in failures), f"bad_val={bad_val!r}: {failures}"
+
+        row_ok, row_failures = evaluate_thresholds_for_row(rows[0]["scores"], cfg.thresholds)
+        assert row_ok is False
+        assert any("non-finite" in f for f in row_failures)
+
+        assert evaluate_row_diagnostics(rows[0]["scores"], cfg.thresholds) == []
+
+        span = format_openinference_span(
+            rows[0],
+            thresholds=cfg.thresholds,
+            run_passed=(len(failures) == 0),
+            run_threshold_failures=failures,
+        )
+        assert span["attributes"]["eval.passed"] is False
+        assert span["attributes"]["eval.run_passed"] is False
+
+        summary_res = _evaluate_threshold_summary(
+            [bad_val], float(bad_val), cfg.thresholds[0].model_dump()
+        )
+        assert summary_res is not None
+        assert summary_res[1] is False
+
+    # Report renders FAIL badge rather than silently passing NaN
+    md_path = tmp_path / "nan_report.md"
+    MarkdownReporter().render(
+        [{"input": "Q", "output": "A", "scores": {"faithfulness": math.nan}}],
+        str(md_path),
+        run_info={
+            "track": "rag",
+            "thresholds": [ThresholdConfig(metric="faithfulness", min=0.5).model_dump()],
+        },
+    )
+    assert "❌ Fail" in md_path.read_text(encoding="utf-8")
+
+
+def test_missing_score_fails_both_row_and_run_for_worst_case_bounds() -> None:
+    from kalibrag.core.config import EvalConfig
+    from kalibrag.core.runner import EvalResult
+    from kalibrag.core.telemetry import format_openinference_span
+
+    cfg = EvalConfig(
+        track="rag",
+        dataset="dummy.jsonl",
+        adapter="static",
+        thresholds=[ThresholdConfig(metric="faithfulness", worst_case_min=0.5)],
+    )
+    rows = [
+        {"id": "ok", "input": "Q1", "output": "A1", "scores": {"faithfulness": 0.9}},
+        {"id": "missing", "input": "Q2", "output": "A2", "scores": {}},
+    ]
+    result = EvalResult(config=cfg, per_example=rows)
+    failures = result.failed_thresholds()
+    assert any("missing score on 1/2" in f for f in failures)
+
+    span_ok = format_openinference_span(
+        rows[0],
+        index=0,
+        thresholds=cfg.thresholds,
+        run_passed=False,
+        run_threshold_failures=failures,
+    )
+    span_missing = format_openinference_span(
+        rows[1],
+        index=1,
+        thresholds=cfg.thresholds,
+        run_passed=False,
+        run_threshold_failures=failures,
+    )
+    assert span_ok["attributes"]["eval.passed"] is True
+    assert span_ok["attributes"]["eval.run_passed"] is False
+    assert span_missing["attributes"]["eval.passed"] is False
+    assert span_missing["attributes"]["eval.run_passed"] is False
+
+    # Empty dataset with threshold fails cleanly
+    empty_res = EvalResult(config=cfg, per_example=[])
+    assert any("no scores reported" in f for f in empty_res.failed_thresholds())
