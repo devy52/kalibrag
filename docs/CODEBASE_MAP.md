@@ -85,7 +85,7 @@ kalibrag/
 
 ## Live verification
 
-[BF-006 cases](bf006-results.json) record both prompt trials. [render_validation.py](../tools/render_validation.py) generates the live score chart from the final trial. [render-demo.ps1](../tools/render-demo.ps1) generates the terminal animation using the installed CLI and the bundled recorded example.
+[BF-006 cases](bf006-results.json) record the `2.3.0`/`2.3.1` prompt trials. [BF-006 independent 16-pair results](bf006-independent-16pair-results.json) record the prompt `2.4.0` Fireworks evaluation (`32/32` per mode plus 4 user-supplied cases). [render_validation.py](../tools/render_validation.py) generates the live score chart from the `2.3.1` trial. [render-demo.ps1](../tools/render-demo.ps1) generates the terminal animation using the installed CLI and the bundled recorded example.
 
 [examples/fireworks_eval.py](../examples/fireworks_eval.py) runs the opt-in synthetic Fireworks and Ragas checks. [fireworks-results.json](fireworks-results.json) records the development run, including the pre-revision results. [fireworks-rc1-results.json](fireworks-rc1-results.json) contains the separate eight-case candidate evaluation and diagnostic replay.
 

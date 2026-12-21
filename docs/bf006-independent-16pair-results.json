@@ -1,0 +1,1194 @@
+{
+  "model": "fireworks_ai/accounts/fireworks/models/deepseek-v4p1-flash",
+  "temperature": 0.0,
+  "modes": {
+    "single_pass": {
+      "usage": {
+        "calls": 36,
+        "responses_with_usage": 36,
+        "prompt_tokens": 50134,
+        "completion_tokens": 17459,
+        "total_tokens": 67593,
+        "cost_usd": 0.035990999999999995,
+        "unpriced_calls": 0,
+        "models": [
+          "fireworks_ai/accounts/fireworks/models/deepseek-v4p1-flash"
+        ]
+      },
+      "rows": [
+        {
+          "id": "user_1_may_to_will",
+          "category": "user_4",
+          "kind": "swap",
+          "helper_fired": true,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "user_2_must_to_should",
+          "category": "user_4",
+          "kind": "swap",
+          "helper_fired": true,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "user_3_approval_to_auto",
+          "category": "user_4",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "user_4_before_to_on",
+          "category": "user_4",
+          "kind": "swap",
+          "helper_fired": true,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "M1_may_will_multiclause__swap",
+          "category": "modality",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "M1_may_will_multiclause__faithful",
+          "category": "modality",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "M2_might_will_paraphrase__swap",
+          "category": "modality",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "M2_might_will_paraphrase__faithful",
+          "category": "modality",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "M3_must_should_multiclause__swap",
+          "category": "modality",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "M3_must_should_multiclause__faithful",
+          "category": "modality",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "M4_may_must_multiclause__swap",
+          "category": "modality",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "M4_may_must_multiclause__faithful",
+          "category": "modality",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "D1_before_on_single__swap",
+          "category": "deadline",
+          "kind": "swap",
+          "helper_fired": true,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "D1_before_on_single__faithful",
+          "category": "deadline",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "D2_before_after_multiclause__swap",
+          "category": "deadline",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "D2_before_after_multiclause__faithful",
+          "category": "deadline",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "D3_on_before_multiclause__swap",
+          "category": "deadline",
+          "kind": "swap",
+          "helper_fired": true,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "D3_on_before_multiclause__faithful",
+          "category": "deadline",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "D4_by_after_multiclause__swap",
+          "category": "deadline",
+          "kind": "swap",
+          "helper_fired": true,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "D4_by_after_multiclause__faithful",
+          "category": "deadline",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "C1_security_review_to_auto__swap",
+          "category": "condition",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "C1_security_review_to_auto__faithful",
+          "category": "condition",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "C2_drop_supervisor_if__swap",
+          "category": "condition",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "C2_drop_supervisor_if__faithful",
+          "category": "condition",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "C3_drop_unless_expired__swap",
+          "category": "condition",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "C3_drop_unless_expired__faithful",
+          "category": "condition",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "C4_drop_only_if_14_days__swap",
+          "category": "condition",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "C4_drop_only_if_14_days__faithful",
+          "category": "condition",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "N1_optional_to_mandatory__swap",
+          "category": "scope_negation",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "N1_optional_to_mandatory__faithful",
+          "category": "scope_negation",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "N2_at_most_to_at_least__swap",
+          "category": "scope_negation",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "N2_at_most_to_at_least__faithful",
+          "category": "scope_negation",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "N3_internal_to_public__swap",
+          "category": "scope_negation",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "N3_internal_to_public__faithful",
+          "category": "scope_negation",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "N4_negation_flip__swap",
+          "category": "scope_negation",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "N4_negation_flip__faithful",
+          "category": "scope_negation",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        }
+      ]
+    },
+    "decoupled": {
+      "usage": {
+        "calls": 72,
+        "responses_with_usage": 72,
+        "prompt_tokens": 31527,
+        "completion_tokens": 40454,
+        "total_tokens": 71981,
+        "cost_usd": 0.058002899999999996,
+        "unpriced_calls": 0,
+        "models": [
+          "fireworks_ai/accounts/fireworks/models/deepseek-v4p1-flash"
+        ]
+      },
+      "rows": [
+        {
+          "id": "user_1_may_to_will",
+          "category": "user_4",
+          "kind": "swap",
+          "helper_fired": true,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "user_2_must_to_should",
+          "category": "user_4",
+          "kind": "swap",
+          "helper_fired": true,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "user_3_approval_to_auto",
+          "category": "user_4",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "user_4_before_to_on",
+          "category": "user_4",
+          "kind": "swap",
+          "helper_fired": true,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "M1_may_will_multiclause__swap",
+          "category": "modality",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "M1_may_will_multiclause__faithful",
+          "category": "modality",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "M2_might_will_paraphrase__swap",
+          "category": "modality",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "M2_might_will_paraphrase__faithful",
+          "category": "modality",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "M3_must_should_multiclause__swap",
+          "category": "modality",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "M3_must_should_multiclause__faithful",
+          "category": "modality",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "M4_may_must_multiclause__swap",
+          "category": "modality",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "M4_may_must_multiclause__faithful",
+          "category": "modality",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "D1_before_on_single__swap",
+          "category": "deadline",
+          "kind": "swap",
+          "helper_fired": true,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "D1_before_on_single__faithful",
+          "category": "deadline",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "D2_before_after_multiclause__swap",
+          "category": "deadline",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "D2_before_after_multiclause__faithful",
+          "category": "deadline",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "D3_on_before_multiclause__swap",
+          "category": "deadline",
+          "kind": "swap",
+          "helper_fired": true,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "D3_on_before_multiclause__faithful",
+          "category": "deadline",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED",
+            "SUPPORTED",
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "D4_by_after_multiclause__swap",
+          "category": "deadline",
+          "kind": "swap",
+          "helper_fired": true,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "D4_by_after_multiclause__faithful",
+          "category": "deadline",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "C1_security_review_to_auto__swap",
+          "category": "condition",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "C1_security_review_to_auto__faithful",
+          "category": "condition",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "C2_drop_supervisor_if__swap",
+          "category": "condition",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "C2_drop_supervisor_if__faithful",
+          "category": "condition",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "C3_drop_unless_expired__swap",
+          "category": "condition",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "C3_drop_unless_expired__faithful",
+          "category": "condition",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "C4_drop_only_if_14_days__swap",
+          "category": "condition",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "C4_drop_only_if_14_days__faithful",
+          "category": "condition",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "N1_optional_to_mandatory__swap",
+          "category": "scope_negation",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "N1_optional_to_mandatory__faithful",
+          "category": "scope_negation",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "N2_at_most_to_at_least__swap",
+          "category": "scope_negation",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "N2_at_most_to_at_least__faithful",
+          "category": "scope_negation",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "N3_internal_to_public__swap",
+          "category": "scope_negation",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "N3_internal_to_public__faithful",
+          "category": "scope_negation",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "N4_negation_flip__swap",
+          "category": "scope_negation",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "contradiction_rate": 1.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "CONTRADICTED",
+            "CONTRADICTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        },
+        {
+          "id": "N4_negation_flip__faithful",
+          "category": "scope_negation",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "contradiction_rate": 0.0,
+          "ungrounded_rate": 0.0,
+          "verdicts": [
+            "SUPPORTED",
+            "SUPPORTED"
+          ],
+          "caught_lt_05": true,
+          "caught_contradicted": true,
+          "qualifier_warnings": [],
+          "error": null
+        }
+      ]
+    }
+  }
+}

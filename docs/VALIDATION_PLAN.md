@@ -18,6 +18,17 @@ Fireworks used DeepSeek v4p1 Flash, and the CPU run used the same local Qwen3 4B
 
 Final Fireworks checks passed 6/6 per mode on both the modal and evidence sets. HaluEval agreement was 7/8 in each mode. The general reminder trial had 7/8 and 6/8 respectively. Ragas matched 2/2 modal, 2/2 evidence and 1/2 QA in both trials. The QA commands exited nonzero. Metered Fireworks estimates excluding Ragas were $0.0518061 for the pilot and $0.0522744 for the final run.
 
+### Prompt 2.4.0 independent 16-pair BF-006 check
+
+Prompt `2.4.0` aligned `_PROOF_FAITHFULNESS_PROMPT` with `_CLAIM_VERIFICATION_PROMPT` on altered modals/obligations, shifted deadlines/boundaries, and dropped/bypassed conditions/approvals, and extended `_modal_review()` to single-token deadline preposition swaps (`"Deadline check:"`, case-insensitive). Evaluated uncached on Fireworks `deepseek-v4p1-flash` (`temperature=0.0`; [per-case JSON](bf006-independent-16pair-results.json)):
+
+- **User 4-case table** (`may→will`, `must→should`, `requires manager approval→granted automatically`, `before→on`): `single_pass` **`4/4`** and `decoupled` **`4/4`** (all `CONTRADICTED`, `faithfulness=0.0`; `_modal_review()` fired on `3/4`).
+- **Independent 16-pair unseen set** (4 modality, 4 deadline, 4 dropped condition, 4 scope/negation — 32 examples):
+  - `single_pass`: **`16/16`** swaps caught as `CONTRADICTED` (`faithfulness < 0.5`), **`16/16`** faithful controls at `1.0` (`36` calls, `67,593` tokens, `$0.0360`).
+  - `decoupled`: **`16/16`** swaps caught as `CONTRADICTED` (`faithfulness < 0.5`), **`16/16`** faithful controls at `1.0` (`72` calls, `71,981` tokens, `$0.0580`).
+  - `_modal_review()` fired on only **`3/16`** swaps (`0/4` modality, `3/4` deadline, `0/4` condition, `0/4` scope/negation), showing `13/16` were caught by the generalized prompt rules alone with `0` false fails.
+- **Still open:** local Qwen3 4B re-run on prompt `2.4.0` and `@nickzoomer`'s verbatim external 16-pair set.
+
 ## BF-005 follow-up
 
 Tested the source changes after `a0d6f54` separately from the 0.4.0rc1 packages. See [ADR-015](DECISIONS.md#adr-015), [commands](TESTS-INSTRUCTIONS.md#bf-005-follow-up) and [per-case records](bf005-results.json). The first two evidence checks below use one replay of the original failure and five fresh controls. The controls include empty and unrelated contexts, factual support, contradiction and a change in modality. The prompt remains 2.2.0. Judge caching was off and KalibRAG used temperature zero.

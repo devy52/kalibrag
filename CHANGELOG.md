@@ -5,6 +5,8 @@ semantic versioning, with pre-1.0 behavior changes called out explicitly.
 
 ## 0.4.0rc2 (2026-12-21, local candidate)
 
+- BF-006 prompt `2.4.0` aligns single-pass and decoupled prompts on altered modals/obligations, shifted deadlines/boundaries, and dropped/bypassed conditions/approvals, and extends `_modal_review()` to single-token deadline preposition swaps (`"Deadline check:"`, case-insensitive). Independent 16-pair unseen Fireworks validation (`deepseek-v4p1-flash`, `temperature=0.0`) passed `32/32` per mode (`16/16` swaps `CONTRADICTED`, `16/16` faithful controls `1.0`, `_modal_review()` fired on `3/16` swaps) plus `4/4` user-supplied cases (`docs/bf006-independent-16pair-results.json`).
+- Audited `README.md` examples, dataset metadata keys (`expected_points`, `expected_point_checks`), config table (`cache_dir`, `runs_dir`, `evaluator_config.extraction_mode`, dict `metrics`), and `track: rag` decoupled-mode note; removed stale `dist/kalibrag-0.4.0rc1*` artifacts.
 - BF-006 adds a targeted modal comparison in prompt 2.3.1. Both modes call attention to a single changed modal in otherwise matching wording. The judge still chooses the verdict. Rerun affected baselines.
 - The README now shows the recorded example, separate live controls and archived cross-framework measurements. The chart and CLI animation have reproducible renderers in `tools/`.
 

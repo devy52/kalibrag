@@ -4,9 +4,9 @@
 
 ## Current State / Next Step
 
-- **Current state** — Local `0.4.0rc2` includes the BF-005 evidence repair and [BF-006 targeted comparison](VALIDATION_PLAN.md#bf-006-modal-checks). Windows Python 3.12.14 passed 503 tests with zero skips. The README now separates recorded output, live checks and historical benchmarks. No tags, pushes or uploads.
-- **Next change** — Evaluate previously unseen qualifier changes including paraphrases, shifted deadlines and omitted conditions. Obtain the external 16-pair set before closing broader BF-006 coverage. Keep the RefChecker dependency conflict separate.
-- **Release handoff** — Recheck the repaired candidate before TestPyPI publication, the 12-cell OS and Python 3.10–3.13 matrix and external beta sign-off. The earlier maintainer calibration and core audit remain historical evidence. The refreshed constraints passed the local dependency audit. BF-007, BF-009 and BF-010 remain deferred beyond `v0.4.0`.
+- **Current state** — Local `0.4.0rc2` now includes prompt `2.4.0` (aligned modal/deadline/condition rules + `_modal_review()` deadline swaps), independent 16-pair + 4-case BF-006 Fireworks validation (`32/32` and `4/4` per mode; [JSON](bf006-independent-16pair-results.json)), the completed `README.md` example/config/metric audit, and cleanup of stale `dist/kalibrag-0.4.0rc1*` artifacts.
+- **Next change** — **#2 + #4**: rerun cross-framework benchmarks on RC2 in a Python 3.12 profile (with `ragas` + `deepeval` against Fireworks) and refresh `README.md` benchmark tables & SVGs directly from those outputs. Then **#5**: publish `0.4.0rc2` to TestPyPI and run the 12-cell cross-OS × Python 3.10–3.13 smoke matrix (`.github/workflows/testpypi-smoke.yml`).
+- **Release handoff** — Local Qwen3 4B on prompt `2.4.0`, `@nickzoomer`'s verbatim external 16-pair set, and external beta sign-off remain open. Keep the RefChecker dependency conflict separate. `BF-007`, `BF-009`, and `BF-010` remain deferred beyond `v0.4.0`.
 
 ---
 

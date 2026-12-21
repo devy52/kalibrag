@@ -49,7 +49,7 @@ flowchart LR
 | `BF-003` | `P2` | `v0.3.7` | 1.3 | `kalibrag/evaluators/rag.py` | `tests/test_v037_beta_feedback.py` (decoupled Stage 1 context isolation + `possible_context_leakage` diagnostic) | `done` | `fixed-local` |
 | `BF-004` | `P2` | `v0.3.7` | 1.3 | `kalibrag/evaluators/rag.py` | `tests/test_v037_beta_feedback.py` (paired conditional/dropped-condition diagnostic + decoupled mode) | `done` | `fixed-local` |
 | `BF-005` | `P2` | `v0.3.7` | 1.3 | `kalibrag/evaluators/rag.py` | `tests/test_v037_beta_feedback.py` (empty/unrelated abstention `evidence_quote: null`) | `done` | `fixed-local` |
-| `BF-006` | `P2` | `v0.3.7` | 1.3 | `kalibrag/evaluators/rag.py`, `tests/test_v037_beta_feedback.py` | `extraction_mode="decoupled"` + advisory `qualifier_warnings` + 10 swap / 6 faithful synthetic tests (external 16-pair file pending) | `done` | `fixed-local` |
+| `BF-006` | `P2` | `v0.3.7` | 1.3 | `kalibrag/evaluators/rag.py`, `tests/test_v037_beta_feedback.py`, `tests/test_prompt_integrity.py` | `extraction_mode="decoupled"` + prompt `2.4.0` + `_modal_review()` deadline swaps + independent 16-pair Fireworks run (`32/32` per mode, [JSON](bf006-independent-16pair-results.json)); local 4B on `2.4.0` & external 16-pair file pending | `done` | `fixed-local` |
 | `BF-007` | `P2` | Post-`v0.4.0` | Backlog | `kalibrag/core/regression.py`, `kalibrag/cli.py` | Deferred (0 run-to-run variance observed at `temp=0`) | `deferred` | `open` |
 | `BF-008` | `P3` | `v0.3.9` | 4.2 | `kalibrag/core/run_store.py` | `tests/test_run_store.py` (effective `temperature`/`judge_config` + secret redaction) | `done` | `fixed-local` |
 | `BF-009` | `P3` | Post-`v0.4.0` | Backlog | `kalibrag/evaluators/rag.py` | Deferred (new temporal contradiction taxonomy) | `deferred` | `open` |

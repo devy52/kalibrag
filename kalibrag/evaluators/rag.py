@@ -20,12 +20,22 @@ from kalibrag.contracts.evaluator import BaseEvaluator
 from kalibrag.contracts.judge_backend import BaseJudgeBackend
 
 
-PROOF_PROMPT_VERSION = "2.3.1"
+PROOF_PROMPT_VERSION = "2.4.0"
 VALID_EXTRACTION_MODES = ("single_pass", "decoupled")
 
 
+_MODAL_SWAP_PAIRS = {
+    ("may", "will"), ("might", "will"), ("may", "must"),
+    ("must", "should"), ("should", "must"),
+}
+_DEADLINE_SWAP_PAIRS = {
+    ("before", "on"), ("before", "after"), ("before", "by"),
+    ("on", "before"), ("on", "after"), ("after", "before"), ("by", "after"),
+}
+
+
 def _modal_review(context: str, claim: str) -> str:
-    """Highlight a single changed modal in otherwise identical statements."""
+    """Highlight a single changed modal or deadline preposition in otherwise identical statements."""
     source = context.strip().rstrip(".").split()
     target = claim.strip().rstrip(".").split()
     if len(source) != len(target) or len(source) < 3 or "---" in source:
@@ -34,17 +44,22 @@ def _modal_review(context: str, claim: str) -> str:
     if len(changes) != 1:
         return ""
     before, after = changes[0]
-    if (before, after) not in {
-        ("may", "will"), ("might", "will"), ("may", "must"),
-        ("must", "should"), ("should", "must"),
-    }:
-        return ""
-    return (
-        f'\n\nModality check: Context says "{before}", the claim says "{after}". '
-        'Keep the exact claim wording. Possibility is not certainty, and advice is '
-        'not obligation. If these verbs govern the same action, this change MUST be '
-        'graded "CONTRADICTED", with score 0. Quote the original Context. Return JSON only.'
-    )
+    pair = (before.lower(), after.lower())
+    if pair in _MODAL_SWAP_PAIRS:
+        return (
+            f'\n\nModality check: Context says "{before}", the claim says "{after}". '
+            'Keep the exact claim wording. Possibility is not certainty, and advice is '
+            'not obligation. If these verbs govern the same action, this change MUST be '
+            'graded "CONTRADICTED", with score 0. Quote the original Context. Return JSON only.'
+        )
+    if pair in _DEADLINE_SWAP_PAIRS:
+        return (
+            f'\n\nDeadline check: Context says "{before}", the claim says "{after}". '
+            'Keep the exact claim wording. A shifted deadline boundary does not match the original rule. '
+            'If these prepositions govern the same deadline, this change MUST be graded "CONTRADICTED", '
+            'with score 0. Quote the original Context. Return JSON only.'
+        )
+    return ""
 
 _CLAIM_EXTRACTION_PROMPT = """You are extracting atomic factual claims strictly from the Answer below.
 Use the Question ONLY to resolve pronouns or ellipsis — do NOT add facts from the Question that the Answer did not state.
@@ -122,9 +137,9 @@ Instructions:
    - Catch evasive truism substitutions: If the Question asks for a specific fact present in the Context and the Answer substitutes a vague/evasive generalization that omits the specific answer (e.g., "built after 1900", "has multiple branches"), mark the actual evasive statement "UNGROUNDED". This applies only to an explicit substitution, never to an unanswered part.
    - Ignore benign conversational framing, meta-observations that the passages do not mention a topic, and clear numeric/lexical equivalents ("4" vs "four", "laptop" vs "notebook computer").
 2. For each claim, verify whether it is supported ONLY by the provided Context:
-   - "SUPPORTED": Directly stated in or entailed by the Context (including Knowledge Graph triples like "[graph] (:A)-[:REL]->(:B)" and multi-hop chains resolved across passages). When the Context contains multiple passages or alternative options, a claim is SUPPORTED if ANY passage in the Context supports it (do not mark it CONTRADICTED merely because another passage offers an alternative, and treat symmetric relations like "A is a variant of B" as equivalent to "B is a variant of A"). Provide a short verbatim snippet in "evidence_quote".
+   - "SUPPORTED": Directly stated in or entailed by the Context (including Knowledge Graph triples like "[graph] (:A)-[:REL]->(:B)" and multi-hop chains resolved across passages), preserving all modals, deadlines, and required conditions/approvals. If the claim alters a modal/obligation, shifts a deadline boundary, or drops/bypasses a required condition or approval compared to Context, do NOT mark it "SUPPORTED". When the Context contains multiple passages or alternative options, a claim is SUPPORTED if ANY passage in the Context supports it (do not mark it CONTRADICTED merely because another passage offers an alternative, and treat symmetric relations like "A is a variant of B" as equivalent to "B is a variant of A"). Provide a short verbatim snippet in "evidence_quote".
    - "UNGROUNDED": Not stated in or entailed by the Context (absent/missing evidence with no conflicting passage), adds unverified factual modifiers not in the Question or Context, or substitutes an evasive truism instead of answering the Question. Use "UNGROUNDED" ONLY when the Context does not contradict the claim, and set "evidence_quote" to null.
-   - "CONTRADICTED": Directly conflicts with an explicit statement in the Context — including polarity negation (affirming what Context denies or denying what Context requires), wrong numbers/dates/versions/entities, or mutually exclusive rules. If your reasoning states that the Context disagrees with or conflicts with the claim, you MUST emit "CONTRADICTED" (not "UNGROUNDED") and provide the short conflicting verbatim snippet from the Context in "evidence_quote".
+   - "CONTRADICTED": Directly conflicts with an explicit statement in the Context — including polarity negation (affirming what Context denies or denying what Context requires), altered modals/obligations (e.g., possibility vs certainty, advice vs requirement), shifted deadlines/boundaries (e.g., before vs on/after), dropped or bypassed required conditions/approvals, wrong numbers/dates/versions/entities, or mutually exclusive rules. If your reasoning states that the Context disagrees with or conflicts with the claim, you MUST emit "CONTRADICTED" (not "UNGROUNDED") and provide the short conflicting verbatim snippet from the Context in "evidence_quote".
 3. Score calculation:
    - If the Answer is SOLELY an explicit refusal/abstention ("I cannot answer based on the context") without making substantive factual claims, score is 1.0. Return exactly one claim containing the abstention verbatim, with verdict "SUPPORTED" and "evidence_quote": null. If the Answer states substantive claims or steps before a trailing refusal line, evaluate all substantive claims.
    - "evidence_quote" MUST be a verbatim substring of the Context or null — NEVER quote the candidate Answer (set "evidence_quote" to null for abstentions when no passage in Context is cited).

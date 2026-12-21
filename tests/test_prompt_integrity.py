@@ -14,7 +14,7 @@ from kalibrag.judges.dummy_judge import DummyJudgeBackend
 
 
 def test_proof_prompt_contains_no_benchmark_derived_examples() -> None:
-    assert PROOF_PROMPT_VERSION == "2.3.1"
+    assert PROOF_PROMPT_VERSION == "2.4.0"
     leaked_phrases = (
         "downtown Albany",
         "Albany",
@@ -33,6 +33,11 @@ def test_proof_prompt_contains_no_benchmark_derived_examples() -> None:
         "Go 1.23.0",
         "receipt is not required",
         "2.4 AU",
+        # User-supplied BF-006 example phrases must never leak into the prompt
+        "work remotely",
+        "Payment must",
+        "manager approval",
+        "Submit before Friday",
     )
     prompt_lower = _PROOF_FAITHFULNESS_PROMPT.lower()
     for phrase in leaked_phrases:
@@ -84,12 +89,41 @@ def test_modal_review_reaches_both_verifiers_and_preserves_other_prompts() -> No
     assert "Modality check:" not in _verification_prompt("Q", context, two_claims)
 
 
+def test_modal_review_detects_deadline_swaps_and_skips_ambiguous() -> None:
+    for before, after in [
+        ("before", "on"),
+        ("before", "after"),
+        ("on", "before"),
+        ("by", "after"),
+    ]:
+        review = _modal_review(f"Send forms {before} noon.", f"Send forms {after} noon.")
+        assert f'Context says "{before}", the claim says "{after}"' in review
+        assert "Deadline check:" in review
+        assert "CONTRADICTED" in review
+
+    # Case-insensitive comparison preserves original token casing in prompt
+    ci_review = _modal_review("Before noon send forms.", "After noon send forms.")
+    assert 'Context says "Before", the claim says "After"' in ci_review
+    assert "Deadline check:" in ci_review
+
+    # Matching deadlines, multi-passage context, or multi-word diffs return ""
+    for context, claim in [
+        ("Submit before Friday.", "Submit before Friday."),
+        ("Submit before Friday.\n---\nSubmit on Friday.", "Submit on Friday."),
+        ("Submit forms before Friday.", "Submit on Friday."),
+    ]:
+        assert _modal_review(context, claim) == ""
+
+
 def test_single_pass_distinguishes_omissions_from_abstentions() -> None:
     prompt = _PROOF_FAITHFULNESS_PROMPT.format(question="Q", context="C", answer="A")
     assert "never invent a claim" in prompt
     assert "never to an unanswered part" in prompt
     assert "exactly one claim containing the abstention verbatim" in prompt
     assert 'with verdict "SUPPORTED" and "evidence_quote": null' in prompt
+    assert "altered modals/obligations" in prompt
+    assert "shifted deadlines/boundaries" in prompt
+    assert "dropped or bypassed required conditions/approvals" in prompt
 
 
 def test_prepare_context_text_strips_supporting_context_and_preserves_chunk_order() -> (

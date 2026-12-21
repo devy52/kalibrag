@@ -19,7 +19,7 @@ Report written to report.md
 
 ## Upgrading from 0.3.9 to the local 0.4.0rc2 candidate
 
-- Since rc1, standalone abstentions can retain incidental retrieved text in `context_quote` while `evidence_quote` stays null. Prompt 2.3.1 highlights specific modal changes when the rest of the statement matches. Rerun affected baselines.
+- Since rc1, standalone abstentions can retain incidental retrieved text in `context_quote` while `evidence_quote` stays null. Prompt 2.4.0 aligns single-pass and decoupled prompts on altered modals/obligations, shifted deadlines/boundaries, and dropped/bypassed conditions/approvals, and `_modal_review()` highlights single-token modal and deadline shifts when the rest of the statement matches. Rerun affected baselines.
 - Cache schema v3 ignores older entries. Expect fresh judge calls on first use. Existing files stay on disk.
 - In decoupled mode each locked claim requires one matching verdict. Incomplete verification follows `on_error`. Inspect errors before relying on aggregates. Re-run with `--no-cache` if the provider returned an invalid cached proof.
 - Empty retrieval with known relevant documents now earns zero precision and NDCG. Missing ground truth remains unscored. Compare updated results against a rerun baseline.
@@ -89,10 +89,12 @@ For additional Ragas-backed RAG metrics on top of the built-in ones, see
 | Local Qwen3 4B · Modal pairs | 6/6 | 6/6 | Not run |
 | Fireworks DeepSeek v4p1 Flash · Evidence | 6/6 | 6/6 | 2/2 |
 | Fireworks DeepSeek v4p1 Flash · HaluEval QA | 7/8 | 7/8 | 1/2 |
+| Fireworks DeepSeek v4p1 Flash · Independent 16-pair BF-006 (prompt 2.4.0) | 32/32 | 32/32 | Not run |
+| Fireworks DeepSeek v4p1 Flash · User 4-case BF-006 (prompt 2.4.0) | 4/4 | 4/4 | Not run |
 
 Each fraction counts cases passing every applicable check. Ragas ran on two cases per Fireworks suite. The disputed HaluEval example asks which magazine started first, but the passage dates only one.
 
-The modal suite pairs three changed answers with three unchanged controls. For example, a passage says passengers **may** receive a voucher and the answer says they **will**. Prompt 2.3.1 highlights specific verb changes when the remaining words match. We reused these examples during development. Unseen paraphrases, changed deadlines and dropped conditions still need independent testing. [Read the evaluation notes](docs/VALIDATION_PLAN.md#bf-006-modal-checks) or [inspect the per-case scores](docs/bf006-results.json).
+The `kalibrag-validation.svg` chart and the top four table rows reflect prompt 2.3.1, where three changed answers were paired with three unchanged controls. Prompt 2.4.0 was subsequently evaluated on an independent 16-pair unseen set (4 modality, 4 deadline, 4 dropped condition, 4 scope/negation — `16/16` swaps marked `CONTRADICTED`, `16/16` faithful controls scored `1.0`, `_modal_review()` fired on only `3/16` swaps) plus 4 separate user-supplied cases (`4/4` per mode) on Fireworks DeepSeek v4p1 Flash ([per-case JSON](docs/bf006-independent-16pair-results.json)). Local Qwen3 4B on prompt 2.4.0 and `@nickzoomer`'s verbatim external 16-pair set remain open. [Read the evaluation notes](docs/VALIDATION_PLAN.md#bf-006-modal-checks) or [inspect the 2.3.1 per-case scores](docs/bf006-results.json).
 
 ## Archived benchmarks and shadow comparison
 
@@ -341,7 +343,7 @@ between lines.
 | `input` | string | **yes** | What's given to your system. |
 | `reference` | string | no | A ground-truth answer. Required by `text_similarity`'s metrics; some other evaluators use it when present. |
 | `context` | list of strings | no | Retrieved passages — only relevant for RAG/retrieval tracks. Omit entirely for non-RAG evaluation. |
-| `metadata` | object | no | Anything else. Two reserved keys: `precomputed_output` (required for the built-in `static` adapter — see below) and `relevant_chunks` (required for `retrieval` track's `precision_at_k`/`recall_at_k`/`mrr` — a list of strings that must exactly match entries in `context` to count as relevant; see [Metric reference](#metric-reference)). |
+| `metadata` | object | no | Anything else. Reserved/special keys: `precomputed_output` (required for the built-in `static` adapter — see below), `relevant_chunks` (required for `retrieval` track's `precision_at_k`/`recall_at_k`/`mrr` — a list of strings that must exactly match entries in `context` to count as relevant; see [Metric reference](#metric-reference)), and optional `expected_points` (`list[str]`) / `expected_point_checks` (`dict`) for the external `report.md` per-point coverage table (kept strictly outside judge prompts and scores). |
 
 Full example using every field:
 ```json
@@ -364,8 +366,8 @@ number, not a silent skip.
 | `dataset` | string | **yes** | — | Path to your `.jsonl` file. `EvalConfig.from_yaml()` resolves relative paths against the YAML config directory when present, falling back to your current working directory. |
 | `adapter` | string | **yes** | — | Built-in: `static`, `http`, `callable`. Or a dotted path to your own: `"my_adapter:MyAdapter"`. |
 | `adapter_config` | object | no | `{}` | Extra kwargs passed straight to your adapter's constructor, e.g. `{url: "..."}` (`http`) or `{fn: "pkg.mod:fn"}` (`callable`). |
-| `evaluator_config` | object | no | `{}` | Extra kwargs for the evaluator's constructor. Single `track`: flat kwargs. List `track`: keyed by track name, e.g. `{ragas: {ragas_model: gpt-4o-mini}}` — a track needing no extra config just omits its key. |
-| `metrics` | list of strings | no | `[]` (= evaluator defaults) | Restrict which metrics run, e.g. `[faithfulness]` to skip the others (note: opt-in metrics like `bleu`/`rouge_l`/`bert_score`/`embedding_similarity`, `context_recall`, `answer_correctness` run when explicitly listed). Applies independently to each evaluator when `track` is a list. |
+| `evaluator_config` | object | no | `{}` | Extra kwargs for the evaluator's constructor. Single `track`: flat kwargs (e.g., `extraction_mode: "single_pass" | "decoupled"` for `rag`, default `"single_pass"`). List `track`: keyed by track name, e.g. `{rag: {extraction_mode: decoupled}, ragas: {ragas_model: gpt-4o-mini}}` — a track needing no extra config just omits its key. |
+| `metrics` | list of strings, or dict of track -> list of strings | no | `[]` (= evaluator defaults) | Restrict which metrics run, e.g. `[faithfulness]` to skip the others (note: opt-in metrics like `bleu`/`rouge_l`/`bert_score`/`embedding_similarity`, `context_recall`, `answer_correctness` run when explicitly listed). When `track` is a list, pass a dict keyed by track name (e.g. `{rag: [faithfulness], retrieval: [recall_at_k]}`) to scope each evaluator independently. |
 | `judge_backend` | string | no | `litellm` | Built-in: `litellm` (real scoring, any provider), `dummy` (synthetic offline smoke test, no API key), `ensemble` (multi-judge aggregation). Or a dotted path to your own `BaseJudgeBackend` (the bundled example uses `recorded_judge:RecordedJudge`, resolved from the config file's directory). |
 | `judge_model` | string | no | `gpt-4o-mini` | Any LiteLLM model string — only used by the `litellm` judge backend. |
 | `judge_config` | object | no | `{}` | Extra kwargs passed to the judge constructor (e.g. `temperature`, `timeout`, `max_tokens`). |
@@ -379,8 +381,10 @@ number, not a silent skip.
 | `on_error` | string (`"record"` \| `"raise"`) | no | `"record"` | Isolate per-example adapter/evaluator failures (`"record"`) or fail fast on the first example error (`"raise"`). |
 | `max_error_rate` | float \| null | no | `null` (= `0.0`) | Explicit opt-in error tolerance in `[0.0, 1.0]`. Unset means no example errors are allowed. Errored examples fail both `kalibrag assert` (exit `1`) and `kalibrag run` (exit `3`) when the error rate exceeds this budget. |
 | `cache` | boolean | no | `true` | Enable SHA-256 disk caching in `cache_dir` (schema version `v3`, atomic temp-file writes). |
+| `cache_dir` | string | no | `.kalibrag/cache` | Directory for cached judge responses when `cache: true`. |
 | `cache_store_prompts` | boolean | no | `false` | Persist raw prompt text alongside `prompt_sha256` inside cache entries (disabled by default to avoid writing sensitive prompts in plaintext). |
 | `save_run` | boolean | no | `false` | Opt-in persistence of historical run JSON into `runs_dir` (`.kalibrag/runs`) for `kalibrag runs list` / `kalibrag diff` (also enabled by `--save-run` or `--run-id`). |
+| `runs_dir` | string | no | `.kalibrag/runs` | Directory for saved historical run snapshots when `save_run: true`. |
 | `isolated` | boolean | no | `false` | When `true`, forces `cache: false` and `save_run: false` in one setting. |
 | `telemetry_output` | string \| null | no | `null` | Optional path to export OpenInference-compatible JSONL span traces. |
 | `reporter` | string | no | `markdown` | Built-in: `markdown`, `html`, `json`. |
@@ -471,6 +475,8 @@ where noted as shared).
 | `answer_correctness` | `reference` | 1 judge call (opt-in via `metrics`) |
 | `hallucination_rate` | `context` | shares the `faithfulness` call — free if you also request `faithfulness` |
 | `hallucination_span_f1` | `context` + `metadata.hallucination_spans` | shares `faithfulness` call — **experimental** character-level span F1 |
+
+Set `evaluator_config: {extraction_mode: decoupled}` (`ADR-011`, default `"single_pass"`) to extract atomic claims from the answer without exposing context in Stage 1 and verify locked claims against context in Stage 2 (2× judge calls, higher sensitivity to dropped conditions/modals).
 
 > [!NOTE]
 > Character offsets and `hallucination_span_f1` are experimental
