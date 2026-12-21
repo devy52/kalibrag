@@ -6,6 +6,15 @@
 
 This document defines the automated verification, critical edge-case coverage, cross-framework comparison diagnostics, and pre-publish packaging/security checks for `kalibrag`.
 
+## `v0.4.1` prompt `2.5.0` unseen holdout (Phase 7)
+
+General verdict-boundary clarification in `_PROOF_FAITHFULNESS_PROMPT` (`PROOF_PROMPT_VERSION = "2.5.0"`, [`ADR-018`](DECISIONS.md#adr-018)), evaluated uncached on Fireworks `deepseek-v4p1-flash` (`temperature=0.0`) over 8 disjoint unseen pairs (2 modality, 2 deadline, 2 condition/prerequisite, 2 scope/negation — [`v041-prompt250-unseen-results.json`](v041-prompt250-unseen-results.json)):
+
+- **`single_pass`:** **`8/8`** swaps marked `CONTRADICTED` (`faithfulness < 0.5`), **`8/8`** faithful controls at `1.0` (`48` calls, `38,276` tokens, `$0.0185`).
+- **`decoupled`:** **`8/8`** swaps marked `CONTRADICTED` (`faithfulness < 0.5`), **`8/8`** faithful controls at `1.0` (`64` calls, `43,065` tokens, `$0.0327`).
+- `_modal_review()` fired on only **`3/8`** swaps (`0` false fails).
+- **Still pending:** local Qwen3 4B re-run on prompt `2.5.0` (no loopback LLM server detected on ports `8080`/`11434`/`1234` during this session).
+
 ## Local `0.4.0` release preparation
 
 Prepared `0.4.0` from verified `0.4.0rc2` with zero evaluator or prompt changes (`PROOF_PROMPT_VERSION = "2.4.0"`; see [`ADR-017`](DECISIONS.md#adr-017)). Local checks on Windows Python 3.14.7 (`.venv`) after removing stale `dist/kalibrag-0.4.0rc2*`:

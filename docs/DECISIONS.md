@@ -317,3 +317,14 @@
   - `v0.4.0` inherits all verified `0.4.0rc2` evidence (`docs/rc2-benchmark-results.json`, `docs/bf006-independent-16pair-results.json`, `docs/qwen-240-results.json`, TestPyPI publish `50759065194`, 13/13 smoke matrix `50759553362`) with zero invalidating evaluator changes.
   - Users running small local judges (e.g. 4B) must opt into `evaluator_config: {extraction_mode: decoupled}` and pay ~2× judge calls for higher verdict fidelity.
   - Known `single_pass` 4B misses remain visible as tracked `v0.4.1` work rather than hidden behind overfit prompt patches.
+
+## ADR-018: Tighten `single_pass` Prompt `2.5.0` Verdict-Boundary Wording (General Rules Only)
+
+- **Date:** 2026-12-21
+- **Status:** `accepted`
+- **Context:** On TestPyPI `0.4.0rc2` / `0.4.0` (prompt `2.4.0`), local `Qwen3-4B-Instruct-2507-Q4_K_M` passed `8/8` in `decoupled` mode but `6/8` in `single_pass` mode (`docs/qwen-240-results.json`): it accepted `"will"` for `"might"` on `new_strengthening`, and emitted `UNGROUNDED` instead of `CONTRADICTED` on a manager-approval bypass probe (score was still `0.0`).
+- **Decision:** Bump `PROOF_PROMPT_VERSION` from `"2.4.0"` to `"2.5.0"` with two general, non-benchmark rule clarifications inside `_PROOF_FAITHFULNESS_PROMPT` Instruction 2 (`CONTRADICTED`):
+  1. Altered modals/obligations on the same action explicitly cite possibility/permission (`may`/`might`/`could`) vs certainty (`will`) and recommendation (`should`) vs obligation (`must`).
+  2. When Context states a prerequisite, condition, or approval rule and the Answer states the action happens unconditionally, automatically, or without it, emit `CONTRADICTED` (not `UNGROUNDED`).
+- **Verification:** Disjoint unseen 8-pair (16-example) Fireworks `deepseek-v4p1-flash` holdout (`docs/v041-prompt250-unseen-results.json`, `temperature=0.0`, uncached): `single_pass` **`16/16`** (`8/8` swaps `CONTRADICTED`, `8/8` faithful `1.0`, `48` calls, `$0.0185`) and `decoupled` **`16/16`** (`8/8` swaps `CONTRADICTED`, `8/8` faithful `1.0`, `64` calls, `$0.0327`), with `_modal_review()` firing on only `3/8` swaps.
+- **Limits:** No local loopback LLM server was available on this host during `v0.4.1`, so local Qwen3 4B re-verification on prompt `2.5.0` remains explicitly pending. Keep `ADR-017` guidance (`decoupled` recommended for local 4B / accuracy-sensitive runs) until local 4B verifies `2.5.0`.

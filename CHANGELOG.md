@@ -3,6 +3,12 @@
 All notable changes to `kalibrag` are documented here. The project follows
 semantic versioning, with pre-1.0 behavior changes called out explicitly.
 
+## 0.4.1 (2026-12-21, TestPyPI beta)
+
+- **Prompt `2.5.0` (`single_pass` verdict-boundary clarity, [`ADR-018`](docs/DECISIONS.md#adr-018)):** Clarified `_PROOF_FAITHFULNESS_PROMPT` Instruction 2 (`CONTRADICTED`) with two general rules (no benchmark or probe leakage): explicit possibility/permission (`may`/`might`/`could`) vs certainty (`will`) and recommendation (`should`) vs obligation (`must`) on the same action, and unconditional/automatic bypass of a stated prerequisite/condition/approval rule ⇒ `CONTRADICTED` (not `UNGROUNDED`).
+- **Unseen holdout validation (`docs/v041-prompt250-unseen-results.json`, Fireworks `deepseek-v4p1-flash`, `temperature=0.0`, uncached):** Disjoint 8-pair (16-example) suite passed **`16/16`** in `single_pass` (`48` calls, `$0.0185`) and **`16/16`** in `decoupled` (`64` calls, `$0.0327`), with `_modal_review()` firing on `3/8` swaps.
+- **Remaining:** Local Qwen3 4B re-run on prompt `2.5.0` remains pending (no loopback LLM server running during release); keep recommending `decoupled` for local 4B judges until verified. Expect fresh cache entries due to `PROOF_PROMPT_VERSION = "2.5.0"`.
+
 ## 0.4.0 (2026-12-21)
 
 Stable release prepared from the verified `0.4.0rc2` codebase (`PROOF_PROMPT_VERSION = "2.4.0"`, zero evaluator or prompt changes from RC2). See `0.4.0rc2` and `0.4.0rc1` below for full pre-release notes.

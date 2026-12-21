@@ -14,7 +14,7 @@ from kalibrag.judges.dummy_judge import DummyJudgeBackend
 
 
 def test_proof_prompt_contains_no_benchmark_derived_examples() -> None:
-    assert PROOF_PROMPT_VERSION == "2.4.0"
+    assert PROOF_PROMPT_VERSION == "2.5.0"
     leaked_phrases = (
         "downtown Albany",
         "Albany",
@@ -124,6 +124,8 @@ def test_single_pass_distinguishes_omissions_from_abstentions() -> None:
     assert "altered modals/obligations" in prompt
     assert "shifted deadlines/boundaries" in prompt
     assert "dropped or bypassed required conditions/approvals" in prompt
+    assert 'possibility/permission like "may"/"might"/"could" vs certainty "will"' in prompt
+    assert 'happens unconditionally, automatically, or without it, emit "CONTRADICTED"' in prompt
 
 
 def test_prepare_context_text_strips_supporting_context_and_preserves_chunk_order() -> (

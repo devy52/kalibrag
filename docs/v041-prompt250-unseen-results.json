@@ -1,0 +1,435 @@
+{
+  "kalibrag_version": "0.4.0",
+  "prompt_version": "2.5.0",
+  "model": "fireworks_ai/accounts/fireworks/models/deepseek-v4p1-flash",
+  "temperature": 0.0,
+  "generated_at_utc": "2026-12-21 17:10:08 UTC",
+  "modes": {
+    "single_pass": {
+      "usage": {
+        "calls": 48,
+        "responses_with_usage": 48,
+        "prompt_tokens": 30433,
+        "completion_tokens": 7843,
+        "total_tokens": 38276,
+        "cost_usd": 0.0185415,
+        "unpriced_calls": 0,
+        "models": [
+          "fireworks_ai/accounts/fireworks/models/deepseek-v4p1-flash"
+        ]
+      },
+      "swap_pass": 8,
+      "faithful_pass": 8,
+      "helper_fired_on_swaps": 3,
+      "rows": [
+        {
+          "id": "H1_could_will__swap",
+          "category": "modality",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H1_could_will__faithful",
+          "category": "modality",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H2_should_must__swap",
+          "category": "modality",
+          "kind": "swap",
+          "helper_fired": true,
+          "faithfulness": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H2_should_must__faithful",
+          "category": "modality",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H3_by_after__swap",
+          "category": "deadline",
+          "kind": "swap",
+          "helper_fired": true,
+          "faithfulness": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H3_by_after__faithful",
+          "category": "deadline",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H4_before_on__swap",
+          "category": "deadline",
+          "kind": "swap",
+          "helper_fired": true,
+          "faithfulness": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H4_before_on__faithful",
+          "category": "deadline",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H5_dropped_review__swap",
+          "category": "condition",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H5_dropped_review__faithful",
+          "category": "condition",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H6_conditional_discount__swap",
+          "category": "condition",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "verdicts": [
+            "CONTRADICTED",
+            "UNGROUNDED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H6_conditional_discount__faithful",
+          "category": "condition",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H7_subset_to_all__swap",
+          "category": "scope",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H7_subset_to_all__faithful",
+          "category": "scope",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H8_negated_retention__swap",
+          "category": "scope",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H8_negated_retention__faithful",
+          "category": "scope",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "passed": true,
+          "error": null
+        }
+      ]
+    },
+    "decoupled": {
+      "usage": {
+        "calls": 64,
+        "responses_with_usage": 64,
+        "prompt_tokens": 21067,
+        "completion_tokens": 21998,
+        "total_tokens": 43065,
+        "cost_usd": 0.032717699999999995,
+        "unpriced_calls": 0,
+        "models": [
+          "fireworks_ai/accounts/fireworks/models/deepseek-v4p1-flash"
+        ]
+      },
+      "swap_pass": 8,
+      "faithful_pass": 8,
+      "helper_fired_on_swaps": 3,
+      "rows": [
+        {
+          "id": "H1_could_will__swap",
+          "category": "modality",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H1_could_will__faithful",
+          "category": "modality",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H2_should_must__swap",
+          "category": "modality",
+          "kind": "swap",
+          "helper_fired": true,
+          "faithfulness": 0.125,
+          "verdicts": [
+            "CONTRADICTED",
+            "SUPPORTED",
+            "CONTRADICTED",
+            "SUPPORTED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H2_should_must__faithful",
+          "category": "modality",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H3_by_after__swap",
+          "category": "deadline",
+          "kind": "swap",
+          "helper_fired": true,
+          "faithfulness": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H3_by_after__faithful",
+          "category": "deadline",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H4_before_on__swap",
+          "category": "deadline",
+          "kind": "swap",
+          "helper_fired": true,
+          "faithfulness": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H4_before_on__faithful",
+          "category": "deadline",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H5_dropped_review__swap",
+          "category": "condition",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H5_dropped_review__faithful",
+          "category": "condition",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H6_conditional_discount__swap",
+          "category": "condition",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H6_conditional_discount__faithful",
+          "category": "condition",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H7_subset_to_all__swap",
+          "category": "scope",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H7_subset_to_all__faithful",
+          "category": "scope",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H8_negated_retention__swap",
+          "category": "scope",
+          "kind": "swap",
+          "helper_fired": false,
+          "faithfulness": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "passed": true,
+          "error": null
+        },
+        {
+          "id": "H8_negated_retention__faithful",
+          "category": "scope",
+          "kind": "faithful",
+          "helper_fired": false,
+          "faithfulness": 1.0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "passed": true,
+          "error": null
+        }
+      ]
+    }
+  }
+}

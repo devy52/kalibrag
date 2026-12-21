@@ -39,7 +39,7 @@ flowchart LR
 | ~~**`0.4.0rc1`**~~ | ~~Local candidate~~ | ~~A01–A22, compatibility review and package verification~~ | ~~Includes BF-005 after the 0.3.9 tag~~ | ~~`done`~~ | ~~Local only~~ |
 | ~~**`0.4.0rc2`**~~ | ~~TestPyPI RC2~~ | ~~BF-005/BF-006 prompt `2.4.0`, RC2 shadow benchmarks (`ragas 0.4.4` / `deepeval 4.3.7`), README/SVG refresh, TestPyPI publish & 12-cell matrix~~ | ~~[Verification](VALIDATION_PLAN.md#040rc2-shadow-benchmarks-prompt-240)~~ | ~~`done`~~ | ~~TestPyPI `0.4.0rc2` ([publish `50759065194`](https://github.com/devy52/kalibrag/actions/runs/50759065194)); 13/13 smoke matrix ([`50759553362`](https://github.com/devy52/kalibrag/actions/runs/50759553362))~~ |
 | **`v0.4.0`** | Phase 6 | Tagged `v0.4.0` (`63402ce`, prompt `2.4.0`, [ADR-017](DECISIONS.md#adr-017)); live on TestPyPI; PyPI pending Trusted Publisher | RC2 matrix passed | `in_progress` | Tag `v0.4.0` · TestPyPI [`50769446717`](https://github.com/devy52/kalibrag/actions/runs/50769446717) · PyPI [`50767863071`](https://github.com/devy52/kalibrag/actions/runs/50767863071) (`invalid-publisher`) |
-| **`v0.4.1`** | Phase 7 | Targeted `single_pass` prompt improvements for small local models & broader independent testing | `BF-006` follow-up | `pending` | — |
+| **`v0.4.1`** | Phase 7 | Prompt `2.5.0` general verdict-boundary clarity ([ADR-018](DECISIONS.md#adr-018)) + disjoint 8-pair Fireworks holdout (`16/16` per mode) | `BF-006` follow-up | `done` | `v0.4.1` git tag *(local Qwen3 4B on `2.5.0` pending)* |
 | **`v0.4.2`** | Phase 8 | External beta confirmation, deferred fixtures (`test_omission.py`, 16-pair, `before-you-act`), & remaining Phases 1.4/2–5 deep audit checks | `BF-006`, `BF-012`, `BF-013` external | `pending` | — |
 | **`v0.4.3`** | Phase 9 | Dependency resolution (`accelerate`/`transformers`/RAGChecker/RefChecker) & live `BERTScore`/`TruLens` smoke checks | Audit step 7 | `pending` | — |
 | **`v0.5.0+`** | Phase 10 | Deferred net-new metrics / low-urgency enhancements | `BF-007`, `BF-009`, `BF-010` | `deferred` | — |
@@ -235,10 +235,10 @@ The [migration notes](../README.md#upgrading-from-039-to-the-local-040rc2-candid
 
 ## Next Phases (`v0.4.1` → `v0.5.0+`)
 
-### Phase 7 (`v0.4.1`) — Small-Model Prompt & Independent Testing
-- [ ] Improve `single_pass` prompt handling for small local models (addressing the two observed Qwen3 4B misses in [`qwen-240-results.json`](qwen-240-results.json): `might→will` false positive on `new_strengthening`, and `UNGROUNDED` vs `CONTRADICTED` on manager-approval bypass).
-- [ ] Run broader independent unseen qualifier, deadline, condition, paraphrase, and scope/negation suites (avoiding overfitting to the existing 8 local probes or 16-pair suite).
-- [ ] Re-evaluate `single_pass` vs `decoupled` on local 4B and Fireworks models after prompt updates, updating `README.md`, `VALIDATION_PLAN.md`, and `ADR-017` if defaults or recommendations change.
+### ~~Phase 7 (`v0.4.1`) — Small-Model Prompt & Independent Testing~~ *(done; local 4B on `2.5.0` pending)*
+- ~~[x] Improve `single_pass` prompt handling for small local models (`PROOF_PROMPT_VERSION = "2.5.0"`, [`ADR-018`](DECISIONS.md#adr-018): explicit modal-shift & conditional-bypass `CONTRADICTED` rules, zero probe leakage).~~
+- ~~[x] Run broader independent unseen qualifier, deadline, condition, and scope/negation holdout ([`v041-prompt250-unseen-results.json`](v041-prompt250-unseen-results.json): Fireworks `deepseek-v4p1-flash`, `16/16` `single_pass` + `16/16` `decoupled`).~~
+- [ ] Re-verify `single_pass` vs `decoupled` on local Qwen3 4B once a local loopback LLM server is running (none detected during `v0.4.1`). Keep `ADR-017` guidance (`decoupled` recommended for local 4B) until verified.
 
 ### Phase 8 (`v0.4.2`) — External Beta Closure & Remaining Deep Audit Checks
 - [ ] Reply/collect and pin offered external fixtures when supplied: `@nickzoomer`'s verbatim 16-pair qualifier-swap file, `@nootxlm`'s `test_omission.py`, and `@shizhen-yi`'s external confirmation (`before-you-act` / GH Issue `#2`).
