@@ -10,19 +10,21 @@ Issues and feature requests collected from `v0.3.6` beta outreach threads for we
 
 | ID | Status | Priority | Target Version | Source | Summary | Target Area |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `BF-001` | `fixed-local` | `P1` | `v0.3.7` | HF Discuss (`@John6666`) | Surface `salvaged_from_truncated_json` + claim count in `report.md` and run summary | `kalibrag/core/report.py`, `tests/test_v037_beta_feedback.py` |
-| `BF-002` | `fixed-local` | `P2` | `v0.3.7` | HF Discuss (`@John6666`) | Tighten `CONTRADICTED` vs `UNGROUNDED` distinction for explicit conflicts/version mismatches | `kalibrag/evaluators/rag.py`, `tests/test_v037_beta_feedback.py` |
-| `BF-003` | `fixed-local` | `P2` | `v0.3.7` | HF Discuss (`@John6666`) | Prevent claim extraction from inventing claims answered by context but omitted from candidate answer (`G4`) | `kalibrag/evaluators/rag.py`, `tests/test_v037_beta_feedback.py` |
-| `BF-004` | `fixed-local` | `P2` | `v0.3.7` | HF Discuss (`@John6666`) | Preserve conditional assumptions in claim extraction/grading (MEMERAG `query_id 439`) | `kalibrag/evaluators/rag.py`, `tests/test_v037_beta_feedback.py` |
-| `BF-005` | `fixed-local` | `P2` | `v0.3.7` | HF Discuss (`@John6666`) | Keep `evidence_quote: null` (or separate answer span) on abstentions with empty/unrelated context | `kalibrag/evaluators/rag.py`, `tests/test_v037_beta_feedback.py` |
-| `BF-006` | `fixed-local` | `P2` | `v0.3.7` | r/LangChain (`@nickzoomer`, `@Subject_Drummer_4961`) | Decouple claim extraction from context + deterministic modality/deadline checks (`2.4.0`) + independent 16-pair live validation ([JSON](bf006-independent-16pair-results.json)) | `kalibrag/evaluators/rag.py`, `tests/test_v037_beta_feedback.py`, `tests/test_prompt_integrity.py` |
-| `BF-007` | `open` | `P2` | Post-`v0.4.0` | r/LangChain (`@nickzoomer`, `@Subject_Drummer_4961`) | Support multi-run judge variance / "within noise" band in `kalibrag diff` / `compare` | `kalibrag/core/regression.py`, `kalibrag/cli.py` |
-| `BF-008` | `fixed-local` | `P3` | `v0.3.9` | r/Rag (`@Ok-Interaction9674`) | Record effective `temperature` / `judge_config` in `RunStore` run header alongside proofs | `kalibrag/core/run_store.py`, `tests/test_run_store.py` |
-| `BF-009` | `open` | `P3` | Post-`v0.4.0` | r/Rag (`@Ok-Interaction9674`) | Split `contradiction_rate` between pure fabrication vs. stale/superseded context (temporal RAG) | `kalibrag/evaluators/rag.py` |
-| `BF-010` | `open` | `P3` | Post-`v0.4.0` | r/Rag (`@Ok-Interaction9674`) | Track entity-bridging hop coverage separately from direct lexical chunk recall | `kalibrag/evaluators/graph.py` |
-| `BF-011` | `fixed-local` | `P2` | `v0.3.8` | HF Discuss (`@BeeRosaDavis`) | Optional expected-points checklist in dataset `metadata` (outside judge prompt) to flag `1.0` scores missing key points | `kalibrag/core/report.py`, `tests/test_v038_expected_points.py` |
-| `BF-012` | `fixed-local` | `P2` | `v0.3.7` | HF Discuss (`@nootxlm`) | Add 4-shape report/regression test matrix separating omitted point, judge-dropped claim, wrong verdict, and hallucinated extra claim (`G4`) | `kalibrag/core/report.py`, `tests/test_v037_beta_feedback.py` |
-| `BF-013` | `fixed-local` | `P2` | `v0.3.8` | GitHub Issue [#2](https://github.com/devy52/kalibrag/issues/2) (`@shizhen-yi`) | Render optional per-point coverage table in `report.md` from `metadata.expected_points` + separate answer-excerpt/claim mapping (outside judge prompt) | `kalibrag/core/report.py`, `tests/test_v038_expected_points.py` |
+| ~~`BF-001`~~ | ~~`fixed-local`~~ | ~~`P1`~~ | ~~`v0.3.7`~~ | ~~HF Discuss (`@John6666`)~~ | ~~Surface `salvaged_from_truncated_json` + claim count in `report.md` and run summary~~ | ~~`kalibrag/core/report.py`, `tests/test_v037_beta_feedback.py`~~ |
+| ~~`BF-002`~~ | ~~`fixed-local`~~ | ~~`P2`~~ | ~~`v0.3.7`~~ | ~~HF Discuss (`@John6666`)~~ | ~~Tighten `CONTRADICTED` vs `UNGROUNDED` distinction for explicit conflicts/version mismatches~~ | ~~`kalibrag/evaluators/rag.py`, `tests/test_v037_beta_feedback.py`~~ |
+| ~~`BF-003`~~ | ~~`fixed-local`~~ | ~~`P2`~~ | ~~`v0.3.7`~~ | ~~HF Discuss (`@John6666`)~~ | ~~Prevent claim extraction from inventing claims answered by context but omitted from candidate answer (`G4`)~~ | ~~`kalibrag/evaluators/rag.py`, `tests/test_v037_beta_feedback.py`~~ |
+| ~~`BF-004`~~ | ~~`fixed-local`~~ | ~~`P2`~~ | ~~`v0.3.7`~~ | ~~HF Discuss (`@John6666`)~~ | ~~Preserve conditional assumptions in claim extraction/grading (MEMERAG `query_id 439`)~~ | ~~`kalibrag/evaluators/rag.py`, `tests/test_v037_beta_feedback.py`~~ |
+| ~~`BF-005`~~ | ~~`fixed-local`~~ | ~~`P2`~~ | ~~`v0.3.7`~~ | ~~HF Discuss (`@John6666`)~~ | ~~Keep `evidence_quote: null` (or separate answer span) on abstentions with empty/unrelated context~~ | ~~`kalibrag/evaluators/rag.py`, `tests/test_v037_beta_feedback.py`~~ |
+| ~~`BF-006`~~ | ~~`fixed-local`~~ | ~~`P2`~~ | ~~`v0.3.7`~~ | ~~r/LangChain (`@nickzoomer`, `@Subject_Drummer_4961`)~~ | ~~Decouple claim extraction from context + deterministic modality/deadline checks (`2.4.0`) + independent 16-pair live validation ([JSON](bf006-independent-16pair-results.json))~~ *(Phase 7/8 open: `single_pass` 4B misses & external 16-pair fixture)* | ~~`kalibrag/evaluators/rag.py`, `tests/test_v037_beta_feedback.py`, `tests/test_prompt_integrity.py`~~ |
+| `BF-007` | `open` | `P2` | `v0.5.0+` (Phase 10) | r/LangChain (`@nickzoomer`, `@Subject_Drummer_4961`) | Support multi-run judge variance / "within noise" band in `kalibrag diff` / `compare` | `kalibrag/core/regression.py`, `kalibrag/cli.py` |
+| ~~`BF-008`~~ | ~~`fixed-local`~~ | ~~`P3`~~ | ~~`v0.3.9`~~ | ~~r/Rag (`@Ok-Interaction9674`)~~ | ~~Record effective `temperature` / `judge_config` in `RunStore` run header alongside proofs~~ | ~~`kalibrag/core/run_store.py`, `tests/test_run_store.py`~~ |
+| `BF-009` | `open` | `P3` | `v0.5.0+` (Phase 10) | r/Rag (`@Ok-Interaction9674`) | Split `contradiction_rate` between pure fabrication vs. stale/superseded context (temporal RAG) | `kalibrag/evaluators/rag.py` |
+| `BF-010` | `open` | `P3` | `v0.5.0+` (Phase 10) | r/Rag (`@Ok-Interaction9674`) | Track entity-bridging hop coverage separately from direct lexical chunk recall | `kalibrag/evaluators/graph.py` |
+| ~~`BF-011`~~ | ~~`fixed-local`~~ | ~~`P2`~~ | ~~`v0.3.8`~~ | ~~HF Discuss (`@BeeRosaDavis`)~~ | ~~Optional expected-points checklist in dataset `metadata` (outside judge prompt) to flag `1.0` scores missing key points~~ | ~~`kalibrag/core/report.py`, `tests/test_v038_expected_points.py`~~ |
+| ~~`BF-012`~~ | ~~`fixed-local`~~ | ~~`P2`~~ | ~~`v0.3.7`~~ | ~~HF Discuss (`@nootxlm`)~~ | ~~Add 4-shape report/regression test matrix separating omitted point, judge-dropped claim, wrong verdict, and hallucinated extra claim (`G4`)~~ *(Phase 8 open: external `test_omission.py`)* | ~~`kalibrag/core/report.py`, `tests/test_v037_beta_feedback.py`~~ |
+| ~~`BF-013`~~ | ~~`fixed-local`~~ | ~~`P2`~~ | ~~`v0.3.8`~~ | ~~GitHub Issue [#2](https://github.com/devy52/kalibrag/issues/2) (`@shizhen-yi`)~~ | ~~Render optional per-point coverage table in `report.md` from `metadata.expected_points` + separate answer-excerpt/claim mapping (outside judge prompt)~~ *(Phase 8 open: external confirmation)* | ~~`kalibrag/core/report.py`, `tests/test_v038_expected_points.py`~~ |
+
+> **Deferred / open items tracked as next phases:** See [Next Phases (`v0.4.1` → `v0.5.0+`)](BETA_FEEDBACK_IMPLEMENTATION.md#next-phases-v041--v050) for `v0.4.1` (Phase 7: `single_pass` 4B prompt & independent testing), `v0.4.2` (Phase 8: external fixtures/confirmation & remaining audit checks), `v0.4.3` (Phase 9: RAGChecker/RefChecker/BERTScore/TruLens), and `v0.5.0+` (Phase 10: `BF-007`, `BF-009`, `BF-010`).
 
 ---
 
@@ -36,7 +38,7 @@ Maintainer verification of BF-003 and BF-005 on the unreleased tree found a sing
 
 ## Release candidate review
 
-**A22 · fixed-local in 0.4.0rc1** — A report rule with `max_failure_rate=0.1` and `failure_below=None` raised a formatting TypeError. Missing partners could instead raise KeyError or escape validation. The summary now validates first and formats normalized values. Four regressions in [test_report.py](../tests/test_report.py) cover both missing partners, explicit null and numeric strings. See [candidate preparation](BETA_FEEDBACK_IMPLEMENTATION.md#local-release-candidate).
+~~**A22 · fixed-local in 0.4.0rc1** — A report rule with `max_failure_rate=0.1` and `failure_below=None` raised a formatting TypeError. Missing partners could instead raise KeyError or escape validation. The summary now validates first and formats normalized values. Four regressions in [test_report.py](../tests/test_report.py) cover both missing partners, explicit null and numeric strings. See [candidate preparation](BETA_FEEDBACK_IMPLEMENTATION.md#local-release-candidate).~~
 
 ## Internal audit findings
 
@@ -44,31 +46,31 @@ The review of `a9c050d` reproduced 29 failing cases across 21 findings. These ar
 
 | ID | Priority | Reproduction at the audit baseline | Repair status |
 |---|---|---|---|
-| A01 | P1 | Extract two claims and verify only the true one in decoupled mode. Faithfulness is 1.0. | fixed-local · `decoupled_dropped_claim` |
-| A02 | P1 | Add a score field to the contradicted claim beside a supported claim. The parser drops the contradiction and returns 1.0. | fixed-local · `extra_score_field_does_not_erase_contradiction` |
-| A03 | P1 | Replace document text through the adapter without replacement metadata. The old gold document ID still earns recall 1.0. | fixed-local · `replaced_context_drops_stale_ids` |
-| A04 | P1 | With gold positives and default K, one perfect retrieval plus one empty retrieval passes a 0.9 NDCG minimum. | fixed-local · `empty_retrieval_does_not_disappear` |
-| A05 | P1 | HTML and Markdown show Pass for a failed earlier rule on the same metric, a missing worst-case score or a p0 bound rendered as p5. Six cases. | fixed-local · `report_agrees_with_gate` |
-| A06 | P1 | A NaN minimum or failure rate budget of 2 permits a zero score. A percentile of 200 crashes on two rows. Three cases. | fixed-local · `invalid_gate_rejected` |
-| A07 | P1 | A custom judge returning NaN passes assert_faithful. | fixed-local · `nan_does_not_pass_pytest_helper` |
-| A08 | P1 | Replace a scored row with a judge timeout. The diff is empty. | fixed-local · `failure_does_not_vanish_from_diff` |
-| A09 | P1 | A passing duplicate ID overwrites the earlier failing candidate. | fixed-local · `duplicate_ids_do_not_hide_drops` |
-| A10 | P1 | Changing only metadata.cost from 0.01 to 0.02 breaks automatic pairing. | fixed-local · `cost_change_does_not_break_pairing` |
-| A11 | P2 | An empty list passes without thresholds. An empty track list yields only latency. Two cases. | fixed-local · `empty_run_cannot_pass` |
-| A12 | P2 | One output followed by two input rows in column format silently loses row two. | fixed-local · `unequal_columns_rejected` |
-| A13 | P2 | Inline JSONL containing an HTTPS URL raises FileNotFoundError. | fixed-local · `raw_jsonl_with_url` |
-| A14 | P2 | A perfect document match for integer key 42 with grade 3 earns NDCG 1/7. | fixed-local · `numeric_graded_ids` |
-| A15 | P2 | A whitespace-only path earns full graph coverage without edges. | fixed-local · `blank_path_is_not_covered` |
-| A16 | P2 | Inverting both binary labels produces undefined F1 despite a positive denominator. | fixed-local · `f1_when_all_predictions_wrong` |
-| A17 | P2 | Nested ground_truth_label set to faithful reaches integer conversion as a string. | fixed-local · `nested_label_is_normalized_like_top_level` |
-| A18 | P2 | Requesting only a missing comparison framework returns an empty metrics map. | fixed-local · `missing_only_framework_explicit` |
-| A19 | P2 | An implicit ensemble saves the default LiteLLM backend and model in RunStore. | fixed-local · `saved_ensemble_backend` |
-| A20 | P2 | CLI validate accepts an extraction mode that Runner rejects. | fixed-local · `config_validate_rejects_invalid_extraction` |
-| A21 | P2 | Pytest helpers reject extraction_mode with a supplied judge. This is an API parity request. | fixed-local · `extraction_mode_forwarded_to_pytest_evaluator` |
+| ~~A01~~ | ~~P1~~ | ~~Extract two claims and verify only the true one in decoupled mode. Faithfulness is 1.0.~~ | ~~fixed-local · `decoupled_dropped_claim`~~ |
+| ~~A02~~ | ~~P1~~ | ~~Add a score field to the contradicted claim beside a supported claim. The parser drops the contradiction and returns 1.0.~~ | ~~fixed-local · `extra_score_field_does_not_erase_contradiction`~~ |
+| ~~A03~~ | ~~P1~~ | ~~Replace document text through the adapter without replacement metadata. The old gold document ID still earns recall 1.0.~~ | ~~fixed-local · `replaced_context_drops_stale_ids`~~ |
+| ~~A04~~ | ~~P1~~ | ~~With gold positives and default K, one perfect retrieval plus one empty retrieval passes a 0.9 NDCG minimum.~~ | ~~fixed-local · `empty_retrieval_does_not_disappear`~~ |
+| ~~A05~~ | ~~P1~~ | ~~HTML and Markdown show Pass for a failed earlier rule on the same metric, a missing worst-case score or a p0 bound rendered as p5. Six cases.~~ | ~~fixed-local · `report_agrees_with_gate`~~ |
+| ~~A06~~ | ~~P1~~ | ~~A NaN minimum or failure rate budget of 2 permits a zero score. A percentile of 200 crashes on two rows. Three cases.~~ | ~~fixed-local · `invalid_gate_rejected`~~ |
+| ~~A07~~ | ~~P1~~ | ~~A custom judge returning NaN passes assert_faithful.~~ | ~~fixed-local · `nan_does_not_pass_pytest_helper`~~ |
+| ~~A08~~ | ~~P1~~ | ~~Replace a scored row with a judge timeout. The diff is empty.~~ | ~~fixed-local · `failure_does_not_vanish_from_diff`~~ |
+| ~~A09~~ | ~~P1~~ | ~~A passing duplicate ID overwrites the earlier failing candidate.~~ | ~~fixed-local · `duplicate_ids_do_not_hide_drops`~~ |
+| ~~A10~~ | ~~P1~~ | ~~Changing only metadata.cost from 0.01 to 0.02 breaks automatic pairing.~~ | ~~fixed-local · `cost_change_does_not_break_pairing`~~ |
+| ~~A11~~ | ~~P2~~ | ~~An empty list passes without thresholds. An empty track list yields only latency. Two cases.~~ | ~~fixed-local · `empty_run_cannot_pass`~~ |
+| ~~A12~~ | ~~P2~~ | ~~One output followed by two input rows in column format silently loses row two.~~ | ~~fixed-local · `unequal_columns_rejected`~~ |
+| ~~A13~~ | ~~P2~~ | ~~Inline JSONL containing an HTTPS URL raises FileNotFoundError.~~ | ~~fixed-local · `raw_jsonl_with_url`~~ |
+| ~~A14~~ | ~~P2~~ | ~~A perfect document match for integer key 42 with grade 3 earns NDCG 1/7.~~ | ~~fixed-local · `numeric_graded_ids`~~ |
+| ~~A15~~ | ~~P2~~ | ~~A whitespace-only path earns full graph coverage without edges.~~ | ~~fixed-local · `blank_path_is_not_covered`~~ |
+| ~~A16~~ | ~~P2~~ | ~~Inverting both binary labels produces undefined F1 despite a positive denominator.~~ | ~~fixed-local · `f1_when_all_predictions_wrong`~~ |
+| ~~A17~~ | ~~P2~~ | ~~Nested ground_truth_label set to faithful reaches integer conversion as a string.~~ | ~~fixed-local · `nested_label_is_normalized_like_top_level`~~ |
+| ~~A18~~ | ~~P2~~ | ~~Requesting only a missing comparison framework returns an empty metrics map.~~ | ~~fixed-local · `missing_only_framework_explicit`~~ |
+| ~~A19~~ | ~~P2~~ | ~~An implicit ensemble saves the default LiteLLM backend and model in RunStore.~~ | ~~fixed-local · `saved_ensemble_backend`~~ |
+| ~~A20~~ | ~~P2~~ | ~~CLI validate accepts an extraction mode that Runner rejects.~~ | ~~fixed-local · `config_validate_rejects_invalid_extraction`~~ |
+| ~~A21~~ | ~~P2~~ | ~~Pytest helpers reject extraction_mode with a supplied judge. This is an API parity request.~~ | ~~fixed-local · `extraction_mode_forwarded_to_pytest_evaluator`~~ |
 
 ## Detailed Issue Log
 
-### `BF-001` — Surface `salvaged_from_truncated_json` in `report.md` & Run Summary
+### ~~`BF-001` — Surface `salvaged_from_truncated_json` in `report.md` & Run Summary~~ *(completed locally in `v0.3.7`)*
 - **Source:** [HF Discuss #193807/2](https://discuss.huggingface.co/t/beta-testers-wanted-kalibrag-v0-3-6-testpypi-claim-level-rag-graphrag-evaluation-cross-framework-comparison/193807/2) (`@John6666`, 2026-12-15)
 - **Observed Behavior:** When a judge response is truncated mid-second-claim (`max_tokens=64` on a 2-claim answer), `_parse_proof_payload` salvages the first `SUPPORTED` claim, sets `salvaged_from_truncated_json: true` in `metadata.faithfulness_proof`, and scores `1.0` (`Pass` / `healthy`). `report.md` does not display the recovery flag, making truncated partial proofs indistinguishable from complete judgments.
 - **Requested Change:**
@@ -76,27 +78,27 @@ The review of `a9c050d` reproduced 29 failing cases across 21 findings. These ar
   - Show the count of recovered rows in the aggregate run summary.
   - Add a pinned two-cut-point offline regression test (one cut before the second verdict, one cut after the second verdict, plus full response).
 
-### `BF-002` — `CONTRADICTED` vs. `UNGROUNDED` Verdict Drift on Explicit Conflicts
+### ~~`BF-002` — `CONTRADICTED` vs. `UNGROUNDED` Verdict Drift on Explicit Conflicts~~ *(completed locally in `v0.3.7`)*
 - **Source:** [HF Discuss #193807/2](https://discuss.huggingface.co/t/beta-testers-wanted-kalibrag-v0-3-6-testpypi-claim-level-rag-graphrag-evaluation-cross-framework-comparison/193807/2) (`@John6666`, 2026-12-15)
 - **Observed Behavior:** Using `Qwen3-4B-Instruct-2507` GGUF, direct contradictions (e.g., `"A receipt is not required"` vs. `"A receipt is required"`, `"Go 1.22.0"` vs. `"Go 1.23.0"`) were described as contradictions in `reasoning` but emitted as `UNGROUNDED` with `evidence_quote: null`, shifting `strict` faithfulness from `0.125` to `0.225` and omitting them from contradiction-filtered diagnostics.
 - **Requested Change:** Tighten prompt/examples for `CONTRADICTED` vs. `UNGROUNDED` while keeping missing-evidence controls (`G3`) as `UNGROUNDED`.
 
-### `BF-003` — Claim Extraction Attributing Unstated Context Claims to the Answer (`G4`)
+### ~~`BF-003` — Claim Extraction Attributing Unstated Context Claims to the Answer (`G4`)~~ *(completed locally in `v0.3.7`)*
 - **Source:** [HF Discuss #193807/2](https://discuss.huggingface.co/t/beta-testers-wanted-kalibrag-v0-3-6-testpypi-claim-level-rag-graphrag-evaluation-cross-framework-comparison/193807/2) (`@John6666`, 2026-12-15)
 - **Observed Behavior:** On a partial answer (`"It removes every entry."`) to a two-part question, the judge extracted two claims—including `"sync.Map.Clear was introduced in Go 1.23.0"` from the context/question—and scored `1.0`.
 - **Requested Change:** Ensure claim extraction only extracts assertions actually made by the candidate answer (using the question only for coreference resolution), and add `G4`-style regression cases.
 
-### `BF-004` — Dropped Hypothetical / Conditional Qualifiers Graded as `SUPPORTED` (MEMERAG `439`)
+### ~~`BF-004` — Dropped Hypothetical / Conditional Qualifiers Graded as `SUPPORTED` (MEMERAG `439`)~~ *(completed locally in `v0.3.7`)*
 - **Source:** [HF Discuss #193807/2](https://discuss.huggingface.co/t/beta-testers-wanted-kalibrag-v0-3-6-testpypi-claim-level-rag-graphrag-evaluation-cross-framework-comparison/193807/2) (`@John6666`, 2026-12-15)
 - **Observed Behavior:** On MEMERAG English `query_id 439`, the answer stated `2.4 AU` without carrying over the passage's hypothetical greenhouse-gas assumption. Human label was `Not Supported` (`Wrong reasoning`), while the judge scored `1.0` (`SUPPORTED`) and restored the condition in its reasoning.
 - **Requested Change:** Add paired conditional vs. unqualified answer fixtures to test extraction/verdict sensitivity to dropped conditions.
 
-### `BF-005` — Abstention `evidence_quote` Quoting Candidate Answer on Empty/Unrelated Context
+### ~~`BF-005` — Abstention `evidence_quote` Quoting Candidate Answer on Empty/Unrelated Context~~ *(completed locally in `v0.3.7` / `0.4.0rc2`)*
 - **Source:** [HF Discuss #193807/2](https://discuss.huggingface.co/t/beta-testers-wanted-kalibrag-v0-3-6-testpypi-claim-level-rag-graphrag-evaluation-cross-framework-comparison/193807/2) (`@John6666`, 2026-12-15)
 - **Observed Behavior:** When the candidate abstained (`"I cannot determine this from the supplied context."`) against empty or unrelated context, the judge put the candidate's abstention sentence in `evidence_quote`.
 - **Requested Change:** Keep `evidence_quote: null` for abstentions when no retrieved passage is cited (or separate answer span from context quote) so whitespace quote-matching checks remain clean.
 
-### `BF-006` — Qualifier-Swap Regression Fixtures & Context Leakage in Claim Extraction
+### ~~`BF-006` — Qualifier-Swap Regression Fixtures & Context Leakage in Claim Extraction~~ *(shipped locally in `v0.3.7`/`v0.4.0`; Phase 7/8 open: `single_pass` 4B misses & external 16-pair file)*
 - **TestPyPI prompt 2.4.0** — [Local Qwen checks](qwen-240-results.json) include a remaining verdict discrepancy on an approval requirement. Both modes rejected automatic access. Single-pass called it ungrounded, while decoupled identified the contradiction.
 - **RC2** — [ADR-016](DECISIONS.md#adr-016) adds a comparison of the actual changed verbs at verification time. [Paired controls](VALIDATION_PLAN.md#bf-006-modal-checks) cover both judgments of changed answers and acceptance of unchanged answers. Broader qualifier validation remains open.
 - **Local follow-up after rc1** — Qwen3-4B accepted a promise of a voucher where the source allowed only a possibility. A separate decoupled replay preserved “will” in the locked claim, quoted “may” and still emitted `SUPPORTED`. The verifier made the error. The advisory `modality_shift` warning fired as designed. [Evidence and scope](VALIDATION_PLAN.md#bf-005-follow-up). The external 16-pair set remains outstanding.
@@ -116,7 +118,7 @@ The review of `a9c050d` reproduced 29 failing cases across 21 findings. These ar
 - **Observed Behavior:** `detect_regressions()` compares single-run scores against a fixed `threshold` (default `0.1`), which cannot distinguish small sampling/judge noise (e.g. `0.03`) from real regressions on LLM-judged metrics. *(Update 2026-12-16: `@nickzoomer` noted 0 run-to-run variance across 3 runs at `temperature=0` on local `Qwen 4B`, confirming `BF-006` misses are deterministic rather than sampling noise.)*
 - **Requested Change:** Evaluate optional multi-run repeats, mean/variance reporting, and a "within noise" band for LLM-judged regression diffs.
 
-### `BF-008` — Record Effective `temperature` / `judge_config` in `RunStore` Header
+### ~~`BF-008` — Record Effective `temperature` / `judge_config` in `RunStore` Header~~ *(completed locally in `v0.3.9`)*
 - **Source:** [r/Rag `1ykoows`](https://www.reddit.com/r/Rag/comments/1ykoows/looking_for_early_adopters_to_stresstest_kalibrag/) (`@Ok-Interaction9674`, 2026-12-14)
 - **Observed Behavior:** `RunStore.save()` persists `per_example` (including `faithfulness_proof` claims/verdicts) and `judge_usage`, but does not explicitly include `judge_config` (such as `temperature`) in the top-level run snapshot header.
 - **Requested Change:** Include `judge_config` (with sensitive keys redacted) in `RunStore.save()` payloads.
@@ -131,12 +133,12 @@ The review of `a9c050d` reproduced 29 failing cases across 21 findings. These ar
 - **Observed Behavior:** In GraphRAG, missing bridge edges can be masked by healthy direct lexical chunk recall.
 - **Requested Change:** Explore separate bridge-hop vs. direct-chunk retrieval coverage diagnostics in `GraphEvaluator`.
 
-### `BF-011` — Optional Expected-Points Checklist Outside the Faithfulness Judge Prompt
+### ~~`BF-011` — Optional Expected-Points Checklist Outside the Faithfulness Judge Prompt~~ *(completed locally in `v0.3.8`)*
 - **Source:** [HF Discuss #193807/4](https://discuss.huggingface.co/t/beta-testers-wanted-kalibrag-v0-3-6-testpypi-claim-level-rag-graphrag-evaluation-cross-framework-comparison/193807/4) (`@BeeRosaDavis`, 2026-12-18)
 - **Observed Behavior:** Because faithfulness grades only claims extracted from the candidate answer, silent omissions (or truncated-JSON drops as in `BF-001`) can still score `1.0`.
 - **Requested Change:** Add an optional expected-points checklist in dataset `metadata` (e.g., `["return window", "receipt requirement"]`), kept outside the faithfulness judge's prompt, and report which items were addressed vs. checked so users can filter for `1.0` scores with unchecked items.
 
-### `BF-012` — 4-Shape Failure-Separation Test Matrix (`BF-001` / `BF-003` / `BF-011`)
+### ~~`BF-012` — 4-Shape Failure-Separation Test Matrix (`BF-001` / `BF-003` / `BF-011`)~~ *(completed locally in `v0.3.7`; Phase 8 open: external `test_omission.py`)*
 - **Source:** [HF Discuss #193807/6](https://discuss.huggingface.co/t/beta-testers-wanted-kalibrag-v0-3-6-testpypi-claim-level-rag-graphrag-evaluation-cross-framework-comparison/193807/6) & [#193807/7](https://discuss.huggingface.co/t/beta-testers-wanted-kalibrag-v0-3-6-testpypi-claim-level-rag-graphrag-evaluation-cross-framework-comparison/193807/7) (`@nootxlm`, 2026-12-19 & 2026-12-20)
 - **Observed Behavior:**
   - `@nootxlm` ran the 3-row test (`test_omission.py`) against `kalibrag 0.3.6` using a 5-point returns policy + fixed judge replies via the LiteLLM seam (5-point checklist kept in `metadata`, confirmed absent from every judge prompt):
@@ -146,7 +148,7 @@ The review of `a9c050d` reproduced 29 failing cases across 21 findings. These ar
   - Offered to share `test_omission.py` as a reference/fixture.
 - **Requested Change:** Build a 4-row offline fixture (Rows 1–3 + `G4` reverse-direction control) verifying that `report.md` renders distinct row statuses/labels rather than pooling Rows 1 & 2 into identical `1.000` entries.
 
-### `BF-013` — Per-Point Coverage Table in `report.md` (`expected_points` + Annotated Excerpt/Claim Map)
+### ~~`BF-013` — Per-Point Coverage Table in `report.md` (`expected_points` + Annotated Excerpt/Claim Map)~~ *(completed locally in `v0.3.8`; Phase 8 open: external confirmation)*
 - **TestPyPI 0.4.0rc2** — [Maintainer replay](VALIDATION_PLAN.md#testpypi-rc2-verification) distinguished all five owner-pair statuses in both scoring modes with explicit text mappings. A label alone missed the named owner. External confirmation and the separate BF-012 contributor script are deferred until supplied.
 - **Source:** [GitHub Issue #2](https://github.com/devy52/kalibrag/issues/2) (`@shizhen-yi`, 2026-12-19) — directly references [HF Discuss #193807/5](https://discuss.huggingface.co/t/beta-testers-wanted-kalibrag-v0-3-6-testpypi-claim-level-rag-graphrag-evaluation-cross-framework-comparison/193807/5) (reply to `@BeeRosaDavis`).
 - **Observed Behavior:** Tested `0.3.6` (`02a06e59`) on Python 3.13.15 / macOS arm64 with static adapter + recorded judge + 5-row synthetic owner/destination fixture (`metadata.expected_points = ["destination", "owner"]`). 4 of 5 rows scored `1.0` (`healthy`) including: answer omitted owner + proof absent, answer named owner + proof absent, and answer omitted owner + proof claimed supported owner (G4-like). `expected_points` survived in metadata but rendered no coverage section in `report.md`.

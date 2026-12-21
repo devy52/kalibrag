@@ -23,21 +23,26 @@ flowchart LR
     V037 --> V038["v0.3.8<br/>Phases 2 & 3: BF-011, BF-013, SDK/CLI/Adapters"]
     V038 --> V039["v0.3.9<br/>Phases 4 & 5: BF-008, Reliability, Security, DX"]
     V039 --> RC1["0.4.0rc1<br/>Local verification"] --> RC2["0.4.0rc2<br/>Evidence and modal checks"]
-    RC2 --> V040["v0.4.0<br/>Phase 6: Matrix, External Beta, Provenance"]
-    V040 -.-> POST["Post-v0.4.0 Backlog<br/>BF-007, BF-009, BF-010"]
+    RC2 --> V040["v0.4.0<br/>Phase 6: Release & PyPI"]
+    V040 --> V041["v0.4.1<br/>Phase 7: 4B Prompt & Testing"]
+    V041 --> V042["v0.4.2<br/>Phase 8: External Beta & Audit"]
+    V042 --> V043["v0.4.3<br/>Phase 9: Deps & Integrations"]
+    V043 -.-> V050["v0.5.0+<br/>Phase 10: BF-007, BF-009, BF-010"]
 ```
 
 | Target Version | Roadmap Phase(s) | Scope Summary | Linked `BF-*` IDs | Status | TestPyPI / Git Tag |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`v0.3.6`** *(baseline)* | Phase 0 | Freeze baseline inventory, hashes, and collect offered tester fixtures | — | `done` | `0.3.6` (`pyproject.toml`, `414 passed, 6 skipped`; remote CI/TestPyPI URLs unverified) |
-| **`v0.3.7`** | Phase 1 (1.1–1.4) | Threshold/`NaN`/`inf`/missing-score consistency, truncated-JSON reporting, claim extraction & verdict correctness, anti-inflation suite | `BF-001`, `BF-002`, `BF-003`, `BF-004`, `BF-005`, `BF-006`, `BF-012` | `done` | `v0.3.7` git tag (TestPyPI deferred) |
-| **`v0.3.8`** | Phases 2 & 3 | Optional `expected_points` coverage report table, SDK/API/CLI/error contracts, framework/HTTP/GraphRAG/dependency compatibility | `BF-011`, `BF-013` | `done` | `v0.3.8` git tag (TestPyPI deferred) |
-| **`v0.3.9`** | Phases 4 & 5 | `RunStore` header `judge_config`, concurrency/cache recovery, provider resilience, security/privacy audit, DX/docs/examples | `BF-008` | `done` | `v0.3.9` git tag (TestPyPI deferred) |
-| **`0.4.0rc1`** | Local candidate | A01–A22, compatibility review and package verification | Includes BF-005 after the 0.3.9 tag | `done` | Local only |
-| **`0.4.0rc2`** | TestPyPI RC2 | BF-005/BF-006 prompt `2.4.0`, RC2 shadow benchmarks (`ragas 0.4.4` / `deepeval 4.3.7`), README/SVG refresh, TestPyPI publish & 12-cell matrix | [Verification](VALIDATION_PLAN.md#040rc2-shadow-benchmarks-prompt-240) | `done` | TestPyPI `0.4.0rc2` ([publish `50759065194`](https://github.com/devy52/kalibrag/actions/runs/50759065194)); 13/13 smoke matrix ([`50759553362`](https://github.com/devy52/kalibrag/actions/runs/50759553362)) |
-| **`v0.4.0`** | Phase 6 | Release prepared on `main` (prompt `2.4.0` unchanged, [ADR-017](DECISIONS.md#adr-017)); tag & PyPI dispatch pending approval | RC2 matrix passed | `in_progress` | Prepared locally (`0.4.0rc2` TestPyPI + 13/13 smoke matrix passed; external beta deferred) |
-| **`v0.4.1`** | Planned | Targeted `single_pass` prompt improvements for small local models & broader independent testing | `BF-006` follow-up | `pending` | — |
-| **Post-`v0.4.0`** | Backlog | Deferred net-new metrics / low-urgency enhancements | `BF-007`, `BF-009`, `BF-010` | `deferred` | — |
+| ~~**`v0.3.6`** *(baseline)*~~ | ~~Phase 0~~ | ~~Freeze baseline inventory, hashes, and collect offered tester fixtures~~ | ~~—~~ | ~~`done`~~ | ~~`0.3.6` (`pyproject.toml`, `414 passed, 6 skipped`; remote CI/TestPyPI URLs unverified)~~ |
+| ~~**`v0.3.7`**~~ | ~~Phase 1 (1.1–1.4)~~ | ~~Threshold/`NaN`/`inf`/missing-score consistency, truncated-JSON reporting, claim extraction & verdict correctness, anti-inflation suite~~ | ~~`BF-001`, `BF-002`, `BF-003`, `BF-004`, `BF-005`, `BF-006`, `BF-012`~~ | ~~`done`~~ | ~~`v0.3.7` git tag (TestPyPI deferred)~~ |
+| ~~**`v0.3.8`**~~ | ~~Phases 2 & 3~~ | ~~Optional `expected_points` coverage report table, SDK/API/CLI/error contracts, framework/HTTP/GraphRAG/dependency compatibility~~ | ~~`BF-011`, `BF-013`~~ | ~~`done`~~ | ~~`v0.3.8` git tag (TestPyPI deferred)~~ |
+| ~~**`v0.3.9`**~~ | ~~Phases 4 & 5~~ | ~~`RunStore` header `judge_config`, concurrency/cache recovery, provider resilience, security/privacy audit, DX/docs/examples~~ | ~~`BF-008`~~ | ~~`done`~~ | ~~`v0.3.9` git tag (TestPyPI deferred)~~ |
+| ~~**`0.4.0rc1`**~~ | ~~Local candidate~~ | ~~A01–A22, compatibility review and package verification~~ | ~~Includes BF-005 after the 0.3.9 tag~~ | ~~`done`~~ | ~~Local only~~ |
+| ~~**`0.4.0rc2`**~~ | ~~TestPyPI RC2~~ | ~~BF-005/BF-006 prompt `2.4.0`, RC2 shadow benchmarks (`ragas 0.4.4` / `deepeval 4.3.7`), README/SVG refresh, TestPyPI publish & 12-cell matrix~~ | ~~[Verification](VALIDATION_PLAN.md#040rc2-shadow-benchmarks-prompt-240)~~ | ~~`done`~~ | ~~TestPyPI `0.4.0rc2` ([publish `50759065194`](https://github.com/devy52/kalibrag/actions/runs/50759065194)); 13/13 smoke matrix ([`50759553362`](https://github.com/devy52/kalibrag/actions/runs/50759553362))~~ |
+| **`v0.4.0`** | Phase 6 | Release prepared on `main` (prompt `2.4.0` unchanged, [ADR-017](DECISIONS.md#adr-017)); tagging & publishing to PyPI | RC2 matrix passed | `in_progress` | Tagging & PyPI publish underway |
+| **`v0.4.1`** | Phase 7 | Targeted `single_pass` prompt improvements for small local models & broader independent testing | `BF-006` follow-up | `pending` | — |
+| **`v0.4.2`** | Phase 8 | External beta confirmation, deferred fixtures (`test_omission.py`, 16-pair, `before-you-act`), & remaining Phases 1.4/2–5 deep audit checks | `BF-006`, `BF-012`, `BF-013` external | `pending` | — |
+| **`v0.4.3`** | Phase 9 | Dependency resolution (`accelerate`/`transformers`/RAGChecker/RefChecker) & live `BERTScore`/`TruLens` smoke checks | Audit step 7 | `pending` | — |
+| **`v0.5.0+`** | Phase 10 | Deferred net-new metrics / low-urgency enhancements | `BF-007`, `BF-009`, `BF-010` | `deferred` | — |
 
 ---
 
@@ -45,19 +50,19 @@ flowchart LR
 
 | ID | Priority | Target Version | Phase | Target Modules | Verification Test / Artifact | Impl Status | Beta Status |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `BF-001` | `P1` | `v0.3.7` | 1.2 | `kalibrag/core/report.py` | `tests/test_v037_beta_feedback.py` (two-cut-point + summary count) | `done` | `fixed-local` |
-| `BF-002` | `P2` | `v0.3.7` | 1.3 | `kalibrag/evaluators/rag.py`, `kalibrag/judges/litellm_judge.py` | `tests/test_v037_beta_feedback.py` + `tests/test_prompt_integrity.py` (offline; live 4B check pending Layer 3) | `done` | `fixed-local` |
-| `BF-003` | `P2` | `v0.3.7` | 1.3 | `kalibrag/evaluators/rag.py` | `tests/test_v037_beta_feedback.py` (decoupled Stage 1 context isolation + `possible_context_leakage` diagnostic) | `done` | `fixed-local` |
-| `BF-004` | `P2` | `v0.3.7` | 1.3 | `kalibrag/evaluators/rag.py` | `tests/test_v037_beta_feedback.py` (paired conditional/dropped-condition diagnostic + decoupled mode) | `done` | `fixed-local` |
-| `BF-005` | `P2` | `v0.3.7` | 1.3 | `kalibrag/evaluators/rag.py` | `tests/test_v037_beta_feedback.py` (empty/unrelated abstention `evidence_quote: null`) | `done` | `fixed-local` |
-| `BF-006` | `P2` | `v0.3.7` | 1.3 | `kalibrag/evaluators/rag.py`, `tests/test_v037_beta_feedback.py`, `tests/test_prompt_integrity.py` | `extraction_mode="decoupled"` + prompt `2.4.0` + `_modal_review()` deadline swaps + independent 16-pair Fireworks run (`32/32` per mode, [JSON](bf006-independent-16pair-results.json)); local 4B on `2.4.0` & external 16-pair file pending | `done` | `fixed-local` |
-| `BF-007` | `P2` | Post-`v0.4.0` | Backlog | `kalibrag/core/regression.py`, `kalibrag/cli.py` | Deferred (0 run-to-run variance observed at `temp=0`) | `deferred` | `open` |
-| `BF-008` | `P3` | `v0.3.9` | 4.2 | `kalibrag/core/run_store.py` | `tests/test_run_store.py` (effective `temperature`/`judge_config` + secret redaction) | `done` | `fixed-local` |
-| `BF-009` | `P3` | Post-`v0.4.0` | Backlog | `kalibrag/evaluators/rag.py` | Deferred (new temporal contradiction taxonomy) | `deferred` | `open` |
-| `BF-010` | `P3` | Post-`v0.4.0` | Backlog | `kalibrag/evaluators/graph.py` | Deferred (new GraphRAG bridge-hop coverage metric) | `deferred` | `open` |
-| `BF-011` | `P2` | `v0.3.8` | 2.4 | `kalibrag/core/report.py` | `tests/test_v038_expected_points.py` (outside judge prompt & score invariant) | `done` | `fixed-local` |
-| `BF-012` | `P2` | `v0.3.7` | 1.4 | `kalibrag/core/report.py`, `tests/test_v037_beta_feedback.py` | 4-shape (+ truncated Row 2a) offline matrix; full Row 2b visual separation completes with `BF-011`/`BF-013` in `v0.3.8` | `done` | `fixed-local` |
-| `BF-013` | `P2` | `v0.3.8` | 2.4 | `kalibrag/core/report.py`, `tests/test_v038_expected_points.py` | Optional per-point coverage table in `report.md` (`omitted_from_answer` / `dropped_by_judge` / `failed_in_proof` / `hallucinated_in_proof` / `covered`) | `done` | `fixed-local` |
+| ~~`BF-001`~~ | ~~`P1`~~ | ~~`v0.3.7`~~ | ~~1.2~~ | ~~`kalibrag/core/report.py`~~ | ~~`tests/test_v037_beta_feedback.py` (two-cut-point + summary count)~~ | ~~`done`~~ | ~~`fixed-local`~~ |
+| ~~`BF-002`~~ | ~~`P2`~~ | ~~`v0.3.7`~~ | ~~1.3~~ | ~~`kalibrag/evaluators/rag.py`, `kalibrag/judges/litellm_judge.py`~~ | ~~`tests/test_v037_beta_feedback.py` + `tests/test_prompt_integrity.py` (offline; live 4B check pending Layer 3)~~ | ~~`done`~~ | ~~`fixed-local`~~ |
+| ~~`BF-003`~~ | ~~`P2`~~ | ~~`v0.3.7`~~ | ~~1.3~~ | ~~`kalibrag/evaluators/rag.py`~~ | ~~`tests/test_v037_beta_feedback.py` (decoupled Stage 1 context isolation + `possible_context_leakage` diagnostic)~~ | ~~`done`~~ | ~~`fixed-local`~~ |
+| ~~`BF-004`~~ | ~~`P2`~~ | ~~`v0.3.7`~~ | ~~1.3~~ | ~~`kalibrag/evaluators/rag.py`~~ | ~~`tests/test_v037_beta_feedback.py` (paired conditional/dropped-condition diagnostic + decoupled mode)~~ | ~~`done`~~ | ~~`fixed-local`~~ |
+| ~~`BF-005`~~ | ~~`P2`~~ | ~~`v0.3.7`~~ | ~~1.3~~ | ~~`kalibrag/evaluators/rag.py`~~ | ~~`tests/test_v037_beta_feedback.py` (empty/unrelated abstention `evidence_quote: null`)~~ | ~~`done`~~ | ~~`fixed-local`~~ |
+| ~~`BF-006`~~ | ~~`P2`~~ | ~~`v0.3.7`~~ | ~~1.3~~ | ~~`kalibrag/evaluators/rag.py`, `tests/test_v037_beta_feedback.py`, `tests/test_prompt_integrity.py`~~ | ~~`extraction_mode="decoupled"` + prompt `2.4.0` + `_modal_review()` deadline swaps + independent 16-pair Fireworks run (`32/32` per mode, [JSON](bf006-independent-16pair-results.json))~~ *(Phase 7/8 open: `single_pass` 4B misses & external 16-pair file)* | ~~`done`~~ | ~~`fixed-local`~~ |
+| `BF-007` | `P2` | `v0.5.0+` | Phase 10 | `kalibrag/core/regression.py`, `kalibrag/cli.py` | Deferred (0 run-to-run variance observed at `temp=0`) | `deferred` | `open` |
+| ~~`BF-008`~~ | ~~`P3`~~ | ~~`v0.3.9`~~ | ~~4.2~~ | ~~`kalibrag/core/run_store.py`~~ | ~~`tests/test_run_store.py` (effective `temperature`/`judge_config` + secret redaction)~~ | ~~`done`~~ | ~~`fixed-local`~~ |
+| `BF-009` | `P3` | `v0.5.0+` | Phase 10 | `kalibrag/evaluators/rag.py` | Deferred (new temporal contradiction taxonomy) | `deferred` | `open` |
+| `BF-010` | `P3` | `v0.5.0+` | Phase 10 | `kalibrag/evaluators/graph.py` | Deferred (new GraphRAG bridge-hop coverage metric) | `deferred` | `open` |
+| ~~`BF-011`~~ | ~~`P2`~~ | ~~`v0.3.8`~~ | ~~2.4~~ | ~~`kalibrag/core/report.py`~~ | ~~`tests/test_v038_expected_points.py` (outside judge prompt & score invariant)~~ | ~~`done`~~ | ~~`fixed-local`~~ |
+| ~~`BF-012`~~ | ~~`P2`~~ | ~~`v0.3.7`~~ | ~~1.4~~ | ~~`kalibrag/core/report.py`, `tests/test_v037_beta_feedback.py`~~ | ~~4-shape (+ truncated Row 2a) offline matrix; full Row 2b visual separation completes with `BF-011`/`BF-013` in `v0.3.8`~~ *(Phase 8 open: external `test_omission.py`)* | ~~`done`~~ | ~~`fixed-local`~~ |
+| ~~`BF-013`~~ | ~~`P2`~~ | ~~`v0.3.8`~~ | ~~2.4~~ | ~~`kalibrag/core/report.py`, `tests/test_v038_expected_points.py`~~ | ~~Optional per-point coverage table in `report.md` (`omitted_from_answer` / `dropped_by_judge` / `failed_in_proof` / `hallucinated_in_proof` / `covered`)~~ *(Phase 8 open: external confirmation)* | ~~`done`~~ | ~~`fixed-local`~~ |
 
 ---
 
@@ -174,12 +179,12 @@ Use one reviewable change per row, splitting further if necessary. Reproduce eac
 
 | Done | Work and IDs | Implementation scope | Evidence required to close |
 |---|---|---|---|
-| [x] | 1. Proof integrity · A01, A02 | Start in `judges/litellm_judge.py` and `evaluators/rag.py`. Separate extraction and verdict parsing. Match each verified claim to its locked claim and reject missing, extra, duplicate or changed entries. Preserve valid verdicts with harmless extra fields. | Both original false 1.0 cases fail safely. Verify sync, async, cache replay, ensemble members and reordered results. Preserve complete proofs, BF-005 abstentions and single-pass recovery warnings. Review [ADR-012](DECISIONS.md#adr-012) before changing behavior. |
-| [x] | 2. Quality gates · A05–A07 | Validate finite bounds, percentiles 0–100 and failure rates 0–1 in `core/config.py`. Reject non-finite scores in pytest helpers. Share the run-level rule function between the runner and reports. Telemetry consumes runner failures. | All six report cases agree with the runner. The three invalid configurations fail before any judge call. Pytest sync and async reject NaN. Retain ADR-009 row versus run semantics and existing CLI exit codes. |
-| [x] | 3. Retrieval and graph metrics · A03, A04, A14, A15 | Clear stale positional metadata on context replacement. Normalize graded IDs before both DCG calculations. Define zero credit for empty retrieval with known positives. Validate paths after trimming. | Replacement recall is 0, two-row NDCG is 0.5, numeric-ID NDCG is 1.0, blank paths earn no credit. Test absent labels separately. Document score denominators in TRD and ONTOLOGY. |
-| [x] | 4. Run comparisons · A08–A10 | In `core/dataset.py`, `core/regression.py` and CLI, detect ambiguous IDs, error transitions, missing metrics and unmatched rows. Exclude volatile measurements from generated identity. | Both CLI comparison paths expose lost coverage and ambiguous pairs. A cost-only change still pairs. Explicit IDs remain stable. Test loading old RunStore snapshots and document migration before changing IDs. Keep BF-007 variance work deferred. |
-| [x] | 5. Input and configuration · A11–A13, A17, A20 | Share offline validation for SDK, CLI and Runner. Reject empty runs, empty tracks and unequal columns. Recognize inline JSONL before path checks. Coerce nested labels consistently. | Cover lists and files, scalar broadcasting, URLs, missing files, nested labels and invalid extraction modes. Confirm validation makes zero provider calls. |
-| [x] | 6. Statistics and API parity · A16, A18, A19, A21 | Correct F1 in `api.py`. Expose skipped frameworks and fail clearly when none can run. Store resolved ensemble settings with redaction. Route evaluator options through pytest helpers. | Inverted labels give F1 0. Test partial and total framework absence, redacted ensemble history matching reports, and two-stage sync and async assertions with custom judges. |
+| ~~[x]~~ | ~~1. Proof integrity · A01, A02~~ | ~~Start in `judges/litellm_judge.py` and `evaluators/rag.py`. Separate extraction and verdict parsing. Match each verified claim to its locked claim and reject missing, extra, duplicate or changed entries. Preserve valid verdicts with harmless extra fields.~~ | ~~Both original false 1.0 cases fail safely. Verify sync, async, cache replay, ensemble members and reordered results. Preserve complete proofs, BF-005 abstentions and single-pass recovery warnings. Review [ADR-012](DECISIONS.md#adr-012) before changing behavior.~~ |
+| ~~[x]~~ | ~~2. Quality gates · A05–A07~~ | ~~Validate finite bounds, percentiles 0–100 and failure rates 0–1 in `core/config.py`. Reject non-finite scores in pytest helpers. Share the run-level rule function between the runner and reports. Telemetry consumes runner failures.~~ | ~~All six report cases agree with the runner. The three invalid configurations fail before any judge call. Pytest sync and async reject NaN. Retain ADR-009 row versus run semantics and existing CLI exit codes.~~ |
+| ~~[x]~~ | ~~3. Retrieval and graph metrics · A03, A04, A14, A15~~ | ~~Clear stale positional metadata on context replacement. Normalize graded IDs before both DCG calculations. Define zero credit for empty retrieval with known positives. Validate paths after trimming.~~ | ~~Replacement recall is 0, two-row NDCG is 0.5, numeric-ID NDCG is 1.0, blank paths earn no credit. Test absent labels separately. Document score denominators in TRD and ONTOLOGY.~~ |
+| ~~[x]~~ | ~~4. Run comparisons · A08–A10~~ | ~~In `core/dataset.py`, `core/regression.py` and CLI, detect ambiguous IDs, error transitions, missing metrics and unmatched rows. Exclude volatile measurements from generated identity.~~ | ~~Both CLI comparison paths expose lost coverage and ambiguous pairs. A cost-only change still pairs. Explicit IDs remain stable. Test loading old RunStore snapshots and document migration before changing IDs. Keep BF-007 variance work deferred.~~ |
+| ~~[x]~~ | ~~5. Input and configuration · A11–A13, A17, A20~~ | ~~Share offline validation for SDK, CLI and Runner. Reject empty runs, empty tracks and unequal columns. Recognize inline JSONL before path checks. Coerce nested labels consistently.~~ | ~~Cover lists and files, scalar broadcasting, URLs, missing files, nested labels and invalid extraction modes. Confirm validation makes zero provider calls.~~ |
+| ~~[x]~~ | ~~6. Statistics and API parity · A16, A18, A19, A21~~ | ~~Correct F1 in `api.py`. Expose skipped frameworks and fail clearly when none can run. Store resolved ensemble settings with redaction. Route evaluator options through pytest helpers.~~ | ~~Inverted labels give F1 0. Test partial and total framework absence, redacted ensemble history matching reports, and two-stage sync and async assertions with custom judges.~~ |
 | [ ] | 7. Dependencies and CI | Audit the actual resolved environments. Split benchmark pins from the core and Ragas profiles, reconcile requirements and extras, remove stale paper guidance and add Ruff to CI. Verify minimum supported versions before raising bounds. | Follow the dependency checks below. Record fresh install and upgrade results, audit output and any remaining limitations. |
 | [ ] | 8. Release candidate | Reconcile all rows, repeat live proof and abstention controls, update migration notes, then resume Phase 6. | Record source revision, artifact hashes, test results and unresolved decisions. Use a distinct package version for changed artifacts. Keep publication and external verification separate. |
 
@@ -206,29 +211,51 @@ The 0.4.0rc1 source includes A22 and the BF-005 fix from `a9c050d`. The old 0.3.
 
 The [migration notes](../README.md#upgrading-from-039-to-the-local-040rc2-candidate) cover cache misses, failed incomplete proofs, stricter validation, labeled retrieval misses, changed automatic IDs and optional dependency changes. Final promotion still needs compatibility review, independent beta feedback and the cross-platform matrix. The rc1 artifacts remain tied to `a0d6f54`.
 
-- [x] Reproduce and repair A22. Verify the four threshold cases and the Ragas-enabled 483-test suite without skips.
-- [x] Run [fresh Fireworks controls](VALIDATION_PLAN.md#local-040rc1-verification) using unchanged prompt 2.2.0. Single pass passed 8/8, decoupled 7/8 on full checks, Ragas 2/2.
-- [x] Resolve the BF-005 follow-up in source after rc1. [ADR-015](DECISIONS.md#adr-015) separates incidental context from abstention evidence. [Validation](VALIDATION_PLAN.md#bf-005-follow-up) records the original failure, the Fireworks rerun, public QA pairs and the local Qwen 4B check.
-- [x] Isolate the BF-006 verification miss, compare the pilot and targeted prompts, and record [RC2 results](VALIDATION_PLAN.md#bf-006-modal-checks).
-- [x] Run the published 2.4.0 prompt with Qwen3 4B on the six modal examples plus separate deadline and approval probes. [Recorded outcomes](qwen-240-results.json) include the single-pass approval verdict miss.
-- [ ] Later phase when received — verify the external tester's 16 pairs and the separate omission script.
+- ~~[x] Reproduce and repair A22. Verify the four threshold cases and the Ragas-enabled 483-test suite without skips.~~
+- ~~[x] Run [fresh Fireworks controls](VALIDATION_PLAN.md#local-040rc1-verification) using unchanged prompt 2.2.0. Single pass passed 8/8, decoupled 7/8 on full checks, Ragas 2/2.~~
+- ~~[x] Resolve the BF-005 follow-up in source after rc1. [ADR-015](DECISIONS.md#adr-015) separates incidental context from abstention evidence. [Validation](VALIDATION_PLAN.md#bf-005-follow-up) records the original failure, the Fireworks rerun, public QA pairs and the local Qwen 4B check.~~
+- ~~[x] Isolate the BF-006 verification miss, compare the pilot and targeted prompts, and record [RC2 results](VALIDATION_PLAN.md#bf-006-modal-checks).~~
+- ~~[x] Run the published 2.4.0 prompt with Qwen3 4B on the six modal examples plus separate deadline and approval probes. [Recorded outcomes](qwen-240-results.json) include the single-pass approval verdict miss.~~
+- [ ] Phase 8 (`v0.4.2`) when received — verify the external tester's 16 pairs and the separate omission script.
 
 ### `v0.4.0` — Phase 6: Release Engineering & External Beta Milestone
 
 - **Goal**: Gate the `v0.4.0` product-readiness release on verified cross-platform evidence, external testing, and clean provenance. (No new feature work.)
 - **Tasks**:
-  - [x] Run local security/packaging suite on `v0.3.9` (`bandit -r kalibrag -ll`: `0 Medium/High`, `7 Low`; `pip-audit -r requirements.txt`: `No known vulnerabilities found`; `twine check --strict dist/*`: `PASSED`; `check-wheel-contents dist/kalibrag-0.3.9-py3-none-any.whl`: `OK`; `ruff check kalibrag tests` with `[tool.ruff.lint] select = ["E9", "F63", "F7", "F82", "F401", "F841"]`: **`All checks passed!`**; `pytest -q`: **`427 passed, 6 skipped in 24.57s`**).
-  - [x] [TestPyPI smoke workflow](https://github.com/devy52/kalibrag/actions/runs/50759553362) passed 12 installation cells and the real-framework integration job.
-  - [x] Complete live Layer 3 calibration on `fireworks_ai/accounts/fireworks/models/deepseek-v4p1-flash` (`temperature=0.0`, 10 cases × 2 modes): `single_pass` **`8/10`** (`10` calls, `16,843` tokens, `$0.0094`), `decoupled` initial **`9/10`** (`20` calls, `18,297` tokens, `$0.0150`) — surfaced real bug on `BF-005` (`empty_abstention`) in `decoupled` mode.
-  - [x] Fixed `BF-005` `decoupled` abstention handling (`_ABSTENTION_CLAIM_MARKERS` in `litellm_judge.py` + meta-abstention rule in `_CLAIM_VERIFICATION_PROMPT` in `rag.py` + offline regression test). Live re-verification of `BF005_empty_abstention` (`decoupled`): **`faithfulness=1.0`, `ungrounded_rate=0.0`, `evidence_quote=None`** (`2` calls, `1,876` tokens, `$0.0015`) — bringing effective `decoupled` score to **`10/10`** (with no false fails on faithful control).
-  - [ ] External beta confirmation is deferred until contributors respond. The [maintainer replay](VALIDATION_PLAN.md#testpypi-rc2-verification) is tracked separately.
-  - [x] Produced `v0.4.0` migration notes (`README.md`, `CHANGELOG.md`), mode-guidance decision ([`ADR-017`](DECISIONS.md#adr-017)), security/verification summary, and local SHA-256 hashes ([`VALIDATION_PLAN.md`](VALIDATION_PLAN.md#local-040-release-preparation)).
-  - [ ] Tag `v0.4.0` and dispatch `publish.yml -f target=pypi` after maintainer review.
+  - ~~[x] Run local security/packaging suite on `v0.3.9` (`bandit -r kalibrag -ll`: `0 Medium/High`, `7 Low`; `pip-audit -r requirements.txt`: `No known vulnerabilities found`; `twine check --strict dist/*`: `PASSED`; `check-wheel-contents dist/kalibrag-0.3.9-py3-none-any.whl`: `OK`; `ruff check kalibrag tests` with `[tool.ruff.lint] select = ["E9", "F63", "F7", "F82", "F401", "F841"]`: **`All checks passed!`**; `pytest -q`: **`427 passed, 6 skipped in 24.57s`**).~~
+  - ~~[x] [TestPyPI smoke workflow](https://github.com/devy52/kalibrag/actions/runs/50759553362) passed 12 installation cells and the real-framework integration job.~~
+  - ~~[x] Complete live Layer 3 calibration on `fireworks_ai/accounts/fireworks/models/deepseek-v4p1-flash` (`temperature=0.0`, 10 cases × 2 modes): `single_pass` **`8/10`** (`10` calls, `16,843` tokens, `$0.0094`), `decoupled` initial **`9/10`** (`20` calls, `18,297` tokens, `$0.0150`) — surfaced real bug on `BF-005` (`empty_abstention`) in `decoupled` mode.~~
+  - ~~[x] Fixed `BF-005` `decoupled` abstention handling (`_ABSTENTION_CLAIM_MARKERS` in `litellm_judge.py` + meta-abstention rule in `_CLAIM_VERIFICATION_PROMPT` in `rag.py` + offline regression test). Live re-verification of `BF005_empty_abstention` (`decoupled`): **`faithfulness=1.0`, `ungrounded_rate=0.0`, `evidence_quote=None`** (`2` calls, `1,876` tokens, `$0.0015`) — bringing effective `decoupled` score to **`10/10`** (with no false fails on faithful control).~~
+  - [ ] Phase 8 (`v0.4.2`): External beta confirmation is deferred until contributors respond. The [maintainer replay](VALIDATION_PLAN.md#testpypi-rc2-verification) is tracked separately.
+  - ~~[x] Produced `v0.4.0` migration notes (`README.md`, `CHANGELOG.md`), mode-guidance decision ([`ADR-017`](DECISIONS.md#adr-017)), security/verification summary, and local SHA-256 hashes ([`VALIDATION_PLAN.md`](VALIDATION_PLAN.md#local-040-release-preparation)).~~
+  - [ ] Tag `v0.4.0` and dispatch `publish.yml -f target=pypi` *(executing now after maintainer approval)*.
 - **Status**: `in_progress` — `v0.4.0` prepared on `main` from verified `0.4.0rc2`; zero evaluator/prompt changes (`single_pass` prompt `2.4.0` kept default, `decoupled` recommended for local 4B and accuracy-sensitive runs). Targeted prompt improvements and broader independent testing scheduled for `v0.4.1`. External beta confirmation remains deferred.
 
 ---
 
-## Deferred Post-`v0.4.0` Backlog
+## Next Phases (`v0.4.1` → `v0.5.0+`)
+
+### Phase 7 (`v0.4.1`) — Small-Model Prompt & Independent Testing
+- [ ] Improve `single_pass` prompt handling for small local models (addressing the two observed Qwen3 4B misses in [`qwen-240-results.json`](qwen-240-results.json): `might→will` false positive on `new_strengthening`, and `UNGROUNDED` vs `CONTRADICTED` on manager-approval bypass).
+- [ ] Run broader independent unseen qualifier, deadline, condition, paraphrase, and scope/negation suites (avoiding overfitting to the existing 8 local probes or 16-pair suite).
+- [ ] Re-evaluate `single_pass` vs `decoupled` on local 4B and Fireworks models after prompt updates, updating `README.md`, `VALIDATION_PLAN.md`, and `ADR-017` if defaults or recommendations change.
+
+### Phase 8 (`v0.4.2`) — External Beta Closure & Remaining Deep Audit Checks
+- [ ] Reply/collect and pin offered external fixtures when supplied: `@nickzoomer`'s verbatim 16-pair qualifier-swap file, `@nootxlm`'s `test_omission.py`, and `@shizhen-yi`'s external confirmation (`before-you-act` / GH Issue `#2`).
+- [ ] Collect external developer beta sign-off across PyPI `v0.4.0` / TestPyPI `0.4.0rc2`.
+- [ ] Close remaining carried checklist items from Phases 1.4, 2.1–2.3, 3.1–3.4, 4.1–4.4, and 5.1–5.4:
+  - Remaining metric families & explicit failure-label taxonomy (unsupported, incorrect, insufficient evidence, valid abstention, eval failure).
+  - Exhaustive sync/async parity, CLI edge-case (permissions, interruption, collisions, Windows paths), and standardized error-contract sweep.
+  - Real LangChain/LlamaIndex/Haystack/HTTP/GraphRAG edge-case matrix and min/latest dependency checks.
+  - Performance profiling, `FileCache` corruption/concurrency audit, provider retry/cancellation audit, and `pip-audit` / sensitive-data report audit.
+  - Verify fresh install/upgrade paths and runnable examples across all tracks and custom adapters.
+
+### Phase 9 (`v0.4.3`) — Optional Integrations & Dependency Resolution (Audit Step 7)
+- [ ] Resolve or isolate `accelerate 0.31.0` / `transformers 4.57.6` / `RAGChecker 0.1.9` / `RefChecker` (`transformers<5`) dependency conflicts.
+- [ ] Run live `BERTScore`, `TruLens`, and external comparison smoke checks where model downloads/keys are available; document any skipped integrations.
+- [ ] Verify clean outside-checkout upgrade matrix across optional extras.
+
+### Phase 10 (`v0.5.0+`) — Deferred Post-`v0.4.0` Metrics Backlog
 
 | ID | Priority | Summary | Rationale for Deferral |
 | :--- | :--- | :--- | :--- |
