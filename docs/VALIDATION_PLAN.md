@@ -6,6 +6,29 @@
 
 This document defines the automated verification, critical edge-case coverage, cross-framework comparison diagnostics, and pre-publish packaging/security checks for `kalibrag`.
 
+## BF-005 follow-up
+
+Tested the source changes after `a0d6f54` separately from the 0.4.0rc1 packages. See [ADR-015](DECISIONS.md#adr-015), [commands](TESTS-INSTRUCTIONS.md#bf-005-follow-up) and [per-case records](bf005-results.json). The first two evidence checks below use one replay of the original failure and five fresh controls. The controls include empty and unrelated contexts, factual support, contradiction and a change in modality. The prompt remains 2.2.0. Judge caching was off and KalibRAG used temperature zero.
+
+| Provider and set | Mode | Decisions at 0.5 | Full checks |
+|---|---|---:|---:|
+| Fireworks evidence | Single pass | 6/6 | 6/6 |
+| Fireworks evidence | Decoupled | 6/6 | 6/6 |
+| Fireworks evidence | Ragas | 2/2 | 2/2 |
+| Fireworks HaluEval QA | Single pass | 7/8 | 7/8 |
+| Fireworks HaluEval QA | Decoupled | 7/8 | 7/8 |
+| Fireworks HaluEval QA | Ragas | 1/2 | 1/2 |
+| Local Qwen evidence | Single pass | 5/6 | 5/6 |
+| Local Qwen evidence | Decoupled | 5/6 | 5/6 |
+
+The Fireworks decoupled verifier cited unrelated retrieved text twice. Both cases kept the snippet in `context_quote` and returned null evidence. All three abstentions in both modes scored 1.0. Estimated Fireworks cost across the two suites was $0.0528792 excluding Ragas.
+
+Local inference used Qwen3-4B-Instruct-2507 Q4_K_M with llama.cpp b13559 on CPU. Both modes passed all three abstentions. Both missed a change from “may” to “will” on the voucher control. A separate decoupled replay reproduced the miss. Extraction retained “will”, and verification quoted “may” but marked the statement supported. The existing advisory warning identified the strengthened modality. Under [ADR-011](DECISIONS.md#adr-011-decoupled-claim-extraction-mode--advisory-qualifier-flip-diagnostics), this warning leaves the score intact. The replay is excluded from the table. BF-006 still needs broader paired verification.
+
+The public sample uses both answers for QA rows 0 through 3 in a fixed HaluEval revision. Ragas checks only row 0. All modes classified the reference answer to row 0 as ungrounded. The question compares two magazines' start dates, while the context supplies dates for only one. The reference label measures answer correctness and the evaluator measures support in the supplied context. The original labels and nonzero exit are retained. This small sample cannot establish generalization or substitute for external beta review.
+
+Offline replay failed on all four sync/async and single-pass/decoupled combinations before the fix. Afterward, Windows Python 3.12.14 passed 500 tests with zero skips, including eight Ragas tests. All eight also passed separately, including the six in `test_ragas_backed.py`. All 133 installed packages passed dependency checks and all 132 pins matched. Ruff and Pyright passed. Python 3.14.7 passed 25 focused tests across the live script, abstention evidence and v0.3.7 beta regression modules.
+
 ## Local 0.4.0rc1 verification
 
 On Windows Python 3.12.14 the candidate passed 483 tests with zero failures, errors or skips, including the four threshold regressions. The eight Ragas checks passed separately. All 132 pins matched and `uv pip check` passed for 133 installed packages including KalibRAG. Pyright and Ruff passed. Bandit reported six low findings and zero medium or high findings.
@@ -18,7 +41,7 @@ The [candidate suite](../examples/fireworks_eval.py) used eight new synthetic ca
 | Decoupled | 8/8 | 7/8 | 16 | 10,050 |
 | Ragas faithfulness controls | 2/2 | 2/2 | Unmetered | Unmetered |
 
-The live script exited nonzero on the decoupled unrelated-context abstention. The initial run recorded one supported claim, no fallback and score 1.0, but the evidence field failed the null check. A separate two-call replay returned the exact context sentence about recycled paper as evidence for absence of an illustrator's name. The current sanitizer preserves verbatim context quotes. This remains an open proof-quality issue for final review. Estimated KalibRAG cost including replay was $0.0145752, excluding Ragas. This small maintainer-authored set cannot establish broad generalization, external sign-off or local 4B behavior.
+The live script exited nonzero on the decoupled unrelated-context abstention. The initial run recorded one supported claim, no fallback and score 1.0, but the evidence field failed the null check. A separate two-call replay returned the exact context sentence about recycled paper as evidence for absence of an illustrator's name. The rc1 sanitizer preserved verbatim context quotes. The [follow-up](#bf-005-follow-up) changed their placement after rc1. Estimated KalibRAG cost including replay was $0.0145752, excluding Ragas. This small maintainer-authored set cannot establish broad generalization, external sign-off or local 4B behavior.
 
 ## Fireworks live verification
 

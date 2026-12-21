@@ -86,3 +86,5 @@ kalibrag/
 ## Live verification
 
 [examples/fireworks_eval.py](../examples/fireworks_eval.py) runs the opt-in synthetic Fireworks and Ragas checks. [fireworks-results.json](fireworks-results.json) records the development run, including the pre-revision results. [fireworks-rc1-results.json](fireworks-rc1-results.json) contains the separate eight-case candidate evaluation and diagnostic replay.
+
+[BF-005 verification](VALIDATION_PLAN.md#bf-005-follow-up) uses the same script with `--suite evidence`, `--suite halueval` and a loopback-only `--local` option. [Evidence regressions](../tests/test_abstention_evidence.py) cover both evaluator modes, sync and async proofs, false refusals and mixed answers.

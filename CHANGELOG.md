@@ -3,6 +3,11 @@
 All notable changes to `kalibrag` are documented here. The project follows
 semantic versioning, with pre-1.0 behavior changes called out explicitly.
 
+## Unreleased after 0.4.0rc1
+
+- BF-005 clears `evidence_quote` on recognized standalone abstentions. A retrieved snippet remains available in `context_quote` for inspection. False refusals marked `CONTRADICTED` retain their conflicting evidence. Scores, verdicts and judge prompts are unchanged.
+- The [live validation script](examples/fireworks_eval.py) now supports a local Qwen server, focused evidence checks and a pinned HaluEval sample.
+
 ## 0.4.0rc1 (2026-12-20, local candidate)
 
 ### Upgrade considerations

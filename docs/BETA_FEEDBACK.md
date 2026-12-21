@@ -32,7 +32,7 @@ Maintainer verification of BF-003 and BF-005 on the unreleased tree found a sing
 
 ## Candidate evidence follow-up
 
-**BF-005 · open follow-up** — [Fresh 0.4.0rc1 controls](VALIDATION_PLAN.md#local-040rc1-verification) surfaced an unrelated but verbatim context quotation on a pure abstention. The original copied-answer fix remains covered. Determine whether a literal passage about a different subject belongs in the proof of missing information. Keep this result separate from the ten development examples.
+**BF-005 · fixed locally after rc1** — [Fresh 0.4.0rc1 controls](VALIDATION_PLAN.md#local-040rc1-verification) surfaced an unrelated but verbatim context quotation on a pure abstention. [ADR-015](DECISIONS.md#adr-015) separates the incidental snippet into `context_quote` while preserving evidence for false refusals. [Follow-up results](VALIDATION_PLAN.md#bf-005-follow-up) cover the original failure and new examples. External confirmation is pending.
 
 ## Release candidate review
 
@@ -97,6 +97,7 @@ The review of `a9c050d` reproduced 29 failing cases across 21 findings. These ar
 - **Requested Change:** Keep `evidence_quote: null` for abstentions when no retrieved passage is cited (or separate answer span from context quote) so whitespace quote-matching checks remain clean.
 
 ### `BF-006` — Qualifier-Swap Regression Fixtures & Context Leakage in Claim Extraction
+- **Local follow-up after rc1** — Qwen3-4B accepted a promise of a voucher where the source allowed only a possibility. A separate decoupled replay preserved “will” in the locked claim, quoted “may” and still emitted `SUPPORTED`. The verifier made the error. The advisory `modality_shift` warning fired as designed. [Evidence and scope](VALIDATION_PLAN.md#bf-005-follow-up). The external 16-pair set remains outstanding.
 - **Source:** [r/LangChain `1yl1z9c`](https://www.reddit.com/r/LangChain/comments/1yl1z9c/looking_for_early_adopters_to_stresstest_kalibrag/) (`@nickzoomer`, `@Subject_Drummer_4961`, 2026-12-15 & 2026-12-16)
 - **Observed Behavior:**
   - Follow-up test (2026-12-16): `@nickzoomer` ran **16 single-qualifier swap pairs × 3 runs** on local `Qwen 4B` at `temperature=0`.

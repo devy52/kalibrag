@@ -275,3 +275,13 @@
 - **Context** — The 0.3.9 artifacts predate the post-tag abstention fix and the audit changes. Reusing that version would make old and repaired installations indistinguishable.
 - **Decision** — Use 0.4.0rc1 for the candidate. Retain cache v3, explicit errors on incomplete locked verification, nonempty evaluation inputs, zero credit for labeled retrieval misses and stable IDs that exclude measurements. Keep RAGChecker out of the install profiles pending dependency compatibility. Validate threshold mappings before label formatting to match configuration errors.
 - **Consequences** — Follow the [upgrade checklist](../README.md#upgrading-from-039-to-the-local-040rc1-candidate) and rerun affected baselines. Package identity, test evidence and external sign-off remain separate checks. The prompt-development rerun supplies regression evidence only.
+
+## ADR-015
+
+**Separate incidental context from evidence for a missing answer**
+
+- **Status** — Accepted after the local 0.4.0rc1 build.
+- **Observation** — A decoupled judge correctly abstained on an illustrator question. It cited a sentence about recycled paper. Verbatim matching alone let the unrelated sentence appear as proof.
+- **Decision** — At proof postprocessing, recognize standalone English statements of missing information separately from the scoring rules. Set `evidence_quote` to null and keep a retrieved snippet in `context_quote` for inspection. Preserve the existing `answer_span` handling for echoed answers. Retain conflicting evidence for a `CONTRADICTED` refusal and keep substantive claims intact.
+- **Limits** — The wording checks are conservative heuristics. They cannot establish semantic relevance for arbitrary languages or mixed answers. No changes to scores, verdicts, prompt 2.2.0 or judge cache keys. Older saved reports retain their original fields.
+- **Evidence** — [Offline replay and negative controls](../tests/test_abstention_evidence.py) and [live checks](VALIDATION_PLAN.md#bf-005-follow-up).

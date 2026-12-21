@@ -4,8 +4,8 @@
 
 ## Current State / Next Step
 
-- **Current state** — Local `0.4.0rc1` candidate with A01–A22, based on `a9c050d`. Windows Python 3.12.14 passed 483 tests with zero skips. All eight Ragas tests passed. [Candidate verification](VALIDATION_PLAN.md#local-040rc1-verification) records one open decoupled evidence discrepancy. No tags, pushes or uploads.
-- **Next change** — Resolve the BF-005 evidence policy for a pure absence claim when the judge quotes a real but unrelated passage. Verify with independent examples and a local 4B model. Review the [compatibility boundary](DECISIONS.md#adr-014) before final promotion. Track the RefChecker dependency conflict separately.
+- **Current state** — The local `0.4.0rc1` packages correspond to `a0d6f54` and 483 passing tests. The [BF-005 source follow-up](VALIDATION_PLAN.md#bf-005-follow-up) passed 500 tests with zero skips on Windows Python 3.12.14, including eight Ragas checks. The follow-up is unreleased. No tags, pushes or uploads.
+- **Next change** — Investigate the local Qwen 4B qualifier miss tracked under BF-006. Keep the original judgments and the advisory warnings separate. Recheck independent qualifier pairs before changing the prompt or scoring. Review the [compatibility boundary](DECISIONS.md#adr-014) and use a fresh version for the next build. Track the RefChecker dependency conflict separately.
 - **Release handoff** — Recheck the repaired candidate before TestPyPI publication, the 12-cell OS and Python 3.10–3.13 matrix and external beta sign-off. The earlier maintainer calibration and core audit remain historical evidence. The refreshed constraints passed the local dependency audit. BF-007, BF-009 and BF-010 remain deferred beyond `v0.4.0`.
 
 ---

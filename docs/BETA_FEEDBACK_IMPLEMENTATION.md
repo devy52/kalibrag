@@ -202,11 +202,12 @@ For each change, update both beta files and [TASKS](TASKS.md) together. Record d
 
 The 0.4.0rc1 source includes A22 and the BF-005 fix from `a9c050d`. The old 0.3.9 distributions contain the earlier judge and RAG evaluator. Keep those artifacts separate. Build the candidate from a local commit and verify its wheel and sdist outside the checkout. Keep artifact hashes and the source commit in the local audit bundle. This step excludes Git tags, remote pushes and uploads.
 
-The [migration notes](../README.md#upgrading-from-039-to-the-local-040rc1-candidate) cover cache misses, failed incomplete proofs, stricter validation, labeled retrieval misses, changed automatic IDs and optional dependency changes. Final promotion still needs compatibility review, independent beta feedback and the cross-platform matrix. A local 4B run remains unverified.
+The [migration notes](../README.md#upgrading-from-039-to-the-local-040rc1-candidate) cover cache misses, failed incomplete proofs, stricter validation, labeled retrieval misses, changed automatic IDs and optional dependency changes. Final promotion still needs compatibility review, independent beta feedback and the cross-platform matrix. The rc1 artifacts remain tied to `a0d6f54`.
 
 - [x] Reproduce and repair A22. Verify the four threshold cases and the Ragas-enabled 483-test suite without skips.
 - [x] Run [fresh Fireworks controls](VALIDATION_PLAN.md#local-040rc1-verification) using unchanged prompt 2.2.0. Single pass passed 8/8, decoupled 7/8 on full checks, Ragas 2/2.
-- [ ] Resolve the BF-005 follow-up. Decide whether to preserve a verbatim but unrelated passage for pure absence claims. Keep the failed check visible and repeat on independent data and a local 4B model before claiming coverage.
+- [x] Resolve the BF-005 follow-up in source after rc1. [ADR-015](DECISIONS.md#adr-015) separates incidental context from abstention evidence. [Validation](VALIDATION_PLAN.md#bf-005-follow-up) records the original failure, the Fireworks rerun, public QA pairs and the local Qwen 4B check.
+- [ ] Investigate the BF-006 modal change accepted by local Qwen. The six-case smoke suite does not cover the external tester's 16 pairs.
 
 ### `v0.4.0` — Phase 6: Release Engineering & External Beta Milestone
 

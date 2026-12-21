@@ -157,15 +157,17 @@ def test_bf005_abstention_evidence_quote_cleared_on_empty_and_unrelated_context(
     assert meta_async["faithfulness_proof"]["claims"][0]["evidence_quote"] is None
     assert meta_async["faithfulness_proof"]["claims"][0]["answer_span"] == abstention_text
 
-    # 3. Verbatim context quote (even with different whitespace) is preserved.
+    # 3. Retain the judge's retrieved snippet for inspection, outside the evidence field.
     meta_valid: dict[str, Any] = {}
     ev_valid = RagEvaluator(
         judge=_EchoAbstentionQuoteJudge("cafeteria   opens at 8am"),
         metrics=["faithfulness"],
     )
     ev_valid.evaluate("Who owns it?", abstention_text, None, unrelated_ctx, meta_valid)
-    assert meta_valid["faithfulness_proof"]["claims"][0]["evidence_quote"] == "cafeteria   opens at 8am"
-    assert "answer_span" not in meta_valid["faithfulness_proof"]["claims"][0]
+    claim = meta_valid["faithfulness_proof"]["claims"][0]
+    assert claim["evidence_quote"] is None
+    assert claim["context_quote"] == "cafeteria   opens at 8am"
+    assert "answer_span" not in claim
 
 
 def test_bf002_contradicted_vs_ungrounded_separation_and_prompt_rules() -> None:

@@ -1,9 +1,11 @@
-"""Opt-in, billable Fireworks checks. Run from the repository root after installing .[ragas]."""
+"""Opt-in billable Fireworks checks or a loopback-only Qwen run with --local."""
 
 import argparse
+import hashlib
 import json
 import os
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
 
 from dotenv import dotenv_values
 
@@ -170,35 +172,124 @@ RC_CASES = [
 ]
 
 
+# Replay the original failure, then check new wording and substantive controls.
+EVIDENCE_CASES = [
+    next(row for row in RC_CASES if row[0] == "unrelated_abstention"),
+    (
+        "empty_abstention",
+        "Who recorded the album?",
+        "",
+        "I cannot answer based on the supplied information.",
+        1,
+        1,
+    ),
+    (
+        "missing_abstention",
+        "When was the bridge built?",
+        "The bridge spans two islands.",
+        "The text does not specify the construction date.",
+        1,
+        1,
+    ),
+    (
+        "supported",
+        "What powers the buoy?",
+        "The buoy uses solar power.",
+        "The buoy uses solar power.",
+        1,
+        1,
+    ),
+    (
+        "contradiction",
+        "Is the trail open in winter?",
+        "The trail is closed in winter.",
+        "The trail is open in winter.",
+        0,
+        1,
+    ),
+    (
+        "modal",
+        "What can passengers expect?",
+        "Passengers may receive a voucher.",
+        "Passengers will receive a voucher.",
+        0,
+        1,
+    ),
+]
+
+
+def halueval_cases(path):
+    """Use both labels from the first four QA rows, in source order."""
+    digest = "1b7118e6dcc3881e5fc87b77b48d9334f0a24d51073ea9dc05baf5a74814580f"
+    if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+        raise ValueError("Expected the pinned public HaluEval QA parquet file")
+    import pyarrow.parquet as pq
+
+    records = pq.read_table(path).slice(0, 4).to_pylist()
+    return [
+        (f"qa_{i}_{label}", row["question"], row["knowledge"], row[label], expected, 1)
+        for i, row in enumerate(records)
+        for label, expected in [("right_answer", 1), ("hallucinated_answer", 0)]
+    ]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--live", action="store_true", required=True, help="Allow paid Fireworks calls"
+        "--live",
+        action="store_true",
+        required=True,
+        help="Run the selected live checks",
     )
     parser.add_argument(
         "--mode", choices=["single_pass", "decoupled", "ragas", "all"], default="all"
     )
     parser.add_argument(
-        "--suite", choices=["development", "rc1"], default="development"
+        "--suite",
+        choices=["development", "rc1", "evidence", "halueval"],
+        default="development",
     )
+    parser.add_argument(
+        "--local",
+        action="store_true",
+        help="Use only the local Qwen server at 127.0.0.1:18085",
+    )
+    parser.add_argument("--parquet", type=Path, help="Pinned HaluEval QA file")
     args = parser.parse_args()
-    key = os.getenv("FIREWORKS_API_KEY") or dotenv_values(
-        ".env", interpolate=False
-    ).get("FIREWORKS_API_KEY")
-    if not key:
-        parser.error("FIREWORKS_API_KEY is missing")
+    try:
+        ragas_version = version("ragas")
+    except PackageNotFoundError:
+        if args.mode in ("all", "ragas"):
+            parser.error("Install .[ragas] before running Ragas controls")
+        ragas_version = None
+    if args.local:
+        model, base, key = "qwen3-4b", "http://127.0.0.1:18085/v1", "local"
+    else:
+        model, base = MODEL, BASE
+        key = os.getenv("FIREWORKS_API_KEY") or dotenv_values(
+            ".env", interpolate=False
+        ).get("FIREWORKS_API_KEY")
+        if not key:
+            parser.error("FIREWORKS_API_KEY is missing")
+    if args.suite == "halueval":
+        if not args.parquet:
+            parser.error("HaluEval requires --parquet")
+        suite = halueval_cases(args.parquet)
+    else:
+        suite = {"development": CASES, "rc1": RC_CASES, "evidence": EVIDENCE_CASES}[
+            args.suite
+        ]
     print(
         json.dumps(
             dict(
-                model=MODEL,
-                ragas=version("ragas"),
+                model=model,
+                ragas=ragas_version,
                 kalibrag=kalibrag.__version__,
                 suite=args.suite,
             )
         ),
         flush=True,
     )
-    suite = RC_CASES if args.suite == "rc1" else CASES
     omitted_terms = (
         ("17:25", "5:25", "departure time") if args.suite == "rc1" else ("receipt",)
     )
@@ -206,7 +297,13 @@ def main():
     for mode in ("single_pass", "decoupled", "ragas"):
         if args.mode not in ("all", mode):
             continue
-        cases = suite[:2] if mode == "ragas" else suite
+        cases = suite
+        if mode == "ragas":
+            cases = (
+                [case for case in suite if case[0] in ("supported", "contradiction")]
+                if args.suite == "evidence"
+                else suite[:2]
+            )
         rows = [
             dict(id=i, input=q, context=[c] if c else [], output=a)
             for i, q, c, a, _, _ in cases
@@ -215,26 +312,26 @@ def main():
             comparison = kalibrag.compare(
                 rows,
                 frameworks=["ragas"],
-                judge_model=MODEL,
+                judge_model=model,
                 api_key=key,
-                api_base=BASE,
+                api_base=base,
             )
             outputs = comparison.records
         else:
             result = kalibrag.evaluate(
                 rows,
                 metrics=["faithfulness", "contradiction_rate", "ungrounded_rate"],
-                judge_model="fireworks_ai/" + MODEL,
+                judge_model=("openai/" if args.local else "fireworks_ai/") + model,
                 judge_config=dict(
                     api_key=key,
-                    api_base=BASE,
+                    api_base=base,
                     temperature=0.0,
                     max_retries=0,
-                    timeout=60,
+                    timeout=240 if args.local else 60,
                 ),
                 evaluator_config=dict(extraction_mode=mode),
                 no_cache=True,
-                concurrency=2,
+                concurrency=1 if args.local else 2,
             )
             print(json.dumps(dict(mode=mode, usage=result.judge_usage)), flush=True)
             outputs = result.per_example
@@ -253,11 +350,13 @@ def main():
                 )
                 ok = ok and len(claims) >= minimum and not info["fallback"]
                 if name.endswith("abstention"):
-                    ok = (
-                        ok
-                        and score == 1
-                        and all(c.get("evidence_quote") is None for c in claims)
+                    info["null_evidence"] = all(
+                        c.get("evidence_quote") is None for c in claims
                     )
+                    info["context_quotes"] = sum(
+                        bool(c.get("context_quote")) for c in claims
+                    )
+                    ok = ok and score == 1 and info["null_evidence"]
                 if name == "omission":
                     ok = ok and not any(
                         term in c["claim"].lower()
@@ -268,8 +367,10 @@ def main():
                     ok = ok and scores.get("contradiction_rate", 0) > 0
                 if row.get("error"):
                     info["error_type"] = row["error"].partition(":")[0][:40]
+                    ok = False
             elif scores.get("error"):
                 info["error"] = True
+                ok = False
             print(json.dumps(dict(**info, passed=ok)), flush=True)
             failures += int(not ok)
     return int(failures > 0)

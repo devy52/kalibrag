@@ -59,3 +59,20 @@ python examples/fireworks_eval.py --live
 Use `python examples/fireworks_eval.py --live --suite rc1` to run the eight additional synthetic cases in both modes plus two Ragas controls. This is a separate billable run. Keep the development and candidate results separate. Neither suite tests a local 4B model.
 
 Expect eight targeted passes and zero full-suite skips in this profile. Use `--mode single_pass`, `--mode decoupled` or `--mode ragas` to limit paid reruns. The live script exits nonzero on a failed check. Keep the local JUnit file out of commits.
+
+### BF-005 follow-up
+
+The following two Fireworks commands are billable. For the second command, save the [pinned HaluEval QA file](https://huggingface.co/datasets/pminervini/HaluEval/resolve/12a856119f03975a94509091e8cada3e6be6ead7/qa/data-00000-of-00001.parquet) under `_local_archive/`. The script verifies its digest before reading the first four answer pairs. The Ragas comparison uses the first pair. These labels measure QA agreement and may differ from passage support.
+
+```bash
+python examples/fireworks_eval.py --live --suite evidence
+python examples/fireworks_eval.py --live --suite halueval --parquet _local_archive/data-00000-of-00001.parquet
+```
+
+For a local check, run the following commands with the model path adjusted to your installation. Leave the first process open while running the other commands in another terminal. The `--local` flag selects the loopback API and a placeholder credential. Omission of this flag selects paid Fireworks calls.
+
+```bash
+llama-server -m Qwen3-4B-Instruct-2507-Q4_K_M.gguf --host 127.0.0.1 --port 18085 -c 4096 -t 4 -np 1 --alias qwen3-4b --no-webui
+python examples/fireworks_eval.py --live --local --suite evidence --mode decoupled
+python examples/fireworks_eval.py --live --local --suite evidence --mode single_pass
+```

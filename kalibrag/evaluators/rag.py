@@ -768,10 +768,30 @@ class RagEvaluator(BaseEvaluator):
         return " ".join(str(text).split()).lower()
 
     @classmethod
+    def _is_absence_statement(cls, text: str) -> bool:
+        """Recognize a standalone disclaimer for quote placement only, never scoring."""
+        text = cls._normalize_whitespace(text).rstrip(".!?")
+        if re.search(r"[.!?;:]|\b(?:and|but|however|although|yet|likely|probably|because)\b", text):
+            return False
+        return bool(re.match(
+            r"^(?:(?:the )?(?:provided |supplied |retrieved )?"
+            r"(?:context|passages?|text|documents?) (?:does not|do not|doesn't|don't) "
+            r"(?:identify|name|specify|provide|mention|state|contain|say|indicate|give)"
+            r"|(?:i |we )?(?:cannot|can't|am unable to|are unable to|unable to) "
+            r"(?:answer|determine|identify|tell)"
+            r"|(?:there is |there's )?(?:insufficient|not enough) (?:information|evidence)"
+            r"|(?:i|we) (?:do not|don't) know"
+            r"|(?:the )?[\w -]+ cannot be determined from (?:the )?"
+            r"(?:(?:provided|supplied|retrieved) )?(?:passages?|context|text)$"
+            r"|no information in the (?:context|passages?))\b",
+            text,
+        ))
+
+    @classmethod
     def _sanitize_abstention_evidence_quotes(
         cls, claims: list[dict[str, Any]], context_text: str
     ) -> None:
-        """Ensure empty-context or meta-abstention claims never copy the Answer into evidence_quote."""
+        """Separate answer echoes and incidental context from actual evidence."""
         from kalibrag.judges.litellm_judge import LiteLLMJudge
 
         empty_context = not context_text or context_text == "(no context retrieved)"
@@ -779,16 +799,19 @@ class RagEvaluator(BaseEvaluator):
         for claim in claims:
             if not isinstance(claim, dict):
                 continue
+            claim_text = str(claim.get("claim", ""))
+            absence = cls._is_absence_statement(claim_text)
+            if not (empty_context or absence or LiteLLMJudge._is_meta_abstention_claim(claim_text)):
+                continue
             quote = claim.get("evidence_quote")
             if not isinstance(quote, str) or not quote.strip():
-                continue
-            claim_text = str(claim.get("claim", ""))
-            is_abstention = LiteLLMJudge._is_meta_abstention_claim(claim_text)
-            if not (empty_context or is_abstention):
-                continue
-            norm_quote = cls._normalize_whitespace(quote)
-            if empty_context or (norm_quote and norm_quote not in norm_context):
+                claim["evidence_quote"] = None
+            elif empty_context or cls._normalize_whitespace(quote) not in norm_context:
                 claim.setdefault("answer_span", quote)
+                claim["evidence_quote"] = None
+            elif absence and str(claim.get("verdict", "")).strip().upper() != "CONTRADICTED":
+                # A copied passage alone cannot demonstrate that information is missing.
+                claim["context_quote"] = quote
                 claim["evidence_quote"] = None
 
     def _postprocess_faithfulness(
