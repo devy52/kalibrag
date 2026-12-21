@@ -34,8 +34,8 @@ flowchart LR
 | **`v0.3.8`** | Phases 2 & 3 | Optional `expected_points` coverage report table, SDK/API/CLI/error contracts, framework/HTTP/GraphRAG/dependency compatibility | `BF-011`, `BF-013` | `done` | `v0.3.8` git tag (TestPyPI deferred) |
 | **`v0.3.9`** | Phases 4 & 5 | `RunStore` header `judge_config`, concurrency/cache recovery, provider resilience, security/privacy audit, DX/docs/examples | `BF-008` | `done` | `v0.3.9` git tag (TestPyPI deferred) |
 | **`0.4.0rc1`** | Local candidate | A01–A22, compatibility review and package verification | Includes BF-005 after the 0.3.9 tag | `done` | Local only |
-| **`0.4.0rc2`** | Local candidate | BF-005 and BF-006 follow-ups, prompt 2.3.1, README assets | [Verification](VALIDATION_PLAN.md#bf-006-modal-checks) | `in_progress` | Local only |
-| **`v0.4.0`** | Phase 6 | 12-cell cross-OS × Python 3.10–3.13 TestPyPI matrix, external beta sign-off, migration notes, SHA-256 provenance manifest | All shipped `BF-*` verified | `in_progress` | TBD |
+| **`0.4.0rc2`** | TestPyPI RC2 | BF-005/BF-006 prompt `2.4.0`, RC2 shadow benchmarks (`ragas 0.4.4` / `deepeval 4.3.7`), README/SVG refresh, TestPyPI publish & 12-cell matrix | [Verification](VALIDATION_PLAN.md#040rc2-shadow-benchmarks-prompt-240) | `done` | TestPyPI `0.4.0rc2` ([publish `50759065194`](https://github.com/devy52/kalibrag/actions/runs/50759065194)); 13/13 smoke matrix ([`50759553362`](https://github.com/devy52/kalibrag/actions/runs/50759553362)) |
+| **`v0.4.0`** | Phase 6 | Local Qwen3 4B on `2.4.0`, external 16-pair fixture, external beta sign-off, migration notes, SHA-256 provenance manifest | All shipped `BF-*` verified | `in_progress` | Pending external beta sign-off (`0.4.0rc2` matrix passed) |
 | **Post-`v0.4.0`** | Backlog | Deferred net-new metrics / low-urgency enhancements | `BF-007`, `BF-009`, `BF-010` | `deferred` | — |
 
 ---

@@ -4,8 +4,8 @@
 
 ## Current State / Next Step
 
-- **Current state** — Local `0.4.0rc2` (prompt `2.4.0`) now has completed #1 (`BF-006` independent 16-pair `32/32` + 4-case `4/4` Fireworks validation), #3 (`README.md` audit + stale `rc1` artifact cleanup), and #2 + #4 (fresh `RAGBench N=60`, `RGB N=60`, `FRAMES N=50` shadow benchmarks vs `ragas 0.4.4` and `deepeval 4.3.7` in [rc2-benchmark-results.json](rc2-benchmark-results.json), regenerated `docs/assets/kalibrag-benchmark.svg` via `tools/render_benchmark.py`, and updated `README.md` tables).
-- **Next change** — **#5**: commit/push `main`, publish `0.4.0rc2` to TestPyPI (`publish.yml`), and run the 12-cell cross-OS × Python 3.10–3.13 smoke matrix (`testpypi-smoke.yml`).
+- **Current state** — `0.4.0rc2` (prompt `2.4.0`) has completed #1 (`BF-006` independent 16-pair `32/32` + 4-case `4/4` Fireworks validation), #3 (`README.md` audit + stale `rc1` artifact cleanup), #2 + #4 (fresh `RAGBench N=60`, `RGB N=60`, `FRAMES N=50` shadow benchmarks vs `ragas 0.4.4` and `deepeval 4.3.7` in [rc2-benchmark-results.json](rc2-benchmark-results.json), regenerated `docs/assets/kalibrag-benchmark.svg` via `tools/render_benchmark.py`, and updated `README.md` tables), and #5 (TestPyPI publish [`50759065194`](https://github.com/devy52/kalibrag/actions/runs/50759065194) and 13/13 cross-OS × Python 3.10–3.13 + real-framework smoke matrix [`50759553362`](https://github.com/devy52/kalibrag/actions/runs/50759553362) passed on `1b4474e`).
+- **Next change** — Collect remaining external/local sign-off before tagging final `v0.4.0`: local Qwen3 4B re-run on prompt `2.4.0`, `@nickzoomer`'s verbatim external 16-pair fixture, and external beta confirmation against TestPyPI `0.4.0rc2`.
 - **Release handoff** — Local Qwen3 4B on prompt `2.4.0`, `@nickzoomer`'s verbatim external 16-pair set, and external beta sign-off remain open. Keep the RefChecker dependency conflict separate. `BF-007`, `BF-009`, and `BF-010` remain deferred beyond `v0.4.0`.
 
 ---
