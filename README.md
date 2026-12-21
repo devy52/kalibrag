@@ -14,6 +14,15 @@ Aggregate scores:
 Report written to report.md
 ```
 
+## Upgrading from 0.3.9 to the local 0.4.0rc1 candidate
+
+- Cache schema v3 ignores older entries. Expect fresh judge calls on first use. Existing files stay on disk.
+- In decoupled mode each locked claim requires one matching verdict. Incomplete verification follows `on_error`. Inspect errors before relying on aggregates. Re-run with `--no-cache` if the provider returned an invalid cached proof.
+- Empty retrieval with known relevant documents now earns zero precision and NDCG. Missing ground truth remains unscored. Compare updated results against a rerun baseline.
+- For diffs, give each example a unique, stable `id`. Generated IDs now ignore cost, latency, token counts, judge usage and positional context metadata. Historical snapshots remain readable. Recreate both runs if generated IDs no longer match.
+- Empty datasets, empty track lists, unequal column lengths, invalid RAG extraction modes and invalid threshold parameters now fail validation. Repeated rules for a metric must all pass.
+- Development and benchmark requirements exclude RAGChecker while RefChecker requires older model dependencies. Check `skipped_frameworks` before interpreting comparisons.
+
 ## Why
 
 Different systems need different tests — a RAG pipeline needs faithfulness
@@ -29,7 +38,16 @@ kalibrag is that harness, with the track-specific logic as swappable pieces.
 pip install kalibrag
 ```
 
-### Developer Preview & TestPyPI Installation
+### Local release candidate
+
+Install the candidate from a checkout containing the locally built wheel. The Ragas and text extras are included in this verification profile for Python 3.12.
+
+```bash
+python -m pip install -c constraints.txt "dist/kalibrag-0.4.0rc1-py3-none-any.whl[ragas,text-metrics]"
+python -m pip check
+```
+
+### TestPyPI installation after staging
 
 If you are testing a pre-release build staged on **TestPyPI**, install runtime dependencies from PyPI first and then install `kalibrag` from TestPyPI with `--no-deps` (PyPA recommends avoiding `--extra-index-url` so pip does not resolve dependencies from TestPyPI):
 
@@ -38,9 +56,9 @@ python -m venv .venv
 # Windows PowerShell: .venv\Scripts\Activate.ps1
 # macOS/Linux:        source .venv/bin/activate
 python -m pip install "pydantic>=2,<3" "pyyaml>=6,<7" "litellm>=1,<2" "python-dotenv>=1,<2"
-python -m pip install --index-url https://test.pypi.org/simple/ --no-deps kalibrag==0.3.6
+python -m pip install --index-url https://test.pypi.org/simple/ --no-deps kalibrag==0.4.0rc1
 # Or with uv:
-# uv pip install --default-index https://test.pypi.org/simple/ --no-deps kalibrag==0.3.6
+# uv pip install --default-index https://test.pypi.org/simple/ --no-deps kalibrag==0.4.0rc1
 ```
 
 Verify the installation and run the zero-key recorded-judge example before pointing at your own pipeline:
@@ -120,14 +138,14 @@ kalibrag only needs to be able to reach your system, not live inside its
 codebase). If your project is in a different language (e.g. TypeScript),
 kalibrag still runs as its own Python process alongside it — see step 3.
 
-For a fully pinned development/optional-framework environment, the checked-in
-[`constraints.txt`](constraints.txt) captures the exact dependency set that was
-jointly verified with `pip check` (Python 3.12):
+The [Python 3.12 constraints](constraints.txt) cover development, Ragas and text metrics. Install them with
 ```bash
 pip install -c constraints.txt -e ".[dev,ragas,text-metrics]"
 ```
 The direct-dependency ranges in `pyproject.toml` intentionally have upper
 ceilings, while `constraints.txt` pins the transitive set for reproducibility.
+
+Use a separate environment for [comparison dependencies](requirements-benchmarks.txt). RAGChecker is excluded while its RefChecker dependency requires older model packages. Install the TruLens OpenAI provider separately for the TruLens comparison. Inspect `ComparisonResult.skipped_frameworks` for missing integrations. A comparison with no installed requested frameworks raises an error.
 
 ### 2. Build a dataset
 
@@ -341,7 +359,7 @@ number, not a silent skip.
 | `max_concurrency` | integer (`>= 1`) | no | `1` | Number of dataset examples evaluated concurrently. Set `> 1` for parallel execution. |
 | `on_error` | string (`"record"` \| `"raise"`) | no | `"record"` | Isolate per-example adapter/evaluator failures (`"record"`) or fail fast on the first example error (`"raise"`). |
 | `max_error_rate` | float \| null | no | `null` (= `0.0`) | Explicit opt-in error tolerance in `[0.0, 1.0]`. Unset means no example errors are allowed. Errored examples fail both `kalibrag assert` (exit `1`) and `kalibrag run` (exit `3`) when the error rate exceeds this budget. |
-| `cache` | boolean | no | `true` | Enable SHA-256 disk caching in `cache_dir` (schema version `v2`, atomic temp-file writes). |
+| `cache` | boolean | no | `true` | Enable SHA-256 disk caching in `cache_dir` (schema version `v3`, atomic temp-file writes). |
 | `cache_store_prompts` | boolean | no | `false` | Persist raw prompt text alongside `prompt_sha256` inside cache entries (disabled by default to avoid writing sensitive prompts in plaintext). |
 | `save_run` | boolean | no | `false` | Opt-in persistence of historical run JSON into `runs_dir` (`.kalibrag/runs`) for `kalibrag runs list` / `kalibrag diff` (also enabled by `--save-run` or `--run-id`). |
 | `isolated` | boolean | no | `false` | When `true`, forces `cache: false` and `save_run: false` in one setting. |
@@ -693,7 +711,7 @@ Runtime override flags shared across `run`, `assert`, and `compare`:
 ## Caching & Isolated Execution
 
 To reduce remote LLM judge latency and API calls, evaluations cache judge scores by default:
-- **Location**: Cached as SHA-256 keyed JSON payloads in `.kalibrag/cache` (atomic temp-file writes, `CACHE_SCHEMA_VERSION = "v2"`, and `prompt_sha256` metadata by default; set `cache_store_prompts: true` to store raw prompt text).
+- **Location**: Cached as SHA-256 keyed JSON payloads in `.kalibrag/cache` (atomic temp-file writes, `CACHE_SCHEMA_VERSION = "v3"`, and `prompt_sha256` metadata by default; set `cache_store_prompts: true` to store raw prompt text).
 - **Invalidation**: Same schema version, judge model, backend, config fingerprint, and prompt reuse the cached evaluation.
 - **Disabling Cache**: Pass `--no-cache` via the CLI or set `cache: false` in YAML.
 - **Clearing Cache**: `kalibrag cache clear` removes all cached responses.

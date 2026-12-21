@@ -49,5 +49,5 @@ flowchart TB
 
 ## 2. Local Disk Layout (`.kalibrag/`)
 
-- `.kalibrag/cache/<sha256>.json`: Schema-v2 atomic judge response cache entries (`cached_at_utc`, `prompt_sha256`, `score`, `proof`, optional `prompt`).
+- `.kalibrag/cache/<sha256>.json`: Schema-v3 atomic judge response cache entries (`cached_at_utc`, `prompt_sha256`, `score`, `proof`, optional `prompt`).
 - `.kalibrag/runs/<run_id>.json`: Serialized `EvalResult` snapshots enabling offline `kalibrag diff` and `kalibrag runs show|delete` without re-running the target system.

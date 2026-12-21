@@ -177,11 +177,19 @@ class EvalExample(BaseModel):
 
     @model_validator(mode="after")
     def _fill_id(self) -> "EvalExample":
+        label = self.metadata.get("ground_truth_label")
+        if label is not None:
+            normalized = self._coerce_binary_label(label)
+            if normalized is None:
+                raise ValueError("Invalid metadata.ground_truth_label, expected a binary label")
+            self.metadata["ground_truth_label"] = normalized
         if self.id is None:
             # Exclude volatile prediction outputs so baseline vs candidate runs
             # on the same examples produce identical deterministic IDs for diff/compare.
             stable_metadata = {
-                k: v for k, v in self.metadata.items() if k != "precomputed_output"
+                k: v for k, v in self.metadata.items()
+                if k not in {"precomputed_output", "cost", "latency_ms", "prompt_tokens",
+                             "completion_tokens", "judge_usage", "context_metadata"}
             }
             canonical = json.dumps(
                 {"input": self.input, "metadata": stable_metadata},
@@ -241,12 +249,13 @@ def to_eval_examples(data: Any) -> list[EvalExample]:
             keys = list(data.keys())
             list_cols = [v for v in data.values() if isinstance(v, (list, tuple))]
             length = len(list_cols[0])
+            if any(len(col) != length for col in list_cols):
+                raise ValueError("Dataset columns must have equal lengths")
             records = []
             for i in range(length):
                 row = {
                     k: (data[k][i] if isinstance(data[k], (list, tuple)) else data[k])
                     for k in keys
-                    if not isinstance(data[k], (list, tuple)) or i < len(data[k])
                 }
                 records.append(row)
             return [EvalExample(**r) for r in records]
@@ -260,6 +269,20 @@ def to_eval_examples(data: Any) -> list[EvalExample]:
     from pathlib import Path
 
     if isinstance(data, (str, Path)):
+        if isinstance(data, str) and ("\n" in data or data.strip().startswith("{")):
+            examples = []
+            for line_no, line in enumerate(data.strip().splitlines(), start=1):
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    raw = json.loads(line)
+                except json.JSONDecodeError as exc:
+                    raise ValueError(f"line {line_no}: invalid JSON — {exc}") from exc
+                examples.append(EvalExample(**raw))
+            if not examples:
+                raise ValueError("In-memory data contained no examples")
+            return examples
         p = Path(data)
         if p.exists() and p.is_file():
             suffix = p.suffix.lower()
@@ -290,20 +313,6 @@ def to_eval_examples(data: Any) -> list[EvalExample]:
             else:
                 # Default attempt as JSONL
                 return load_dataset(str(p))
-        elif isinstance(data, str) and ("\n" in data or data.strip().startswith("{")):
-            examples = []
-            for line_no, line in enumerate(data.strip().splitlines(), start=1):
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    raw = json.loads(line)
-                except json.JSONDecodeError as exc:
-                    raise ValueError(f"line {line_no}: invalid JSON — {exc}") from exc
-                examples.append(EvalExample(**raw))
-            if not examples:
-                raise ValueError("In-memory data contained no examples")
-            return examples
         elif not p.exists() and (
             isinstance(data, Path)
             or p.suffix.lower() in (".jsonl", ".json", ".csv", ".tsv")
@@ -316,8 +325,18 @@ def to_eval_examples(data: Any) -> list[EvalExample]:
 
 
 def load_dataset(path_or_data: Any) -> list[EvalExample]:
+    """Load a nonempty evaluation dataset, including in-memory and JSON sources."""
+    examples = _load_dataset(path_or_data)
+    if not examples:
+        raise ValueError("Dataset contained no examples")
+    return examples
+
+
+def _load_dataset(path_or_data: Any) -> list[EvalExample]:
     """Loads a dataset from a file path (.jsonl, .json, .csv, .tsv) or in-memory data."""
     if isinstance(path_or_data, (str, Path)):
+        if isinstance(path_or_data, str) and ("\n" in path_or_data or path_or_data.strip().startswith("{")):
+            return to_eval_examples(path_or_data)
         p = Path(path_or_data)
         if p.exists() and p.is_file():
             path = str(p)
@@ -345,8 +364,6 @@ def load_dataset(path_or_data: Any) -> list[EvalExample]:
             or "\\" in str(path_or_data)
         ):
             raise FileNotFoundError(f"Dataset file not found: {path_or_data}")
-        elif isinstance(path_or_data, str) and ("\n" in path_or_data or path_or_data.strip().startswith("{")):
-            return to_eval_examples(path_or_data)
 
     return to_eval_examples(path_or_data)
 

@@ -22,16 +22,18 @@ flowchart LR
     V036["v0.3.6 (Baseline)<br/>Phase 0: Freeze & Collect Fixtures"] --> V037["v0.3.7<br/>Phase 1: Thresholds, BF-001..006, BF-012"]
     V037 --> V038["v0.3.8<br/>Phases 2 & 3: BF-011, BF-013, SDK/CLI/Adapters"]
     V038 --> V039["v0.3.9<br/>Phases 4 & 5: BF-008, Reliability, Security, DX"]
-    V039 --> V040["v0.4.0<br/>Phase 6: Matrix, External Beta, Provenance"]
+    V039 --> RC1["0.4.0rc1<br/>Local verification"]
+    RC1 --> V040["v0.4.0<br/>Phase 6: Matrix, External Beta, Provenance"]
     V040 -.-> POST["Post-v0.4.0 Backlog<br/>BF-007, BF-009, BF-010"]
 ```
 
 | Target Version | Roadmap Phase(s) | Scope Summary | Linked `BF-*` IDs | Status | TestPyPI / Git Tag |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`v0.3.6`** *(current)* | Phase 0 | Freeze baseline inventory, hashes, and collect offered tester fixtures | — | `done` | `0.3.6` (`pyproject.toml`, `414 passed, 6 skipped`; remote CI/TestPyPI URLs unverified) |
+| **`v0.3.6`** *(baseline)* | Phase 0 | Freeze baseline inventory, hashes, and collect offered tester fixtures | — | `done` | `0.3.6` (`pyproject.toml`, `414 passed, 6 skipped`; remote CI/TestPyPI URLs unverified) |
 | **`v0.3.7`** | Phase 1 (1.1–1.4) | Threshold/`NaN`/`inf`/missing-score consistency, truncated-JSON reporting, claim extraction & verdict correctness, anti-inflation suite | `BF-001`, `BF-002`, `BF-003`, `BF-004`, `BF-005`, `BF-006`, `BF-012` | `done` | `v0.3.7` git tag (TestPyPI deferred) |
 | **`v0.3.8`** | Phases 2 & 3 | Optional `expected_points` coverage report table, SDK/API/CLI/error contracts, framework/HTTP/GraphRAG/dependency compatibility | `BF-011`, `BF-013` | `done` | `v0.3.8` git tag (TestPyPI deferred) |
 | **`v0.3.9`** | Phases 4 & 5 | `RunStore` header `judge_config`, concurrency/cache recovery, provider resilience, security/privacy audit, DX/docs/examples | `BF-008` | `done` | `v0.3.9` git tag (TestPyPI deferred) |
+| **`0.4.0rc1`** | Local candidate | A01–A22, compatibility review and package verification | Includes BF-005 after the 0.3.9 tag | `in_progress` | Local only |
 | **`v0.4.0`** | Phase 6 | 12-cell cross-OS × Python 3.10–3.13 TestPyPI matrix, external beta sign-off, migration notes, SHA-256 provenance manifest | All shipped `BF-*` verified | `in_progress` | TBD |
 | **Post-`v0.4.0`** | Backlog | Deferred net-new metrics / low-urgency enhancements | `BF-007`, `BF-009`, `BF-010` | `deferred` | — |
 
@@ -160,6 +162,52 @@ flowchart LR
 
 ---
 
+## Audit repair plan
+
+**Status** — `in_progress`. Steps 1–6 have local regression coverage for [A01–A21](BETA_FEEDBACK.md#internal-audit-findings). The 29 failing cases are now part of [44 passing tests](../tests/test_audit_repairs.py). See [validation evidence](VALIDATION_PLAN.md#audit-verification). Local wheel and sdist checks passed. Steps 7–8 remain open for optional model integrations, upgrades and external release validation.
+
+### Work order and acceptance tests
+
+Use one reviewable change per row, splitting further if necessary. Reproduce each case against the baseline, then land its regression test with the fix. Record the test name, before/after result and relevant commit in the paired tracker. Add a passing control alongside each failure mode. The [validation plan](VALIDATION_PLAN.md#audit-verification) defines shared checks.
+
+| Done | Work and IDs | Implementation scope | Evidence required to close |
+|---|---|---|---|
+| [x] | 1. Proof integrity · A01, A02 | Start in `judges/litellm_judge.py` and `evaluators/rag.py`. Separate extraction and verdict parsing. Match each verified claim to its locked claim and reject missing, extra, duplicate or changed entries. Preserve valid verdicts with harmless extra fields. | Both original false 1.0 cases fail safely. Verify sync, async, cache replay, ensemble members and reordered results. Preserve complete proofs, BF-005 abstentions and single-pass recovery warnings. Review [ADR-012](DECISIONS.md#adr-012) before changing behavior. |
+| [x] | 2. Quality gates · A05–A07 | Validate finite bounds, percentiles 0–100 and failure rates 0–1 in `core/config.py`. Reject non-finite scores in pytest helpers. Share the run-level rule function between the runner and reports. Telemetry consumes runner failures. | All six report cases agree with the runner. The three invalid configurations fail before any judge call. Pytest sync and async reject NaN. Retain ADR-009 row versus run semantics and existing CLI exit codes. |
+| [x] | 3. Retrieval and graph metrics · A03, A04, A14, A15 | Clear stale positional metadata on context replacement. Normalize graded IDs before both DCG calculations. Define zero credit for empty retrieval with known positives. Validate paths after trimming. | Replacement recall is 0, two-row NDCG is 0.5, numeric-ID NDCG is 1.0, blank paths earn no credit. Test absent labels separately. Document score denominators in TRD and ONTOLOGY. |
+| [x] | 4. Run comparisons · A08–A10 | In `core/dataset.py`, `core/regression.py` and CLI, detect ambiguous IDs, error transitions, missing metrics and unmatched rows. Exclude volatile measurements from generated identity. | Both CLI comparison paths expose lost coverage and ambiguous pairs. A cost-only change still pairs. Explicit IDs remain stable. Test loading old RunStore snapshots and document migration before changing IDs. Keep BF-007 variance work deferred. |
+| [x] | 5. Input and configuration · A11–A13, A17, A20 | Share offline validation for SDK, CLI and Runner. Reject empty runs, empty tracks and unequal columns. Recognize inline JSONL before path checks. Coerce nested labels consistently. | Cover lists and files, scalar broadcasting, URLs, missing files, nested labels and invalid extraction modes. Confirm validation makes zero provider calls. |
+| [x] | 6. Statistics and API parity · A16, A18, A19, A21 | Correct F1 in `api.py`. Expose skipped frameworks and fail clearly when none can run. Store resolved ensemble settings with redaction. Route evaluator options through pytest helpers. | Inverted labels give F1 0. Test partial and total framework absence, redacted ensemble history matching reports, and two-stage sync and async assertions with custom judges. |
+| [ ] | 7. Dependencies and CI | Audit the actual resolved environments. Split benchmark pins from the core and Ragas profiles, reconcile requirements and extras, remove stale paper guidance and add Ruff to CI. Verify minimum supported versions before raising bounds. | Follow the dependency checks below. Record fresh install and upgrade results, audit output and any remaining limitations. |
+| [ ] | 8. Release candidate | Reconcile all rows, repeat live proof and abstention controls, update migration notes, then resume Phase 6. | Record source revision, artifact hashes, test results and unresolved decisions. Use a distinct package version for changed artifacts. Keep publication and external verification separate. |
+
+### Dependency checks
+
+Start resolution work independently from step 1. Keep dependency changes separate from scoring patches so test differences can be attributed correctly.
+
+- [x] Reproduce the Windows Python 3.12 comparison with and without constraints for `.[dev,ragas,text-metrics]`. Both passed 434 tests at the audit baseline. The constrained profile included flagged diskcache 5.6.3 and orjson 3.13.0. The fresh profile selected diskcache 5.6.4, omitted orjson and had no third-party advisory matches in that scan.
+- [x] Regenerate and review the resolved profile. Tested candidates included LiteLLM 1.114.2, PyYAML 6.0.5, OpenAI 3.74.1 and langchain-openai 1.8.11. Recheck the full dependency tree after resolution.
+- [ ] Investigate accelerate 0.31.0 and transformers 4.57.6 in the broader constraints. The full file returned 12 unique advisory IDs across four packages. Test benchmark integrations separately, including DeepEval, RAGChecker and TruLens. Add a real BERTScore smoke test where model downloads are available. Record skipped integrations explicitly.
+- [ ] Check editable metadata and clean installs outside the checkout. The audited local distribution reported 0.3.6 while the source reported 0.3.9. Refresh the local installation separately from release version changes.
+
+The rebuilt profile has 132 exact constraints. A fresh editable install passed `uv pip check` and the full suite. The constraints scan returned no known advisories. CI now runs Ruff and audits the resolved optional environment. RAGChecker 0.1.9 still resolves to accelerate 0.31.0 and transformers 4.57.6. RefChecker requires transformers below 5, so a dry run with transformers 5.10 or later failed resolution. RAGChecker is excluded from both development and benchmark installs until a compatible profile is verified. DeepEval is separate. BERTScore, TruLens and external comparison runs are pending.
+
+**Live follow-up** — [Fireworks checks](VALIDATION_PLAN.md#fireworks-live-verification) passed 10/10 in decoupled mode and 10/10 in single-pass mode after prompt 2.2.0, up from 7/10 on the initial full checks. Ragas passed both live faithfulness controls. Dependency checks and the full 479-test run passed without skips on Python 3.12. Repeat on the packaged candidate and evaluate independent cases before release.
+
+### Updating the living documents
+
+For each change, update both beta files and [TASKS](TASKS.md) together. Record design choices and superseded behavior in [DECISIONS](DECISIONS.md). Update the relevant contracts, flows, guardrails, metric definitions, test instructions and module map when they change. Add user-visible behavior and migration notes to the README and changelog. Record evidence against the tested revision. Keep unverified release checks open.
+
+## Local release candidate
+
+The 0.4.0rc1 source includes A22 and the BF-005 fix from `a9c050d`. The old 0.3.9 distributions contain the earlier judge and RAG evaluator. Keep those artifacts separate. Build the candidate from a local commit and verify its wheel and sdist outside the checkout. Keep artifact hashes and the source commit in the local audit bundle. This step excludes Git tags, remote pushes and uploads.
+
+The [migration notes](../README.md#upgrading-from-039-to-the-local-040rc1-candidate) cover cache misses, failed incomplete proofs, stricter validation, labeled retrieval misses, changed automatic IDs and optional dependency changes. Final promotion still needs compatibility review, independent beta feedback and the cross-platform matrix. A local 4B run remains unverified.
+
+- [x] Reproduce and repair A22. Verify the four threshold cases and the Ragas-enabled 483-test suite without skips.
+- [x] Run [fresh Fireworks controls](VALIDATION_PLAN.md#local-040rc1-verification) using unchanged prompt 2.2.0. Single pass passed 8/8, decoupled 7/8 on full checks, Ragas 2/2.
+- [ ] Resolve the BF-005 follow-up. Decide whether to preserve a verbatim but unrelated passage for pure absence claims. Keep the failed check visible and repeat on independent data and a local 4B model before claiming coverage.
+
 ### `v0.4.0` — Phase 6: Release Engineering & External Beta Milestone
 
 - **Goal**: Gate the `v0.4.0` product-readiness release on verified cross-platform evidence, external testing, and clean provenance. (No new feature work.)
@@ -171,7 +219,7 @@ flowchart LR
   - [ ] External beta re-test across shipped `BF-*` scenarios and 12-cell TestPyPI smoke matrix remain pending (do not count maintainer testing as external validation).
   - [ ] Produce final `v0.4.0` migration notes, security/reliability summary, SHA-256 artifact manifest, provenance record (with live CI + TestPyPI run URLs), and readiness report.
   - [ ] Cut `v0.4.0` release on PyPI only after all P0 items and release checks pass.
-- **Status**: `pending`
+- **Status**: `in_progress` — local baseline recorded. Local audit repairs are in the working tree. Candidate verification and external gates remain open.
 
 ---
 
@@ -220,5 +268,5 @@ Run on each bump (`v0.3.7`, `v0.3.8`, `v0.3.9`, `v0.4.0`), matching [TASKS.md](T
 
 ## Verification & Status Notes
 
-- **Verified (2026-12-20)**: `pyproject.toml` is `0.3.6`; `git log` HEAD is `02a06e5`; module paths referenced above exist in `kalibrag/`; `docs/BETA_FEEDBACK.md` tracks `BF-001`–`BF-013`.
+- **Historical baseline** — `v0.3.6` at `02a06e5` preceded the beta fixes. The internal audit baseline is `a9c050d`, two commits after the `v0.3.9` tag. See [audit verification](VALIDATION_PLAN.md#audit-verification).
 - **Unverified**: Remote CI/TestPyPI run URLs for `v0.3.6` were `null` at the 2026-12-14 audit and have not been re-checked. External repro fixtures offered by `@nootxlm`, `@nickzoomer`, and `@shizhen-yi` are not yet committed to `tests/`.

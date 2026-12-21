@@ -1,0 +1,5 @@
+# Install separately from the constrained test profile.
+-r requirements-dev.txt
+deepeval>=4.3,<5.0
+# RAGChecker 0.1.9 is excluded pending upstream RefChecker dependency updates.
+# Its current resolution reinstalls accelerate 0.31.0 and transformers 4.57.6.

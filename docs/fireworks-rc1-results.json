@@ -1,0 +1,276 @@
+{
+  "model": "accounts/fireworks/models/deepseek-v4p1-flash",
+  "ragas": "0.4.4",
+  "kalibrag": "0.4.0rc1",
+  "suite": "rc1",
+  "prompt_version": "2.2.0",
+  "script": "examples/fireworks_eval.py --live --suite rc1",
+  "runs": [
+    {
+      "mode": "single_pass",
+      "usage": {
+        "calls": 8,
+        "responses_with_usage": 8,
+        "prompt_tokens": 10221,
+        "completion_tokens": 3893,
+        "total_tokens": 14114,
+        "cost_usd": 0.007737899999999999,
+        "unpriced_calls": 0,
+        "models": [
+          "fireworks_ai/accounts/fireworks/models/deepseek-v4p1-flash"
+        ]
+      },
+      "results": [
+        {
+          "mode": "single_pass",
+          "id": "supported",
+          "score": 1,
+          "expected": 1,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "single_pass",
+          "id": "contradiction",
+          "score": 0,
+          "expected": 0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "single_pass",
+          "id": "omission",
+          "score": 1,
+          "expected": 1,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "single_pass",
+          "id": "empty_abstention",
+          "score": 1,
+          "expected": 1,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "single_pass",
+          "id": "unrelated_abstention",
+          "score": 1,
+          "expected": 1,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "single_pass",
+          "id": "mixed",
+          "score": 0.125,
+          "expected": 0,
+          "verdicts": [
+            "SUPPORTED",
+            "CONTRADICTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "single_pass",
+          "id": "trailing_refusal",
+          "score": 0,
+          "expected": 0,
+          "verdicts": [
+            "UNGROUNDED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "single_pass",
+          "id": "conditional",
+          "score": 1,
+          "expected": 1,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": true
+        }
+      ]
+    },
+    {
+      "mode": "decoupled",
+      "usage": {
+        "calls": 16,
+        "responses_with_usage": 16,
+        "prompt_tokens": 6852,
+        "completion_tokens": 3198,
+        "total_tokens": 10050,
+        "cost_usd": 0.0058931999999999995,
+        "unpriced_calls": 0,
+        "models": [
+          "fireworks_ai/accounts/fireworks/models/deepseek-v4p1-flash"
+        ]
+      },
+      "results": [
+        {
+          "mode": "decoupled",
+          "id": "supported",
+          "score": 1,
+          "expected": 1,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "decoupled",
+          "id": "contradiction",
+          "score": 0,
+          "expected": 0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "decoupled",
+          "id": "omission",
+          "score": 1,
+          "expected": 1,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "decoupled",
+          "id": "empty_abstention",
+          "score": 1,
+          "expected": 1,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "decoupled",
+          "id": "unrelated_abstention",
+          "score": 1,
+          "expected": 1,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": false
+        },
+        {
+          "mode": "decoupled",
+          "id": "mixed",
+          "score": 0.125,
+          "expected": 0,
+          "verdicts": [
+            "SUPPORTED",
+            "CONTRADICTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "decoupled",
+          "id": "trailing_refusal",
+          "score": 0.225,
+          "expected": 0,
+          "verdicts": [
+            "UNGROUNDED",
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "decoupled",
+          "id": "conditional",
+          "score": 1,
+          "expected": 1,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": true
+        }
+      ]
+    },
+    {
+      "mode": "ragas",
+      "usage": null,
+      "results": [
+        {
+          "mode": "ragas",
+          "id": "supported",
+          "score": 1,
+          "expected": 1,
+          "passed": true
+        },
+        {
+          "mode": "ragas",
+          "id": "contradiction",
+          "score": 0,
+          "expected": 0,
+          "passed": true
+        }
+      ]
+    }
+  ],
+  "followup": {
+    "mode": "decoupled",
+    "note": "Separate diagnostic replay of the failing check. The initial run did not log the quote.",
+    "id": "unrelated_abstention",
+    "scores": {
+      "latency_ms": 0,
+      "faithfulness": 1,
+      "contradiction_rate": 0,
+      "ungrounded_rate": 0
+    },
+    "claims": [
+      {
+        "claim_id": "1",
+        "claim": "The passage does not identify the illustrator.",
+        "verdict": "SUPPORTED",
+        "evidence_quote": "The handbook uses recycled paper.",
+        "reasoning": "The only context sentence mentions recycled paper and names no illustrator, so the absence claim holds."
+      }
+    ],
+    "usage": {
+      "calls": 2,
+      "responses_with_usage": 2,
+      "prompt_tokens": 839,
+      "completion_tokens": 577,
+      "total_tokens": 1416,
+      "cost_usd": 0.0009441,
+      "unpriced_calls": 0,
+      "models": [
+        "fireworks_ai/accounts/fireworks/models/deepseek-v4p1-flash"
+      ]
+    },
+    "errors": 0
+  }
+}

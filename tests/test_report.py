@@ -2,7 +2,41 @@ from __future__ import annotations
 
 import json
 
-from kalibrag.core.report import HTMLReporter, JSONReporter, MarkdownReporter, PASS_THRESHOLD, _fence
+import pytest
+from pydantic import ValidationError
+
+from kalibrag.core.report import (
+    HTMLReporter,
+    JSONReporter,
+    MarkdownReporter,
+    PASS_THRESHOLD,
+    _evaluate_threshold_summary,
+    _fence,
+)
+
+
+@pytest.mark.parametrize("fields", [
+    {"max_failure_rate": 0.1, "failure_below": None},
+    {"max_failure_rate": 0.1},
+    {"failure_below": 0.5},
+])
+def test_failure_rate_pair_validated_before_formatting(fields):
+    rule = {"metric": "faithfulness", **fields}
+    with pytest.raises(ValidationError, match="must be set together"):
+        _evaluate_threshold_summary([1.0], 1.0, rule)
+
+
+def test_threshold_summary_formats_validated_numbers():
+    rule = {
+        "metric": "faithfulness",
+        "tail_percentile": "0",
+        "tail_min": "0.50",
+        "failure_below": "0.75",
+        "max_failure_rate": "0.10",
+    }
+    assert _evaluate_threshold_summary([0.5, 1.0], 0.75, rule) == (
+        "p0 ≥ 0.5; fail<0.75 ≤ 10%", False
+    )
 
 
 def test_html_reporter_escapes_malicious_input(tmp_path):

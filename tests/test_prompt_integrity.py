@@ -11,7 +11,7 @@ from kalibrag.judges.dummy_judge import DummyJudgeBackend
 
 
 def test_proof_prompt_contains_no_benchmark_derived_examples() -> None:
-    assert PROOF_PROMPT_VERSION == "2.1.0"
+    assert PROOF_PROMPT_VERSION == "2.2.0"
     leaked_phrases = (
         "downtown Albany",
         "Albany",
@@ -34,6 +34,14 @@ def test_proof_prompt_contains_no_benchmark_derived_examples() -> None:
     prompt_lower = _PROOF_FAITHFULNESS_PROMPT.lower()
     for phrase in leaked_phrases:
         assert phrase.lower() not in prompt_lower, f"Leaked benchmark phrase found in prompt: {phrase!r}"
+
+
+def test_single_pass_distinguishes_omissions_from_abstentions() -> None:
+    prompt = _PROOF_FAITHFULNESS_PROMPT.format(question="Q", context="C", answer="A")
+    assert "never invent a claim" in prompt
+    assert "never to an unanswered part" in prompt
+    assert "exactly one claim containing the abstention verbatim" in prompt
+    assert 'with verdict "SUPPORTED" and "evidence_quote": null' in prompt
 
 
 def test_prepare_context_text_strips_supporting_context_and_preserves_chunk_order() -> None:

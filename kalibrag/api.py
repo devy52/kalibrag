@@ -336,6 +336,7 @@ class ComparisonResult:
         records: List[Dict[str, Any]],
         pairwise: Optional[Dict[str, Dict[str, Any]]] = None,
     ):
+        self.skipped_frameworks: Dict[str, str] = {}
         self.metrics = metrics
         self.records = records
         self.pairwise: Dict[str, Dict[str, Any]] = pairwise or {}
@@ -343,6 +344,7 @@ class ComparisonResult:
     def to_dict(self) -> Dict[str, Any]:
         return {
             "framework_metrics": self.metrics,
+            "skipped_frameworks": self.skipped_frameworks,
             "pairwise": self.pairwise,
             "total_records": len(self.records),
             "records": self.records,
@@ -372,6 +374,8 @@ class ComparisonResult:
                 f"| **`{fw}`** | {acc_str} | {prec_str} | {rec_str} | {f1_str} | {f_mean} | {h_mean} | {gap_str} | {lat_str} | {err_str} | {itt_str} | {auc_str} | {ece_str} | {cov_str} |"
             )
 
+        for name, reason in self.skipped_frameworks.items():
+            lines.extend(["", f"Skipped {name} ({reason})"])
         if self.pairwise:
             lines.extend(
                 [
@@ -492,7 +496,8 @@ def _compute_framework_stats(records: List[Dict[str, Any]], framework_key: str) 
 
     prec = tp / (tp + fp) if (tp + fp) > 0 else (1.0 if tp > 0 else 0.0 if has_labels else None)
     rec = tp / (tp + fn) if (tp + fn) > 0 else (1.0 if tp > 0 else 0.0 if has_labels else None)
-    f1 = 2 * (prec * rec) / (prec + rec) if (prec is not None and rec is not None and (prec + rec) > 0) else None
+    denominator = 2 * tp + fp + fn
+    f1 = 2 * tp / denominator if denominator else None
 
     mean_f = sum(faithful_scores) / len(faithful_scores) if faithful_scores else None
     mean_h = sum(hallu_scores) / len(hallu_scores) if hallu_scores else None
@@ -693,6 +698,8 @@ def compare(
         )
 
     examples = to_eval_examples(data)
+    if not examples:
+        raise ValueError("Comparison dataset contained no examples")
 
     resolved_api_base: Optional[str] = (
         api_base or os.environ.get("OPENAI_API_BASE") or os.environ.get("OPENAI_BASE_URL") or None
@@ -864,6 +871,8 @@ def compare(
                     logger.warning("RAGChecker could not be initialized: %s", e)
                     init_errors["ragchecker"] = str(e)
 
+        if not harnesses and skipped_fws and not init_errors:
+            raise ValueError(f"No requested framework installed: {', '.join(sorted(skipped_fws))}")
         records: List[Dict[str, Any]] = []
 
         for ex in examples:
@@ -1043,7 +1052,9 @@ def compare(
             stats[fw] = _compute_framework_stats(records, fw)
 
         pairwise = _compute_pairwise_comparisons(records, active_fws)
-        return ComparisonResult(stats, records, pairwise=pairwise)
+        comparison = ComparisonResult(stats, records, pairwise=pairwise)
+        comparison.skipped_frameworks = {fw: "optional package missing" for fw in sorted(skipped_fws)}
+        return comparison
     finally:
         if prev_openai_base_url is not _SENTINEL:
             if prev_openai_base_url is None:

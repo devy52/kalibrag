@@ -15,7 +15,7 @@ from typing import Any
 # Metrics where an INCREASE is the regression, not a decrease.
 # Kept separate from report.py so regression detection has no reporting dependency.
 _HIGHER_IS_WORSE_RELATIVE = {"latency_ms", "cost"}
-_HIGHER_IS_WORSE_UNIT = {"hallucination_rate", "contradiction_rate", "ungrounded_rate"}
+_HIGHER_IS_WORSE_UNIT = {"hallucination_rate", "contradiction_rate", "ungrounded_rate", "example_error"}
 _HIGHER_IS_WORSE_METRICS = _HIGHER_IS_WORSE_RELATIVE | _HIGHER_IS_WORSE_UNIT
 
 
@@ -48,6 +48,7 @@ def detect_regressions(
     prefixed names (e.g. `rag.hallucination_rate`) are normalized before
     direction lookup.
 
+    New example errors always count as a regression, regardless of threshold.
     Examples present in only one run are skipped (nothing to compare).
     Returns a flat list of regressions, each with input/metric/before/
     after/delta, most severe first.
@@ -55,12 +56,27 @@ def detect_regressions(
     def _key(row: dict[str, Any]) -> Any:
         return row.get("id") or row["input"]
 
-    by_key_b = {_key(row): row for row in rows_b}
+    def index(rows: list[dict[str, Any]]) -> dict[Any, dict[str, Any]]:
+        indexed = {}
+        for row in rows:
+            key = _key(row)
+            if key in indexed:
+                raise ValueError("Duplicate comparison key. Supply unique example IDs in each run.")
+            indexed[key] = row
+        return indexed
+
+    by_key_a, by_key_b = index(rows_a), index(rows_b)
 
     regressions: list[dict[str, Any]] = []
-    for row_a in rows_a:
-        row_b = by_key_b.get(_key(row_a))
+    for key, row_a in by_key_a.items():
+        row_b = by_key_b.get(key)
         if row_b is None:
+            continue
+        if row_b.get("error") and not row_a.get("error"):
+            regressions.append({
+                "input": row_a["input"], "metric": "example_error",
+                "before": 0.0, "after": 1.0, "delta": 1.0,
+            })
             continue
         for metric, before in row_a["scores"].items():
             after = row_b["scores"].get(metric)

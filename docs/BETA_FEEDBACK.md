@@ -26,6 +26,46 @@ Issues and feature requests collected from `v0.3.6` beta outreach threads for we
 
 ---
 
+## Fireworks follow-up
+
+Maintainer verification of BF-003 and BF-005 on the unreleased tree found a single-pass omission penalty and two missing abstention records. [Prompt 2.2.0 passed the rerun](VALIDATION_PLAN.md#fireworks-live-verification). Decoupled mode passed all ten controls. External tester sign-off remains open.
+
+## Candidate evidence follow-up
+
+**BF-005 · open follow-up** — [Fresh 0.4.0rc1 controls](VALIDATION_PLAN.md#local-040rc1-verification) surfaced an unrelated but verbatim context quotation on a pure abstention. The original copied-answer fix remains covered. Determine whether a literal passage about a different subject belongs in the proof of missing information. Keep this result separate from the ten development examples.
+
+## Release candidate review
+
+**A22 · fixed-local in 0.4.0rc1** — A report rule with `max_failure_rate=0.1` and `failure_below=None` raised a formatting TypeError. Missing partners could instead raise KeyError or escape validation. The summary now validates first and formats normalized values. Four regressions in [test_report.py](../tests/test_report.py) cover both missing partners, explicit null and numeric strings. See [candidate preparation](BETA_FEEDBACK_IMPLEMENTATION.md#local-release-candidate).
+
+## Internal audit findings
+
+The review of `a9c050d` reproduced 29 failing cases across 21 findings. These are internal observations. Tester reports retain their `BF-*` IDs. The [repair tests](../tests/test_audit_repairs.py) now pass locally on the working tree based on `a9c050d`. The file includes 15 additional controls. See the [implementation plan](BETA_FEEDBACK_IMPLEMENTATION.md#audit-repair-plan) for dependency and release work still open. Each row lists its principal test without the `test_` prefix.
+
+| ID | Priority | Reproduction at the audit baseline | Repair status |
+|---|---|---|---|
+| A01 | P1 | Extract two claims and verify only the true one in decoupled mode. Faithfulness is 1.0. | fixed-local · `decoupled_dropped_claim` |
+| A02 | P1 | Add a score field to the contradicted claim beside a supported claim. The parser drops the contradiction and returns 1.0. | fixed-local · `extra_score_field_does_not_erase_contradiction` |
+| A03 | P1 | Replace document text through the adapter without replacement metadata. The old gold document ID still earns recall 1.0. | fixed-local · `replaced_context_drops_stale_ids` |
+| A04 | P1 | With gold positives and default K, one perfect retrieval plus one empty retrieval passes a 0.9 NDCG minimum. | fixed-local · `empty_retrieval_does_not_disappear` |
+| A05 | P1 | HTML and Markdown show Pass for a failed earlier rule on the same metric, a missing worst-case score or a p0 bound rendered as p5. Six cases. | fixed-local · `report_agrees_with_gate` |
+| A06 | P1 | A NaN minimum or failure rate budget of 2 permits a zero score. A percentile of 200 crashes on two rows. Three cases. | fixed-local · `invalid_gate_rejected` |
+| A07 | P1 | A custom judge returning NaN passes assert_faithful. | fixed-local · `nan_does_not_pass_pytest_helper` |
+| A08 | P1 | Replace a scored row with a judge timeout. The diff is empty. | fixed-local · `failure_does_not_vanish_from_diff` |
+| A09 | P1 | A passing duplicate ID overwrites the earlier failing candidate. | fixed-local · `duplicate_ids_do_not_hide_drops` |
+| A10 | P1 | Changing only metadata.cost from 0.01 to 0.02 breaks automatic pairing. | fixed-local · `cost_change_does_not_break_pairing` |
+| A11 | P2 | An empty list passes without thresholds. An empty track list yields only latency. Two cases. | fixed-local · `empty_run_cannot_pass` |
+| A12 | P2 | One output followed by two input rows in column format silently loses row two. | fixed-local · `unequal_columns_rejected` |
+| A13 | P2 | Inline JSONL containing an HTTPS URL raises FileNotFoundError. | fixed-local · `raw_jsonl_with_url` |
+| A14 | P2 | A perfect document match for integer key 42 with grade 3 earns NDCG 1/7. | fixed-local · `numeric_graded_ids` |
+| A15 | P2 | A whitespace-only path earns full graph coverage without edges. | fixed-local · `blank_path_is_not_covered` |
+| A16 | P2 | Inverting both binary labels produces undefined F1 despite a positive denominator. | fixed-local · `f1_when_all_predictions_wrong` |
+| A17 | P2 | Nested ground_truth_label set to faithful reaches integer conversion as a string. | fixed-local · `nested_label_is_normalized_like_top_level` |
+| A18 | P2 | Requesting only a missing comparison framework returns an empty metrics map. | fixed-local · `missing_only_framework_explicit` |
+| A19 | P2 | An implicit ensemble saves the default LiteLLM backend and model in RunStore. | fixed-local · `saved_ensemble_backend` |
+| A20 | P2 | CLI validate accepts an extraction mode that Runner rejects. | fixed-local · `config_validate_rejects_invalid_extraction` |
+| A21 | P2 | Pytest helpers reject extraction_mode with a supplied judge. This is an API parity request. | fixed-local · `extraction_mode_forwarded_to_pytest_evaluator` |
+
 ## Detailed Issue Log
 
 ### `BF-001` — Surface `salvaged_from_truncated_json` in `report.md` & Run Summary

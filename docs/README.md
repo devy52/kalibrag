@@ -19,12 +19,12 @@ Documentation for `kalibrag`, a `pip`-installable Python evaluation library, CLI
 | [**ONTOLOGY**](ONTOLOGY.md) | Core data models and metric directionality rules |
 | [**GUARDRAILS**](GUARDRAILS.md) | Secret hygiene, fail-closed error gating, input validation, and provider routing safety |
 | [**CODEBASE_MAP**](CODEBASE_MAP.md) | Repository directory and module inventory |
-| [**DECISIONS**](DECISIONS.md) | Architecture Decision Records (`ADR-001`–`ADR-010`) |
-| [**TASKS**](TASKS.md) | Active handoff state (`v0.3.2`–`v0.3.6` release workstreams) |
+| [**DECISIONS**](DECISIONS.md) | Architecture decisions, [proof integrity](DECISIONS.md#adr-012) and [single-pass omissions](DECISIONS.md#adr-013) |
+| [**TASKS**](TASKS.md) | Current handoff and [audit repair plan](BETA_FEEDBACK_IMPLEMENTATION.md#audit-repair-plan) |
 | [**TESTS-INSTRUCTIONS**](TESTS-INSTRUCTIONS.md) | Local test, coverage, `pyright`, and build verification commands |
-| [**VALIDATION_PLAN**](VALIDATION_PLAN.md) | Meta-evaluation and regression verification plan |
+| [**VALIDATION_PLAN**](VALIDATION_PLAN.md) | Meta-evaluation, regression checks and [candidate results](VALIDATION_PLAN.md#local-040rc1-verification) and [development results](VALIDATION_PLAN.md#fireworks-live-verification) |
 | [**BETA_FEEDBACK**](BETA_FEEDBACK.md) | Living beta tester issue triage log (`BF-001`–`BF-013`) |
-| [**BETA_FEEDBACK_IMPLEMENTATION**](BETA_FEEDBACK_IMPLEMENTATION.md) | Living phased implementation plan (`v0.3.6` → `v0.3.7` → `v0.3.8` → `v0.3.9` → `v0.4.0`) |
+| [**BETA_FEEDBACK_IMPLEMENTATION**](BETA_FEEDBACK_IMPLEMENTATION.md) | Living phased implementation plan (`v0.3.6` → `v0.3.7` → `v0.3.8` → `v0.3.9` → `0.4.0rc1` → `v0.4.0`) |
 
 ---
 
@@ -36,7 +36,7 @@ flowchart LR
     Config --> Runner["Runner (run / arun)"]
     Runner --> Adapters["Adapters (static, http, callable)"]
     Runner --> Evaluators["Evaluators (rag, graph, retrieval, text_similarity, generic, ragas)"]
-    Evaluators --> Cache["CachingJudgeBackend (FileCache v2)"]
+    Evaluators --> Cache["CachingJudgeBackend (FileCache v3)"]
     Cache --> Limiter["TokenBucketRateLimiter (RPM / TPM)"]
     Limiter --> Judges["Judges (LiteLLMJudge, EnsembleJudge, DummyJudge)"]
     Runner --> Outputs["Reporters (MD / HTML / JSON), RunStore (.kalibrag/runs), OpenInference Telemetry"]

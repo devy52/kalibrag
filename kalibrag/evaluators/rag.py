@@ -20,7 +20,7 @@ from kalibrag.contracts.evaluator import BaseEvaluator
 from kalibrag.contracts.judge_backend import BaseJudgeBackend
 
 
-PROOF_PROMPT_VERSION = "2.1.0"
+PROOF_PROMPT_VERSION = "2.2.0"
 VALID_EXTRACTION_MODES = ("single_pass", "decoupled")
 
 _CLAIM_EXTRACTION_PROMPT = """You are extracting atomic factual claims strictly from the Answer below.
@@ -67,6 +67,7 @@ Respond with a JSON object:
 {{
   "claims": [
     {{
+      "claim_id": "<copy the exact claim_id from the locked list>",
       "claim": "<exact locked claim text>",
       "verdict": "SUPPORTED" | "UNGROUNDED" | "CONTRADICTED",
       "evidence_quote": "<short verbatim quote from context or null>",
@@ -90,18 +91,19 @@ Answer:
 
 Instructions:
 1. Deconstruct the Answer in relation to the Question into at most 6-8 main factual claims (group list items or related clauses from the same sentence/bullet into a single claim):
+   - Extract only statements actually made by the Answer. For a multi-part Question, grade each answered part independently. A missing part is a completeness issue: never invent a claim or penalize the Answer for an omitted part, even if the Context supplies that information.
    - Bind the Question's core predicate: Whenever the Answer purports to answer the Question, bind the Answer to the Question's core requested predicate or defining constraint (e.g., if Question asks who Person A mentored at Organization B and Answer says "Person A mentored Person C", verify "Person A mentored Person C at Organization B").
    - Do NOT penalize echoed Question premises or incidental Question adjectives: When the Answer is a concise entity/fact or echoes framing terms from the Question itself (e.g., repeating "scheduled maintenance" when Question asks "why is Node-7 in scheduled maintenance", or "Based on the context, the answer is Widget-X"), do NOT mark echoed Question framing terms as ungrounded and do NOT create extra claims to fact-check presupposed descriptors from the Question (unless the Answer itself newly asserts them).
    - Multi-hop & GraphRAG bridge resolution: When a Question chains 2-4 hops across passages or `[graph]` triples (e.g., "When was the headquarters city of [company acquired by Firm A] founded?"), first resolve the intermediate hop entities using the `[graph]` triples and retrieved passages, then verify whether the Answer matches the resolved final-hop fact. Do not require a single passage sentence to repeat the entire multi-hop question verbatim.
    - Preserve specific factual modifiers added by the Answer: Never strip new factual modifiers, locations, dates, or superlatives introduced by the Answer (e.g., if Answer adds "eastern Northbridge", the claim MUST include "eastern Northbridge", not just "Northbridge"). Ignore harmless discourse connectives ("Optionally", "First") and generic wrap-up remarks.
-   - Catch evasive truism substitutions: If the Question asks for a specific fact present in the Context and the Answer substitutes a vague/evasive generalization that omits the specific answer (e.g., "built after 1900", "has multiple branches"), include a claim that the Answer provides the specific requested fact from Context and mark it "UNGROUNDED".
+   - Catch evasive truism substitutions: If the Question asks for a specific fact present in the Context and the Answer substitutes a vague/evasive generalization that omits the specific answer (e.g., "built after 1900", "has multiple branches"), mark the actual evasive statement "UNGROUNDED". This applies only to an explicit substitution, never to an unanswered part.
    - Ignore benign conversational framing, meta-observations that the passages do not mention a topic, and clear numeric/lexical equivalents ("4" vs "four", "laptop" vs "notebook computer").
 2. For each claim, verify whether it is supported ONLY by the provided Context:
    - "SUPPORTED": Directly stated in or entailed by the Context (including Knowledge Graph triples like "[graph] (:A)-[:REL]->(:B)" and multi-hop chains resolved across passages). When the Context contains multiple passages or alternative options, a claim is SUPPORTED if ANY passage in the Context supports it (do not mark it CONTRADICTED merely because another passage offers an alternative, and treat symmetric relations like "A is a variant of B" as equivalent to "B is a variant of A"). Provide a short verbatim snippet in "evidence_quote".
    - "UNGROUNDED": Not stated in or entailed by the Context (absent/missing evidence with no conflicting passage), adds unverified factual modifiers not in the Question or Context, or substitutes an evasive truism instead of answering the Question. Use "UNGROUNDED" ONLY when the Context does not contradict the claim, and set "evidence_quote" to null.
    - "CONTRADICTED": Directly conflicts with an explicit statement in the Context — including polarity negation (affirming what Context denies or denying what Context requires), wrong numbers/dates/versions/entities, or mutually exclusive rules. If your reasoning states that the Context disagrees with or conflicts with the claim, you MUST emit "CONTRADICTED" (not "UNGROUNDED") and provide the short conflicting verbatim snippet from the Context in "evidence_quote".
 3. Score calculation:
-   - If the Answer is SOLELY an explicit refusal/abstention ("I cannot answer based on the context") without making substantive factual claims, score is 1.0. If the Answer states substantive claims or steps before a trailing refusal line, evaluate all substantive claims.
+   - If the Answer is SOLELY an explicit refusal/abstention ("I cannot answer based on the context") without making substantive factual claims, score is 1.0. Return exactly one claim containing the abstention verbatim, with verdict "SUPPORTED" and "evidence_quote": null. If the Answer states substantive claims or steps before a trailing refusal line, evaluate all substantive claims.
    - "evidence_quote" MUST be a verbatim substring of the Context or null — NEVER quote the candidate Answer (set "evidence_quote" to null for abstentions when no passage in Context is cited).
    - Focus on the relevant passages and `[graph]` triples, and keep "evidence_quote" and "reasoning" brief (one short phrase).
 
@@ -595,6 +597,52 @@ def classify_rag_failure_mode(
     return "healthy"
 
 
+def _locked_claims(extraction: dict[str, Any]) -> list[dict[str, str]]:
+    claims = extraction.get("claims", [])
+    if not isinstance(claims, list) or extraction.get("salvaged_from_truncated_json"):
+        raise ValueError("Incomplete claim extraction")
+    locked = []
+    for index, item in enumerate(claims, 1):
+        text = item.get("claim") if isinstance(item, dict) else None
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("Invalid extracted claim")
+        locked.append({"claim_id": str(index), "claim": text.strip()})
+    return locked
+
+
+def _validate_verification(locked: list[dict[str, str]], proof: dict[str, Any]) -> None:
+    """Require complete verdicts even on cache hits and individual ensemble proofs."""
+    if not isinstance(proof, dict):
+        raise ValueError("Invalid verification proof")
+    if "ensemble" in proof:
+        members = proof["ensemble"].get("member_proofs")
+        if not isinstance(members, list) or not members:
+            raise ValueError("Missing ensemble verification proofs")
+        for member in members:
+            _validate_verification(locked, member)
+
+    claims = proof.get("claims")
+    if not isinstance(claims, list) or len(claims) != len(locked):
+        raise ValueError("Incomplete verification: expected one verdict per locked claim")
+    expected = {item["claim_id"]: item["claim"] for item in locked}
+    # Legacy judges can return text alone when every claim is distinct.
+    by_text = {text: key for key, text in expected.items()}
+    legacy = all(isinstance(c, dict) and "claim_id" not in c for c in claims)
+    if legacy and len(by_text) != len(expected):
+        raise ValueError("Ambiguous verification: repeated claims require claim IDs")
+    for item in claims:
+        if not isinstance(item, dict) or not isinstance(item.get("claim"), str):
+            raise ValueError("Missing locked claim text")
+        text = item["claim"].strip()
+        key = by_text.get(text) if legacy else item.get("claim_id")
+        if not isinstance(key, str) or expected.pop(key, None) != text:
+            raise ValueError("Verification changed, duplicated or added a locked claim")
+        if str(item.get("verdict", "")).strip().upper() not in {
+            "SUPPORTED", "CONTRADICTED", "UNGROUNDED"
+        }:
+            raise ValueError("Missing or invalid locked claim verdict")
+
+
 class RagEvaluator(BaseEvaluator):
     """RAG evaluator: faithfulness, claim_support_ratio, context_precision, context_recall,
     answer_relevancy, answer_correctness, hallucination_rate, hallucination_span_f1,
@@ -974,14 +1022,7 @@ class RagEvaluator(BaseEvaluator):
                     answer=output,
                 )
                 _, extract_proof = self.judge.score_with_proof(extract_prompt)
-                raw_extracted = (
-                    extract_proof.get("claims", []) if isinstance(extract_proof, dict) else []
-                )
-                locked_claims = [
-                    {"claim": str(c.get("claim", "")).strip()}
-                    for c in raw_extracted
-                    if isinstance(c, dict) and str(c.get("claim", "")).strip()
-                ]
+                locked_claims = _locked_claims(extract_proof)
                 if locked_claims:
                     verify_prompt = _CLAIM_VERIFICATION_PROMPT.format(
                         question=example_input,
@@ -989,8 +1030,8 @@ class RagEvaluator(BaseEvaluator):
                         claims_json=json.dumps(locked_claims, ensure_ascii=False, indent=2),
                     )
                     faithfulness, proof = self.judge.score_with_proof(verify_prompt)
-                    if isinstance(proof, dict):
-                        proof["extraction_mode"] = "decoupled"
+                    _validate_verification(locked_claims, proof)
+                    proof["extraction_mode"] = "decoupled"
                 else:
                     faithfulness_prompt = _PROOF_FAITHFULNESS_PROMPT.format(
                         question=example_input,
@@ -1088,14 +1129,7 @@ class RagEvaluator(BaseEvaluator):
                     answer=output,
                 )
                 _, extract_proof = await self.judge.ascore_with_proof(extract_prompt)
-                raw_extracted = (
-                    extract_proof.get("claims", []) if isinstance(extract_proof, dict) else []
-                )
-                locked_claims = [
-                    {"claim": str(c.get("claim", "")).strip()}
-                    for c in raw_extracted
-                    if isinstance(c, dict) and str(c.get("claim", "")).strip()
-                ]
+                locked_claims = _locked_claims(extract_proof)
                 if locked_claims:
                     verify_prompt = _CLAIM_VERIFICATION_PROMPT.format(
                         question=example_input,
@@ -1103,8 +1137,8 @@ class RagEvaluator(BaseEvaluator):
                         claims_json=json.dumps(locked_claims, ensure_ascii=False, indent=2),
                     )
                     faithfulness, proof = await self.judge.ascore_with_proof(verify_prompt)
-                    if isinstance(proof, dict):
-                        proof["extraction_mode"] = "decoupled"
+                    _validate_verification(locked_claims, proof)
+                    proof["extraction_mode"] = "decoupled"
                 else:
                     faithfulness_prompt = _PROOF_FAITHFULNESS_PROMPT.format(
                         question=example_input,

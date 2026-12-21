@@ -104,6 +104,22 @@ def _run_from_config(config_path: str, args: argparse.Namespace | None = None) -
 _build_run_info = build_run_info
 
 
+def _compare_rows(rows_a: list[dict], rows_b: list[dict], threshold: float) -> None:
+    try:
+        findings = detect_regressions(rows_a, rows_b, threshold=threshold)
+    except ValueError as exc:
+        raise ConfigError(str(exc)) from exc
+    a, b = ({row.get("id") or row["input"]: row for row in rows} for rows in (rows_a, rows_b))
+    common = a.keys() & b.keys()
+    missing = sum(len(a[key]["scores"].keys() - b[key]["scores"].keys()) for key in common)
+    print(f"Matched: {len(common)}, baseline only: {len(a)-len(common)}, "
+          f"candidate only: {len(b)-len(common)}, missing metric values: {missing}")
+    if common:
+        _print_regressions(findings, threshold)
+    else:
+        print("No matching examples. Check IDs before interpreting this comparison.")
+
+
 def _print_regressions(regressions: list[dict], threshold: float) -> None:
     if not regressions:
         print("\nNo per-example regressions found.")
@@ -251,10 +267,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
     for m in metrics:
         print(_format_comparison_row(m, agg_a, agg_b))
 
-    regressions = detect_regressions(
-        result_a.per_example, result_b.per_example, threshold=args.regression_threshold
-    )
-    _print_regressions(regressions, args.regression_threshold)
+    _compare_rows(result_a.per_example, result_b.per_example, args.regression_threshold)
     return 0
 
 
@@ -273,10 +286,7 @@ def cmd_diff(args: argparse.Namespace) -> int:
     for m in metrics:
         print(_format_comparison_row(m, agg_a, agg_b))
 
-    regressions = detect_regressions(
-        run_a["per_example"], run_b["per_example"], threshold=args.regression_threshold
-    )
-    _print_regressions(regressions, args.regression_threshold)
+    _compare_rows(run_a["per_example"], run_b["per_example"], args.regression_threshold)
     return 0
 
 
@@ -292,7 +302,7 @@ def cmd_validate(args: argparse.Namespace) -> int:
             for track_name in tracks
         ]
         validate_metrics_for_tracks(config.metrics, resolved_classes)
-        registry.resolve_judge_backend(config.judge_backend)
+        registry.resolve_judge_backend(config.effective_backend)
         registry.resolve_reporter(config.reporter)
     except Exception as exc:
         raise ConfigError(str(exc)) from exc

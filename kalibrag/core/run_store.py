@@ -52,7 +52,7 @@ def _build_redacted_judge_config(result: EvalResult) -> dict[str, Any]:
     """Assemble sanitized effective judge settings for the RunStore header (`BF-008`)."""
     raw_jc = result.config.judge_config if isinstance(result.config.judge_config, dict) else {}
     sanitized: dict[str, Any] = _redact_value(raw_jc)
-    if result.config.judge_backend in ("litellm", "ensemble"):
+    if result.config.effective_backend in ("litellm", "ensemble"):
         sanitized.setdefault("temperature", 0.0)
         sanitized.setdefault("max_tokens", DEFAULT_MAX_TOKENS)
     sanitized.setdefault("faithfulness_mode", result.config.faithfulness_mode)
@@ -109,15 +109,25 @@ class RunStore:
         path = self._resolve_path(run_id)
         self.runs_dir.mkdir(parents=True, exist_ok=True)
 
+        config = result.config
+        backend = config.effective_backend
+        settings = _build_redacted_judge_config(result)
+        model = config.judge_model
+        if backend == "ensemble":
+            members = config.effective_models
+            if members:
+                settings["models"] = list(members)
+                model = ", ".join(members)
+            settings.setdefault("aggregation", config.ensemble_aggregation)
         payload = {
             "run_id": run_id,
             "created_at": time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime()),
             "track": result.config.track,
             "dataset": result.config.dataset,
             "adapter": result.config.adapter,
-            "judge_backend": result.config.judge_backend,
-            "judge_model": result.config.judge_model,
-            "judge_config": _build_redacted_judge_config(result),
+            "judge_backend": backend,
+            "judge_model": model,
+            "judge_config": settings,
             "aggregate": result.aggregate(),
             "error_count": result.error_count,
             "error_rate": result.error_rate,

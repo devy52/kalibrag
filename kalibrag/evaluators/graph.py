@@ -415,6 +415,7 @@ def compute_multi_hop_path_coverage(
         for path in gold_paths
         if path
     ]
+    valid_paths = [path for path in valid_paths if path]
     if not valid_paths:
         return None
 

@@ -1,12 +1,12 @@
-# Core runtime dependencies for kalibrag (v0.3.1)
+# Core runtime dependencies for kalibrag
 pydantic>=2.0,<3.0
 pyyaml>=6.0,<7.0
 litellm>=1.0,<2.0
 python-dotenv>=1.0,<2.0
 
-# For the exact jointly verified dependency set, use constraints.txt.
+# For the tested Python 3.12 Ragas and text metrics profile, use constraints.txt.
 
 # Optional extras — install via `pip install -e ".[text-metrics]"` etc.:
 # sacrebleu>=2.0
 # rouge-score>=0.1
-# datasets>=2.14.0
+# bert-score>=0.3

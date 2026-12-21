@@ -24,3 +24,10 @@
 | **Error / Hallucination Rates** | `hallucination_rate`, `contradiction_rate`, `ungrounded_rate` | **Lower is better** (`[0.0, 1.0]`). Increases above threshold flag regressions. |
 | **Target System Latency & Cost** | `latency_ms`, `cost` | **Lower is better**. Measures the evaluated SUT only. |
 | **Judge Accounting (`judge_usage`)** | `calls`, `prompt_tokens`, `completion_tokens`, `total_tokens`, `cost_usd`, `unpriced_calls` | **Accounting metadata**. Tracked separately from SUT `cost`. |
+
+## Audit clarifications
+
+- `claim_id` is a string scoped to one locked list. It is independent of the dataset example ID.
+- `context_metadata` is positional and must accompany replacement passages. `relevant_chunks` is ground truth and survives replacement.
+- A labeled retrieval miss contributes a zero to the aggregate denominator. An unlabeled example contributes no ranking score.
+- `example_error` in a regression list denotes a new execution failure. The CLI separately counts unpaired rows and lost metric values.

@@ -28,7 +28,7 @@ Given supported claims $S$, ungrounded claims $U$, and contradicted claims $K$, 
 
 ### 2.2 Rate Limiting, Caching, & Usage Accounting
 - `TokenBucketRateLimiter` enforces thread-safe and `asyncio`-safe virtual-schedule RPM/TPM limits and rejects NaN, inf, boolean, or non-positive limits.
-- `FileCache` (`CACHE_SCHEMA_VERSION = "v2"`) writes SHA-256-keyed JSON atomically (`threading.Lock` + sibling temp file + `os.replace()`) with `store_prompts=False` default.
+- `FileCache` (`CACHE_SCHEMA_VERSION = "v3"`) writes SHA-256-keyed JSON atomically (`threading.Lock` + sibling temp file + `os.replace()`) with `store_prompts=False` default.
 - `judge_usage` sums `calls`, `responses_with_usage`, `prompt_tokens`, `completion_tokens`, `total_tokens`, `cost_usd`, `unpriced_calls`, and `models` across live calls only (cache hits record zero extra tokens/cost).
 
 ---
@@ -38,3 +38,9 @@ Given supported claims $S$, ungrounded claims $U$, and contradicted claims $K$, 
 - **Type Safety**: `pyright` MUST pass with `0 errors, 0 warnings, 0 informations` across `kalibrag/` and `tests/`.
 - **Security & Packaging Hygiene**: `bandit -r kalibrag -ll -ii` MUST report `0` medium/high issues, `twine check --strict dist/*` MUST pass, `check-wheel-contents dist/*.whl` MUST report `OK`, and `pip-audit` runs in CI.
 - **Packaging**: Isolated PEP 517 `python -m build` MUST produce clean wheel (`kalibrag/` only) and self-contained sdist (`kalibrag/`, `tests/`, `examples/rag_example/`, `constraints.txt`).
+
+## Evaluation coverage and proof integrity
+
+A decoupled verification must account for every locked claim exactly once. See [ADR-012](DECISIONS.md#adr-012). The runner and both human-readable reports use `core.thresholds.threshold_failures` per rule. A missing score fails a worst-case bound. Mean gates use the rows that reported the metric. Report metadata includes `metric_counts`.
+
+With known positive labels, an empty retrieval contributes zero to precision, recall, MRR and NDCG. Without labels the ranking metrics are skipped. Graded identifiers are normalized to strings before both DCG calculations. F1 uses 2TP/(2TP+FP+FN) and remains undefined when the denominator is zero.

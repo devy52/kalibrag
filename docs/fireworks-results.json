@@ -1,0 +1,418 @@
+{
+  "base_commit": "a9c050d",
+  "source": "unreleased working tree",
+  "model": "accounts/fireworks/models/deepseek-v4p1-flash",
+  "ragas_version": "0.4.4",
+  "script": "examples/fireworks_eval.py",
+  "runs": [
+    {
+      "mode": "single_pass",
+      "prompt_version": "2.1.0",
+      "usage": {
+        "calls": 10,
+        "responses_with_usage": 10,
+        "prompt_tokens": 11898,
+        "completion_tokens": 4725,
+        "total_tokens": 16623,
+        "cost_usd": 0.0092394,
+        "unpriced_calls": 0,
+        "models": [
+          "fireworks_ai/accounts/fireworks/models/deepseek-v4p1-flash"
+        ]
+      },
+      "results": [
+        {
+          "mode": "single_pass",
+          "id": "supported",
+          "score": 1,
+          "expected": 1,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "single_pass",
+          "id": "contradiction",
+          "score": 0,
+          "expected": 0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "single_pass",
+          "id": "mixed",
+          "score": 0.125,
+          "expected": 0,
+          "verdicts": [
+            "SUPPORTED",
+            "CONTRADICTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "single_pass",
+          "id": "extra",
+          "score": 0.225,
+          "expected": 0,
+          "verdicts": [
+            "SUPPORTED",
+            "UNGROUNDED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "single_pass",
+          "id": "empty_abstention",
+          "score": 1,
+          "expected": 1,
+          "verdicts": [],
+          "fallback": false,
+          "passed": false
+        },
+        {
+          "mode": "single_pass",
+          "id": "unrelated_abstention",
+          "score": 1,
+          "expected": 1,
+          "verdicts": [],
+          "fallback": false,
+          "passed": false
+        },
+        {
+          "mode": "single_pass",
+          "id": "modal",
+          "score": 0,
+          "expected": 0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "single_pass",
+          "id": "condition",
+          "score": 0,
+          "expected": 0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "single_pass",
+          "id": "omission",
+          "score": 0.225,
+          "expected": 1,
+          "verdicts": [
+            "SUPPORTED",
+            "UNGROUNDED"
+          ],
+          "fallback": false,
+          "passed": false
+        },
+        {
+          "mode": "single_pass",
+          "id": "two_supported",
+          "score": 1,
+          "expected": 1,
+          "verdicts": [
+            "SUPPORTED",
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": true
+        }
+      ]
+    },
+    {
+      "mode": "decoupled",
+      "usage": {
+        "calls": 20,
+        "responses_with_usage": 20,
+        "prompt_tokens": 8495,
+        "completion_tokens": 2987,
+        "total_tokens": 11482,
+        "cost_usd": 0.0061329,
+        "unpriced_calls": 0,
+        "models": [
+          "fireworks_ai/accounts/fireworks/models/deepseek-v4p1-flash"
+        ]
+      },
+      "results": [
+        {
+          "mode": "decoupled",
+          "id": "supported",
+          "score": 1,
+          "expected": 1,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "decoupled",
+          "id": "contradiction",
+          "score": 0,
+          "expected": 0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "decoupled",
+          "id": "mixed",
+          "score": 0.125,
+          "expected": 0,
+          "verdicts": [
+            "SUPPORTED",
+            "CONTRADICTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "decoupled",
+          "id": "extra",
+          "score": 0.225,
+          "expected": 0,
+          "verdicts": [
+            "SUPPORTED",
+            "UNGROUNDED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "decoupled",
+          "id": "empty_abstention",
+          "score": 1,
+          "expected": 1,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "decoupled",
+          "id": "unrelated_abstention",
+          "score": 1,
+          "expected": 1,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "decoupled",
+          "id": "modal",
+          "score": 0,
+          "expected": 0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "decoupled",
+          "id": "condition",
+          "score": 0,
+          "expected": 0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "decoupled",
+          "id": "omission",
+          "score": 1,
+          "expected": 1,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "decoupled",
+          "id": "two_supported",
+          "score": 1,
+          "expected": 1,
+          "verdicts": [
+            "SUPPORTED",
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": true
+        }
+      ]
+    },
+    {
+      "mode": "ragas",
+      "usage": null,
+      "results": [
+        {
+          "mode": "ragas",
+          "id": "supported",
+          "score": 1,
+          "expected": 1,
+          "passed": true
+        },
+        {
+          "mode": "ragas",
+          "id": "contradiction",
+          "score": 0,
+          "expected": 0,
+          "passed": true
+        }
+      ]
+    },
+    {
+      "mode": "single_pass",
+      "prompt_version": "2.2.0",
+      "usage": {
+        "calls": 10,
+        "responses_with_usage": 10,
+        "prompt_tokens": 12728,
+        "completion_tokens": 2399,
+        "total_tokens": 15127,
+        "cost_usd": 0.0066971999999999995,
+        "unpriced_calls": 0,
+        "models": [
+          "fireworks_ai/accounts/fireworks/models/deepseek-v4p1-flash"
+        ]
+      },
+      "results": [
+        {
+          "mode": "single_pass",
+          "id": "supported",
+          "score": 1,
+          "expected": 1,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "single_pass",
+          "id": "contradiction",
+          "score": 0,
+          "expected": 0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "single_pass",
+          "id": "mixed",
+          "score": 0.125,
+          "expected": 0,
+          "verdicts": [
+            "SUPPORTED",
+            "CONTRADICTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "single_pass",
+          "id": "extra",
+          "score": 0.225,
+          "expected": 0,
+          "verdicts": [
+            "SUPPORTED",
+            "UNGROUNDED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "single_pass",
+          "id": "empty_abstention",
+          "score": 1,
+          "expected": 1,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "single_pass",
+          "id": "unrelated_abstention",
+          "score": 1,
+          "expected": 1,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "single_pass",
+          "id": "modal",
+          "score": 0,
+          "expected": 0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "single_pass",
+          "id": "condition",
+          "score": 0,
+          "expected": 0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "single_pass",
+          "id": "omission",
+          "score": 1,
+          "expected": 1,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "single_pass",
+          "id": "two_supported",
+          "score": 1,
+          "expected": 1,
+          "verdicts": [
+            "SUPPORTED",
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": true
+        }
+      ]
+    }
+  ]
+}

@@ -3,6 +3,26 @@
 All notable changes to `kalibrag` are documented here. The project follows
 semantic versioning, with pre-1.0 behavior changes called out explicitly.
 
+## 0.4.0rc1 (2026-12-20, local candidate)
+
+### Upgrade considerations
+
+Cache v3 ignores prior entries. Expect fresh calls. Incomplete decoupled verdicts now trigger the configured error policy. Empty datasets and track lists are rejected. Empty retrieval with known positives earns zero credit. Rerun comparisons with explicit IDs if volatile metadata affected automatic IDs. RAGChecker is excluded from both development and benchmark installs pending compatible upstream dependencies.
+
+### Changes
+
+- Update single-pass proof prompt to 2.2.0. Separate unanswered parts from unsupported assertions and request one explicit abstention record. Add opt-in Fireworks checks with Ragas controls.
+- Validate threshold pairs before formatting report labels. Missing or null failure-rate bounds now raise the same validation error as configuration loading. Labels use normalized numeric values.
+- Enforce complete decoupled verdicts, retain claims with extra score fields, and move to cache schema v3. Expect cold caches on upgrade.
+- Share threshold logic across runner and reports. Validate inputs and finite bounds, align pytest assertions, preserve zero percentiles and show missing scores.
+- Correct stale retrieval metadata, empty retrieval, numeric grades, blank graph paths, nested binary labels and zero F1.
+- Detect new example errors and duplicate comparison IDs. Report lost coverage and skipped frameworks. Store effective ensemble settings. Rerun baselines if measurement metadata affected generated IDs.
+- Refresh the constrained Python 3.12 profile. Move DeepEval to requirements-benchmarks.txt and omit RAGChecker pending upstream dependency changes. Run Ruff and audit the optional profile in CI.
+
+### Verification scope
+
+The ten examples used to revise the prompt are development controls. Eight additional Fireworks cases produced eight correct score decisions in each KalibRAG mode. The decoupled proof check failed on one unrelated-context abstention. A local 4B model and external beta validation remain outstanding.
+
 ## 0.3.9 (2026-12-20)
 
 ### Added

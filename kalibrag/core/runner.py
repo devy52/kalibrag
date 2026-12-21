@@ -10,7 +10,6 @@ Architecture Fit:
 
 from __future__ import annotations
 
-import math
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -88,97 +87,13 @@ class EvalResult:
         )
 
     def failed_thresholds(self) -> list[str]:
-        from kalibrag.core.stats import failure_rate, percentile
+        from kalibrag.core.thresholds import threshold_failures
 
-        failures: list[str] = []
-
-        error_failure = self.error_gate_failure()
-        if error_failure is not None:
-            failures.append(error_failure)
-
-        for t in self.config.thresholds:
-            raw_values = [
-                row["scores"][t.metric] for row in self.per_example if t.metric in row["scores"]
-            ]
-            if not raw_values:
-                failures.append(f"{t.metric}: no scores reported (check track/metrics config)")
-                continue
-
-            values: list[float] = []
-            invalid_count = 0
-            for raw_val in raw_values:
-                if isinstance(raw_val, bool):
-                    invalid_count += 1
-                    continue
-                try:
-                    num = float(raw_val)
-                except (TypeError, ValueError):
-                    invalid_count += 1
-                    continue
-                if not math.isfinite(num):
-                    invalid_count += 1
-                    continue
-                values.append(num)
-            if invalid_count:
-                failures.append(
-                    f"{t.metric}: {invalid_count} non-finite or non-numeric score(s)"
-                )
-
-            if (t.worst_case_min is not None or t.worst_case_max is not None) and (
-                len(raw_values) < len(self.per_example)
-            ):
-                missing_count = len(self.per_example) - len(raw_values)
-                failures.append(
-                    f"{t.metric}: missing score on {missing_count}/{len(self.per_example)} "
-                    f"example(s) (required by worst_case bound)"
-                )
-
-            if not values:
-                continue
-
-            mean = sum(values) / len(values)
-            if t.min is not None and mean < t.min:
-                failures.append(f"{t.metric}: mean {mean:.3f} < {t.min} (min)")
-            if t.max is not None and mean > t.max:
-                failures.append(f"{t.metric}: mean {mean:.3f} > {t.max} (max)")
-
-            if t.worst_case_min is not None:
-                worst = min(values)
-                if worst < t.worst_case_min:
-                    failures.append(
-                        f"{t.metric}: worst-case {worst:.3f} < {t.worst_case_min} (worst_case_min)"
-                    )
-            if t.worst_case_max is not None:
-                worst = max(values)
-                if worst > t.worst_case_max:
-                    failures.append(
-                        f"{t.metric}: worst-case {worst:.3f} > {t.worst_case_max} (worst_case_max)"
-                    )
-
-            if t.tail_min is not None:
-                worst_tail = percentile(values, t.tail_percentile)
-                if worst_tail < t.tail_min:
-                    failures.append(
-                        f"{t.metric}: worst {t.tail_percentile:g}% (p{t.tail_percentile:g}) "
-                        f"{worst_tail:.3f} < {t.tail_min} (tail_min)"
-                    )
-            if t.tail_max is not None:
-                worst_tail = percentile(values, 100 - t.tail_percentile)
-                if worst_tail > t.tail_max:
-                    failures.append(
-                        f"{t.metric}: worst {t.tail_percentile:g}% (p{100 - t.tail_percentile:g}) "
-                        f"{worst_tail:.3f} > {t.tail_max} (tail_max)"
-                    )
-
-            if t.max_failure_rate is not None:
-                fail_thresh = t.failure_below if t.failure_below is not None else 0.5
-                rate = failure_rate(values, fail_thresh)
-                if rate > t.max_failure_rate:
-                    failures.append(
-                        f"{t.metric}: failure rate {rate:.1%} > {t.max_failure_rate:.1%} "
-                        f"(examples scoring below {fail_thresh})"
-                    )
-
+        error = self.error_gate_failure()
+        failures = [error] if error else []
+        for rule in self.config.thresholds:
+            values = [r["scores"][rule.metric] for r in self.per_example if rule.metric in r["scores"]]
+            failures.extend(threshold_failures(rule, values, len(self.per_example)))
         return failures
 
     def evaluate_row_thresholds(self, row: dict[str, Any]) -> tuple[Optional[bool], list[str]]:
@@ -284,11 +199,7 @@ class Runner:
         adapter_cls = registry.resolve_adapter(self.config.adapter)
         adapter = adapter_cls(**self.config.adapter_config)
 
-        judge_backend_name = (
-            "ensemble"
-            if self.config.ensemble_models and self.config.judge_backend != "ensemble"
-            else self.config.judge_backend
-        )
+        judge_backend_name = self.config.effective_backend
         judge_backend_cls = registry.resolve_judge_backend(judge_backend_name)
         judge_kwargs = dict(self.config.judge_config)
         if judge_backend_name in ("litellm", "ensemble"):
@@ -394,6 +305,9 @@ class Runner:
             )
 
         combined_metadata = dict(example.metadata)
+        if response.context is not None:
+            # Positional IDs describe the original passages, not the adapter's new ranking.
+            combined_metadata.pop("context_metadata", None)
         combined_metadata.update(response_metadata)
 
         cost: Optional[float] = None

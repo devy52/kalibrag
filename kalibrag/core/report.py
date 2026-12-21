@@ -11,7 +11,6 @@ Architecture Fit:
 from __future__ import annotations
 
 import json
-import math
 import re
 from datetime import datetime, timezone
 from html import escape
@@ -19,7 +18,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
 from kalibrag.contracts.reporter import BaseReporter
-from kalibrag.core.stats import failure_rate, percentile
+from kalibrag.core.stats import percentile
 
 if TYPE_CHECKING:
     from kalibrag.core.config import EvalConfig
@@ -53,68 +52,47 @@ def _is_passing_score(name: str, score: float) -> Optional[bool]:
 
 
 def _evaluate_threshold_summary(
-    values: list[float], avg: float, t: dict[str, Any]
+    values: list[float], avg: float, t: dict[str, Any], row_count: Optional[int] = None
 ) -> Optional[tuple[str, bool]]:
-    bounds: list[str] = []
-    passed = True
-    has_non_finite = (
-        not math.isfinite(avg)
-        or any(
-            isinstance(v, bool)
-            or not isinstance(v, (int, float))
-            or not math.isfinite(float(v))
-            for v in values
+    """Format bounds, delegating the decision to the same rule as EvalResult."""
+    from kalibrag.core.config import ThresholdConfig
+    from kalibrag.core.thresholds import threshold_failures
+
+    rule = ThresholdConfig.model_validate(t)
+    pct = rule.tail_percentile
+    labels = {
+        "≥": rule.min,
+        "≤": rule.max,
+        "worst ≥": rule.worst_case_min,
+        "worst ≤": rule.worst_case_max,
+        f"p{pct:g} ≥": rule.tail_min,
+        f"p{100 - pct:g} ≤": rule.tail_max,
+    }
+    bounds = [f"{label} {value}" for label, value in labels.items() if value is not None]
+    if rule.max_failure_rate is not None and rule.failure_below is not None:
+        bounds.append(f"fail<{rule.failure_below:g} ≤ {rule.max_failure_rate:.0%}")
+    failures = threshold_failures(rule, values, len(values) if row_count is None else row_count)
+    return "; ".join(bounds), not failures
+
+
+def _threshold_summaries(
+    info: dict[str, Any], values: dict[str, list[float]], summary: dict[str, float], row_count: int
+) -> dict[str, tuple[str, bool]]:
+    decisions: dict[str, tuple[str, bool]] = {}
+    for rule in info.get("thresholds", []):
+        if not isinstance(rule, dict) or "metric" not in rule:
+            continue
+        name = rule["metric"]
+        decision = _evaluate_threshold_summary(
+            values.get(name, []), summary.get(name, 0.0), rule, row_count
         )
-    )
-    if has_non_finite:
-        passed = False
-
-    min_val = t.get("min")
-    max_val = t.get("max")
-    if min_val is not None:
-        bounds.append(f"≥ {min_val}")
-        passed = passed and (avg >= float(min_val))
-    if max_val is not None:
-        bounds.append(f"≤ {max_val}")
-        passed = passed and (avg <= float(max_val))
-
-    wc_min = t.get("worst_case_min")
-    wc_max = t.get("worst_case_max")
-    if wc_min is not None:
-        bounds.append(f"worst ≥ {wc_min}")
-        passed = passed and bool(values) and (min(values) >= float(wc_min))
-    if wc_max is not None:
-        bounds.append(f"worst ≤ {wc_max}")
-        passed = passed and bool(values) and (max(values) <= float(wc_max))
-
-    tail_pct = float(t.get("tail_percentile", 5.0) or 5.0)
-    tail_min = t.get("tail_min")
-    tail_max = t.get("tail_max")
-    if tail_min is not None:
-        bounds.append(f"p{tail_pct:g} ≥ {tail_min}")
-        passed = passed and bool(values) and (percentile(values, tail_pct) >= float(tail_min))
-    if tail_max is not None:
-        bounds.append(f"p{100 - tail_pct:g} ≤ {tail_max}")
-        passed = (
-            passed
-            and bool(values)
-            and (percentile(values, 100 - tail_pct) <= float(tail_max))
-        )
-
-    max_fail_rate = t.get("max_failure_rate")
-    if max_fail_rate is not None:
-        fail_below = t.get("failure_below")
-        fb = float(fail_below) if fail_below is not None else 0.5
-        bounds.append(f"fail<{fb:g} ≤ {float(max_fail_rate):.0%}")
-        passed = (
-            passed
-            and bool(values)
-            and (failure_rate(values, fb) <= float(max_fail_rate))
-        )
-
-    if not bounds:
-        return None
-    return "; ".join(bounds), passed
+        if decision is not None:
+            label, passed = decision
+            if name in decisions:
+                previous, ok = decisions[name]
+                label, passed = f"{previous}; {label}", ok and passed
+            decisions[name] = (label, passed)
+    return decisions
 
 
 def _extract_recovered_proof_info(row: dict[str, Any]) -> Optional[int]:
@@ -362,30 +340,25 @@ class HTMLReporter(BaseReporter):
             values = values_by_metric[m]
             summary[m] = sum(values) / len(values) if values else 0.0
 
-        thresholds_by_metric: dict[str, dict[str, Any]] = {}
-        if run_info:
-            for t in run_info.get("thresholds", []):
-                if isinstance(t, dict) and "metric" in t:
-                    thresholds_by_metric[t["metric"]] = t
+        thresholds_by_metric = _threshold_summaries(
+            run_info or {}, values_by_metric, summary, len(results)
+        )
 
         summary_cards: list[str] = []
-        for m, v in summary.items():
+        for m in sorted(summary.keys() | thresholds_by_metric.keys()):
             thresh_html = ""
             if m in thresholds_by_metric:
-                eval_res = _evaluate_threshold_summary(
-                    values_by_metric[m], v, thresholds_by_metric[m]
+                bound, passed = thresholds_by_metric[m]
+                badge = "PASS" if passed else "FAIL"
+                color = "#4ade80" if passed else "#f87171"
+                thresh_html = (
+                    f'<div class="label" style="color:{color};">'
+                    f"{badge} ({escape(bound)})</div>"
                 )
-                if eval_res is not None:
-                    bound, passed = eval_res
-                    badge = "PASS" if passed else "FAIL"
-                    color = "#4ade80" if passed else "#f87171"
-                    thresh_html = (
-                        f'<div class="label" style="color:{color};">'
-                        f"{badge} ({escape(bound)})</div>"
-                    )
+            value = _format_metric_value(m, summary[m]) if m in summary else "—"
             summary_cards.append(
                 f'<div class="metric"><div class="label">{escape(m)}</div>'
-                f'<div class="val">{_format_metric_value(m, v)}</div>{thresh_html}</div>'
+                f'<div class="val">{value}</div>{thresh_html}</div>'
             )
         summary_html = "".join(summary_cards)
         metric_headers = "".join(f"<th>{escape(m)}</th>" for m in metric_names)
@@ -542,27 +515,25 @@ class MarkdownReporter(BaseReporter):
             values = values_by_metric[m]
             summary[m] = sum(values) / len(values) if values else 0.0
 
-        thresholds_by_metric: dict[str, dict[str, Any]] = {}
-        for t in run_info.get("thresholds", []):
-            if isinstance(t, dict) and "metric" in t:
-                m_name = t["metric"]
-                if _evaluate_threshold_summary(values_by_metric.get(m_name, []), summary.get(m_name, 0.0), t) is not None:
-                    thresholds_by_metric[m_name] = t
+        thresholds_by_metric = _threshold_summaries(
+            run_info or {}, values_by_metric, summary, len(results)
+        )
 
         lines.append("## Summary")
+        partial_counts = [
+            f"{name} {len(values)}/{len(results)}"
+            for name, values in values_by_metric.items() if len(values) < len(results)
+        ]
+        if partial_counts:
+            lines.extend(["", "Partial metric coverage — " + ", ".join(partial_counts)])
         lines.append("")
         if thresholds_by_metric:
             lines.append("| Metric | Average | Threshold | Status |")
             lines.append("|---|---|---|---|")
-            for m in metric_names:
-                avg = summary[m]
-                value_str = _format_metric_value(m, avg)
+            for m in sorted(summary.keys() | thresholds_by_metric.keys()):
+                value_str = _format_metric_value(m, summary[m]) if m in summary else "—"
                 if m in thresholds_by_metric:
-                    eval_res = _evaluate_threshold_summary(
-                        values_by_metric[m], avg, thresholds_by_metric[m]
-                    )
-                    assert eval_res is not None
-                    bound, passed = eval_res
+                    bound, passed = thresholds_by_metric[m]
                     status = "✅ Pass" if passed else "❌ Fail"
                     lines.append(f"| {m} | {value_str} | {bound} | {status} |")
                 else:
@@ -736,31 +707,27 @@ def build_run_info(config: "EvalConfig", result: "EvalResult") -> dict[str, Any]
         else:
             metric_descriptions.update(descriptions)
 
-    judge_model_display = (
-        ", ".join(config.ensemble_models)
-        if config.ensemble_models
-        else config.judge_model
-    )
+    judge_model_display = ", ".join(config.effective_models) or config.judge_model
     run_info: dict[str, Any] = {
         "track": ", ".join(track_names) if multi else str(config.track),
         "dataset": config.dataset,
         "adapter": config.adapter,
-        "judge_backend": (
-            "ensemble"
-            if config.ensemble_models and config.judge_backend != "ensemble"
-            else config.judge_backend
-        ),
+        "judge_backend": config.effective_backend,
         "judge_model": judge_model_display,
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "thresholds": [t.model_dump() for t in config.thresholds],
+        "metric_counts": {
+            name: sum(name in row["scores"] for row in result.per_example)
+            for name in result.aggregate()
+        },
         "metric_descriptions": metric_descriptions,
         "cache_stats": result.cache_stats,
         "error_count": result.error_count,
         "error_rate": result.error_rate,
         "judge_usage": result.judge_usage,
     }
-    if config.ensemble_models:
-        run_info["ensemble_models"] = list(config.ensemble_models)
+    if config.effective_models:
+        run_info["ensemble_models"] = config.effective_models
     if result.ensemble_agreement is not None:
         run_info["ensemble_agreement"] = result.ensemble_agreement
     return run_info

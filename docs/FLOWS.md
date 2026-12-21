@@ -11,7 +11,7 @@ sequenceDiagram
     participant Runner as "Runner (run / arun)"
     participant Adapter as "BaseAdapter (static / http / callable)"
     participant Eval as "BaseEvaluator (rag / graph / retrieval)"
-    participant Cache as "CachingJudgeBackend (FileCache v2)"
+    participant Cache as "CachingJudgeBackend (FileCache v3)"
     participant Limiter as "TokenBucketRateLimiter"
     participant Judge as "LiteLLMJudge / EnsembleJudge"
 

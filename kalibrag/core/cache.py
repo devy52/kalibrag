@@ -24,7 +24,7 @@ from kalibrag.contracts.judge_backend import BaseJudgeBackend
 
 # Increment whenever judge prompt/parser/calibration semantics change so old
 # cached payloads cannot bleed stale scores across library versions.
-CACHE_SCHEMA_VERSION = "v2"
+CACHE_SCHEMA_VERSION = "v3"
 
 
 class FileCache:

@@ -244,3 +244,34 @@
 - **Decision & Rationale**: Adopt **Option 3** for `kalibrag v0.3.7`. Defaulting to `"single_pass"` avoids breaking existing users' budgets and cache baselines while `"decoupled"` enables isolated Stage 1 (answer + question coreference only, zero context) → Stage 2 (verify locked claims against context) evaluation and live A/B calibration against `v0.3.6`. Advisory `qualifier_warnings` surface `may`/`will`, `must`/`should`, `before`/`on`, and dropped-condition risks without introducing uncalibrated verdict downgrades.
 - **Consequences**: `RagEvaluator` and `EvalConfig` gain `extraction_mode` (default `"single_pass"`); `FileCache` keys differentiate extraction modes/stages; `metadata["faithfulness_proof"]` may carry advisory `qualifier_warnings` and `answer_grounding_warnings`. Revisit making `"decoupled"` the default only after live calibration confirms catch-rate gains justify 2× call cost.
 - **Supersedes / Superseded-by**: Extends `ADR-001` and `ADR-007`.
+
+---
+
+## ADR-012
+
+**Handling incomplete locked-claim verification**
+
+- **Status** — Accepted for [A01 and A02](BETA_FEEDBACK.md#internal-audit-findings) in the unreleased working tree.
+- **Context** — ADR-011 separates extraction from verification. A verifier can omit a claim, or the parser can discard a verdict containing an extra score field. The remaining subset can earn full credit. In decoupled mode the extracted list supplies a known denominator.
+- **Options** — Scoring the surviving subset hides omissions. Treating missing verdicts as unsupported claims confuses a judge failure with a factual error. Reporting an incomplete evaluation keeps these outcomes distinct.
+- **Decision** — Preserve valid verdicts despite extra fields. Give locked claims stable identifiers and require exactly one valid matching verdict per claim, regardless of ordering. Accept legacy responses only when the correspondence is unambiguous. Route unresolved mismatches through the existing record-or-raise policy and error gate. Keep single-pass recovery warnings. Incomplete locked verification produces an evaluation error. Apply the same checks to cached results and individual ensemble members.
+- **Compatibility** — Preserve single-pass defaults and BF-005 abstention behavior. Cache schema v3 excludes earlier results. Cold caches incur new judge calls. Validation adds no judge calls. A cached incomplete result is rejected again on replay. Use `--no-cache` to request new verdicts.
+- **Acceptance evidence** — [Audit tests](../tests/test_audit_repairs.py) exercise extra fields, reordered complete verdicts, missing, changed, extra, duplicate and invalid verdicts, cache replay, ensemble members and sync/async execution.
+
+## ADR-013
+
+**Separate incomplete answers from unfaithful claims in the single-pass judge**
+
+- **Status** — Accepted in the unreleased tree, prompt 2.2.0.
+- **Evidence** — [Live controls](VALIDATION_PLAN.md#fireworks-live-verification) showed a false penalty on an unanswered subquestion and missing records for pure abstentions.
+- **Choice** — Ask the judge to grade actual assertions, preserve the rule for explicit evasive substitutions and return a single supported record with null evidence for pure abstentions. Leave missing-topic checks in the external expected-points report. Avoid synthetic verdicts or post-hoc score overrides.
+- **Consequences** — The changed prompt naturally misses older prompt cache entries. Recheck prior baselines and use independent examples before drawing broader conclusions. Decoupled verification and scoring formulas are unchanged.
+
+## ADR-014
+
+**Local 0.4.0rc1 compatibility boundary**
+
+- **Status** — Accepted for local testing. Final promotion is pending.
+- **Context** — The 0.3.9 artifacts predate the post-tag abstention fix and the audit changes. Reusing that version would make old and repaired installations indistinguishable.
+- **Decision** — Use 0.4.0rc1 for the candidate. Retain cache v3, explicit errors on incomplete locked verification, nonempty evaluation inputs, zero credit for labeled retrieval misses and stable IDs that exclude measurements. Keep RAGChecker out of the install profiles pending dependency compatibility. Validate threshold mappings before label formatting to match configuration errors.
+- **Consequences** — Follow the [upgrade checklist](../README.md#upgrading-from-039-to-the-local-040rc1-candidate) and rerun affected baselines. Package identity, test evidence and external sign-off remain separate checks. The prompt-development rerun supplies regression evidence only.

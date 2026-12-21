@@ -599,7 +599,7 @@ class LiteLLMJudge(BaseJudgeBackend):
                 break
             try:
                 obj, next_idx = decoder.raw_decode(cleaned, idx)
-                if isinstance(obj, dict) and ("verdict" in obj or "claim" in obj) and "score" not in obj:
+                if isinstance(obj, dict) and ("verdict" in obj or "claim" in obj):
                     salvaged.append(obj)
                 idx = next_idx
             except json.JSONDecodeError:
@@ -746,9 +746,11 @@ class LiteLLMJudge(BaseJudgeBackend):
                 payload = {"claims": raw_claims}
             claims = [
                 c for c in raw_claims
-                if isinstance(c, dict) and ("verdict" in c or "claim" in c) and "score" not in c
+                if isinstance(c, dict) and ("verdict" in c or "claim" in c)
             ] if isinstance(raw_claims, list) else []
 
+            if raw_claims and (not isinstance(raw_claims, list) or len(claims) != len(raw_claims)):
+                raise ValueError("Malformed claim in judge response")
             if claims:
                 return cls._score_from_claims(
                     claims, payload, mode=mode, hallucination_penalty=hallucination_penalty

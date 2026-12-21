@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 from typing import Any, Literal, Optional, Union
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class ThresholdConfig(BaseModel):
@@ -26,6 +26,8 @@ class ThresholdConfig(BaseModel):
     risk, which is common enough that mean-only gating is usually not
     sufficient on its own for anything safety- or quality-critical.
     """
+
+    model_config = ConfigDict(allow_inf_nan=False)
 
     metric: str
 
@@ -49,14 +51,14 @@ class ThresholdConfig(BaseModel):
     # is intentional: "the tail" always means "the worst-scoring end,"
     # which is a different end of the sorted distribution depending on
     # which direction is bad for that metric.
-    tail_percentile: float = 5.0
+    tail_percentile: float = Field(default=5.0, ge=0, le=100)
     tail_min: Optional[float] = None
     tail_max: Optional[float] = None
 
     # Gates what fraction of examples count as "failing" — an example
     # fails this metric if its score is below `failure_below`.
     # max_failure_rate requires failure_below (and vice versa).
-    max_failure_rate: Optional[float] = None
+    max_failure_rate: Optional[float] = Field(default=None, ge=0, le=1)
     failure_below: Optional[float] = None
 
     @model_validator(mode="after")
@@ -167,6 +169,14 @@ class EvalConfig(BaseModel):
 
     @model_validator(mode="after")
     def _apply_isolation(self) -> "EvalConfig":
+        if not self.track:
+            raise ValueError("track must name at least one evaluator")
+        if self.track == "rag" or (isinstance(self.track, list) and "rag" in self.track):
+            from kalibrag.evaluators.rag import VALID_EXTRACTION_MODES
+
+            options = self.evaluator_config if isinstance(self.track, str) else self.evaluator_config.get("rag", {})
+            if not isinstance(options, dict) or options.get("extraction_mode", "single_pass") not in VALID_EXTRACTION_MODES:
+                raise ValueError(f"rag extraction_mode must be one of {VALID_EXTRACTION_MODES}")
         if self.isolated:
             self.cache = False
             self.save_run = False
@@ -208,6 +218,19 @@ class EvalConfig(BaseModel):
                 f"tokens_per_minute must be finite and > 0.0, got {self.tokens_per_minute!r}"
             )
         return self
+
+    @property
+    def effective_backend(self) -> str:
+        return "ensemble" if self.ensemble_models else self.judge_backend
+
+    @property
+    def effective_models(self) -> list[str]:
+        if self.effective_backend != "ensemble":
+            return []
+        models = self.judge_config.get("models") or self.ensemble_models
+        if models:
+            return list(models)
+        return [m.strip() for m in self.judge_model.split(",") if m.strip()]
 
     @classmethod
     def from_yaml(cls, path: str) -> "EvalConfig":

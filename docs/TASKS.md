@@ -4,8 +4,9 @@
 
 ## Current State / Next Step
 
-- **Current State**: `kalibrag v0.3.9` bumped (`pyproject.toml`, `kalibrag/__init__.py`, `CHANGELOG.md`, `dist/kalibrag-0.3.9*`; TestPyPI deferred). All 10/10 in-scope beta feedback items (`BF-001`–`BF-006`, `BF-008`, `BF-011`–`BF-013`) are implemented and verified offline locally (`pytest -q`: `427 passed, 6 skipped in 22.55s`).
-- **Next Step**: Layer 3 live calibration (`deepseek-v4p1-flash`: `decoupled` `10/10` after `BF-005` fix) and all local audit/lint/security/packaging gates (`pytest`, `pyright`, `ruff`, `bandit`, `pip-audit`, `twine`, `check-wheel-contents`) are green. Remaining external gates before cutting **`v0.4.0`**: authorize TestPyPI publish + run 12-cell cross-OS × Python 3.10–3.13 smoke matrix (`.github/workflows/testpypi-smoke.yml`) and collect external beta sign-off (`@John6666`, `@nickzoomer`, `@nootxlm`, `@BeeRosaDavis`, `@shizhen-yi`, `@Ok-Interaction9674`). Deferred post-`v0.4.0`: `BF-007`, `BF-009`, `BF-010`.
+- **Current state** — Local `0.4.0rc1` candidate with A01–A22, based on `a9c050d`. Windows Python 3.12.14 passed 483 tests with zero skips. All eight Ragas tests passed. [Candidate verification](VALIDATION_PLAN.md#local-040rc1-verification) records one open decoupled evidence discrepancy. No tags, pushes or uploads.
+- **Next change** — Resolve the BF-005 evidence policy for a pure absence claim when the judge quotes a real but unrelated passage. Verify with independent examples and a local 4B model. Review the [compatibility boundary](DECISIONS.md#adr-014) before final promotion. Track the RefChecker dependency conflict separately.
+- **Release handoff** — Recheck the repaired candidate before TestPyPI publication, the 12-cell OS and Python 3.10–3.13 matrix and external beta sign-off. The earlier maintainer calibration and core audit remain historical evidence. The refreshed constraints passed the local dependency audit. BF-007, BF-009 and BF-010 remain deferred beyond `v0.4.0`.
 
 ---
 

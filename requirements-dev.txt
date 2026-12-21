@@ -6,12 +6,10 @@ pytest-cov>=5.0
 pyright>=1.1
 build>=1.0
 
-# Optional Determinstic Text Metrics
+# Optional Deterministic Text Metrics
 sacrebleu>=2.0
 rouge-score>=0.1
 
-# Optional Comparative Frameworks
+# Optional Ragas integration
 ragas>=0.4,<0.5
 langchain-community>=0.3,<0.4
-deepeval>=4.3,<5.0
-ragchecker>=0.1.9,<0.2

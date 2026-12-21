@@ -22,8 +22,9 @@ kalibrag/
 │       ├── stale-needs-repro.yml       # Auto-warns (7d) and closes (14d) issues labeled `needs-repro`
 │       └── testpypi-smoke.yml          # Cross-OS (Ubuntu/Windows/macOS x Python 3.10–3.13) & real-framework TestPyPI smoke matrix
 ├── SECURITY.md                         # Private vulnerability disclosure policy & public issue redaction rules
-├── pyproject.toml                      # Package metadata (`kalibrag`), dependencies, `[audit]`/`[dev]`/`[ragas]`/`[text-metrics]` extras, pytest config
-├── constraints.txt                     # Jointly verified optional/dev dependency pins (`pip check` clean)
+├── pyproject.toml                      # Package metadata (local candidate `kalibrag 0.4.0rc1`), dependencies, `[audit]`/`[dev]`/`[ragas]`/`[text-metrics]` extras, pytest config
+├── constraints.txt                     # Python 3.12 dev, Ragas and text metric constraints
+├── requirements-benchmarks.txt         # Separate comparison dependencies
 ├── MANIFEST.in                         # Sdist packaging manifest (tests, fixtures, example assets)
 ├── pyrefly.toml                        # Pyrefly configuration (`.venv/Scripts/python.exe`)
 ├── pyrightconfig.json                  # Pyright configuration (`kalibrag`, `tests`)
@@ -51,8 +52,9 @@ kalibrag/
 │   │   ├── judge_backend.py            # BaseJudgeBackend contract
 │   │   └── reporter.py                 # BaseReporter contract
 │   ├── core/
-│   │   ├── cache.py                    # FileCache & CachingJudgeBackend (v2 schema, atomic writes, `store_prompts=False`)
+│   │   ├── cache.py                    # FileCache & CachingJudgeBackend (v3 schema, atomic writes, `store_prompts=False`)
 │   │   ├── calibration.py              # Brier score, ECE, PAVA IsotonicCalibrator, split ConformalCalibrator, PPI
+│   │   ├── thresholds.py               # Shared run-level threshold decisions
 │   │   ├── config.py                   # EvalConfig & ThresholdConfig Pydantic models
 │   │   ├── context.py                  # Shared normalize_context() for structured dicts, NodeWithScore, & Document objects
 │   │   ├── dataset.py                  # EvalExample & JSONL/CSV/DataFrame loader
@@ -78,5 +80,9 @@ kalibrag/
 │       ├── ensemble_judge.py           # EnsembleJudge + Cohen's kappa & Krippendorff's alpha
 │       └── litellm_judge.py            # LiteLLMJudge (`temperature=0.0`, `8192 -> 16384` thinking escalation, JSON salvage, scoring modes)
 ├── docs/                               # Canonical Python library documentation suite (including living `BETA_FEEDBACK.md` triage log & `BETA_FEEDBACK_IMPLEMENTATION.md` phased plan)
-└── tests/                              # Unit, integration, metric-correctness, operational-resilience, telemetry-threshold, & release suites (`test_v034_hardening.py`, `test_v035_beta_readiness.py`, `test_v036_telemetry_thresholds.py`, `test_v036_reposage_feedback.py`, `test_v037_beta_feedback.py`, `test_v038_expected_points.py`, `test_integration_reliability.py`, `test_metric_correctness.py`, `test_operational_resilience.py`)
+└── tests/                              # Unit, integration, metric-correctness, operational-resilience, telemetry-threshold, & release suites (`test_audit_repairs.py`, `test_v034_hardening.py`, `test_v035_beta_readiness.py`, `test_v036_telemetry_thresholds.py`, `test_v036_reposage_feedback.py`, `test_v037_beta_feedback.py`, `test_v038_expected_points.py`, `test_integration_reliability.py`, `test_metric_correctness.py`, `test_operational_resilience.py`)
 ```
+
+## Live verification
+
+[examples/fireworks_eval.py](../examples/fireworks_eval.py) runs the opt-in synthetic Fireworks and Ragas checks. [fireworks-results.json](fireworks-results.json) records the development run, including the pre-revision results. [fireworks-rc1-results.json](fireworks-rc1-results.json) contains the separate eight-case candidate evaluation and diagnostic replay.

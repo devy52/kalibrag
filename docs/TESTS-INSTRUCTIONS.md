@@ -41,3 +41,21 @@ Reproduce the jointly verified optional-dependency environment (`pip check` clea
 pip install -c constraints.txt -e ".[dev,ragas,text-metrics]"
 pip check
 ```
+
+## Internal audit regressions
+
+Run `python -m pytest -q tests/test_audit_repairs.py` from the checkout. Use an editable install in the same environment so CLI subprocesses read the same cache version. Run `ruff check kalibrag tests` and check the resolved constrained environment with `pip-audit --skip-editable`. Keep benchmark packages in a separate environment. The optional CI suite covers Ragas and text metrics.
+
+## Ragas and live Fireworks checks
+
+Use the constrained Python 3.12 profile above. The first two checks below run locally. The last command sends synthetic prompts to Fireworks and incurs API charges. Provide `FIREWORKS_API_KEY` in the environment or an ignored root `.env` file. Run from the repository root.
+
+```powershell
+python -m pytest -v -rs tests/test_ragas_backed.py tests/test_v030_audit_fixes.py tests/test_v034_hardening.py -k ragas
+python -m pytest -q -rs --junitxml=verification.xml
+python examples/fireworks_eval.py --live
+```
+
+Use `python examples/fireworks_eval.py --live --suite rc1` to run the eight additional synthetic cases in both modes plus two Ragas controls. This is a separate billable run. Keep the development and candidate results separate. Neither suite tests a local 4B model.
+
+Expect eight targeted passes and zero full-suite skips in this profile. Use `--mode single_pass`, `--mode decoupled` or `--mode ragas` to limit paid reruns. The live script exits nonzero on a failed check. Keep the local JUnit file out of commits.

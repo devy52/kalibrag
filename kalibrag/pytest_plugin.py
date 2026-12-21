@@ -19,6 +19,7 @@ Architecture fit:
 
 from __future__ import annotations
 
+import math
 from typing import Any, Optional
 
 from kalibrag.contracts.judge_backend import BaseJudgeBackend
@@ -37,6 +38,7 @@ def _resolve_rag_judge(
     faithfulness_mode = str(remaining.pop("faithfulness_mode", default_mode))
     hallucination_penalty = float(remaining.pop("hallucination_penalty", default_penalty))
     metrics = remaining.pop("metrics", None)
+    extraction_mode = remaining.pop("extraction_mode", "single_pass")
 
     if judge is None:
         from kalibrag.judges.litellm_judge import LiteLLMJudge
@@ -56,6 +58,7 @@ def _resolve_rag_judge(
         "faithfulness_mode": faithfulness_mode,
         "hallucination_penalty": hallucination_penalty,
         "metrics": metrics,
+        "extraction_mode": extraction_mode,
     }
 
 
@@ -73,7 +76,16 @@ def _build_faithful_evaluator(
         metrics=metrics,
         faithfulness_mode=ev_kwargs["faithfulness_mode"],
         hallucination_penalty=ev_kwargs["hallucination_penalty"],
+        extraction_mode=ev_kwargs["extraction_mode"],
     )
+
+
+def _below(score: float, threshold: float) -> bool:
+    if not 0.0 <= threshold <= 1.0:
+        raise ValueError("Quality threshold must be finite and in [0, 1]")
+    if not math.isfinite(score):
+        raise AssertionError("Judge returned a non-finite score")
+    return score < threshold
 
 
 def _check_faithful_scores(
@@ -82,7 +94,7 @@ def _check_faithful_scores(
     threshold: float,
 ) -> dict[str, float]:
     score = float(scores.get("faithfulness", 0.0))
-    if score < threshold:
+    if _below(score, threshold):
         diag = meta.get("rag_diagnostics") or {}
         failure_mode = diag.get("failure_mode", "unknown")
         proof = meta.get("faithfulness_proof") or {}
@@ -114,6 +126,7 @@ def _build_rag_quality_evaluator(
         metrics=metrics,
         faithfulness_mode=ev_kwargs["faithfulness_mode"],
         hallucination_penalty=ev_kwargs["hallucination_penalty"],
+        extraction_mode=ev_kwargs["extraction_mode"],
     )
     return evaluator, metrics
 
@@ -128,11 +141,11 @@ def _check_rag_quality_scores(
     failures: list[str] = []
     if "faithfulness" in metrics:
         faith = float(scores.get("faithfulness", 0.0))
-        if faith < min_faithfulness:
+        if _below(faith, min_faithfulness):
             failures.append(f"faithfulness {faith:.4f} < {min_faithfulness:.4f}")
     if "answer_relevancy" in metrics:
         relevancy = float(scores.get("answer_relevancy", 0.0))
-        if relevancy < min_relevancy:
+        if _below(relevancy, min_relevancy):
             failures.append(f"answer_relevancy {relevancy:.4f} < {min_relevancy:.4f}")
 
     if failures:
@@ -156,14 +169,14 @@ def _check_graph_scores(
 ) -> dict[str, float]:
     failures: list[str] = []
     util = scores.get("graph_utilization_rate")
-    if util is None or float(util) < min_utilization:
+    if util is None or _below(float(util), min_utilization):
         failures.append(
             f"graph_utilization_rate={util} < min_utilization {min_utilization:.4f}"
         )
 
     if min_connectivity is not None:
         conn = scores.get("subgraph_connectivity")
-        if conn is None or float(conn) < min_connectivity:
+        if conn is None or _below(float(conn), min_connectivity):
             failures.append(
                 f"subgraph_connectivity={conn} < min_connectivity {min_connectivity:.4f}"
             )

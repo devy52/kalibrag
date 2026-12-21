@@ -179,7 +179,12 @@ class RetrievalEvaluator(BaseEvaluator):
         ranking_metrics = {"precision_at_k", "recall_at_k", "mrr", "ndcg_at_k"} & set(self.metrics)
         if ranking_metrics:
             meta_dict = metadata or {}
-            graded_scores = dict(meta_dict.get("relevance_scores") or {})
+            graded_scores = {
+                str(key): float(value)
+                for key, value in dict(meta_dict.get("relevance_scores") or {}).items()
+            }
+            if any(not math.isfinite(v) or v < 0 for v in graded_scores.values()):
+                raise ValueError("Relevance grades must be finite and non-negative")
             raw_relevant = list(
                 meta_dict.get("relevant_chunks", []) or meta_dict.get("gold_chunk_ids", [])
             )
@@ -220,8 +225,8 @@ class RetrievalEvaluator(BaseEvaluator):
                 hits_at_k = [cid for cid in retrieved_at_k if cid in relevant_set]
 
                 if relevant_set:
-                    if "precision_at_k" in self.metrics and retrieved_at_k:
-                        scores["precision_at_k"] = len(hits_at_k) / len(retrieved_at_k)
+                    if "precision_at_k" in self.metrics:
+                        scores["precision_at_k"] = len(hits_at_k) / len(retrieved_at_k) if retrieved_at_k else 0.0
                     if "recall_at_k" in self.metrics:
                         scores["recall_at_k"] = len(hits_at_k) / len(relevant_set)
                     if "mrr" in self.metrics:
@@ -230,7 +235,7 @@ class RetrievalEvaluator(BaseEvaluator):
                         )
                         scores["mrr"] = (1.0 / rank) if rank else 0.0
 
-                if "ndcg_at_k" in self.metrics and k > 0:
+                if "ndcg_at_k" in self.metrics:
                     dcg = 0.0
                     for i, cid in enumerate(retrieved_at_k):
                         rel = float(graded_scores.get(cid, 1.0 if cid in relevant_set else 0.0))

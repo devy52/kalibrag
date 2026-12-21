@@ -3,6 +3,7 @@ include CHANGELOG.md
 include LICENSE
 include requirements.txt
 include requirements-dev.txt
+include requirements-benchmarks.txt
 include constraints.txt
 include config.yaml
 
@@ -10,6 +11,7 @@ include config.yaml
 graft tests
 prune tests/__pycache__
 
+include examples/fireworks_eval.py
 graft examples/rag_example
 prune examples/rag_example/__pycache__
 
