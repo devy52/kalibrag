@@ -38,9 +38,9 @@ flowchart LR
 | ~~**`v0.3.9`**~~ | ~~Phases 4 & 5~~ | ~~`RunStore` header `judge_config`, concurrency/cache recovery, provider resilience, security/privacy audit, DX/docs/examples~~ | ~~`BF-008`~~ | ~~`done`~~ | ~~`v0.3.9` git tag (TestPyPI deferred)~~ |
 | ~~**`0.4.0rc1`**~~ | ~~Local candidate~~ | ~~A01–A22, compatibility review and package verification~~ | ~~Includes BF-005 after the 0.3.9 tag~~ | ~~`done`~~ | ~~Local only~~ |
 | ~~**`0.4.0rc2`**~~ | ~~TestPyPI RC2~~ | ~~BF-005/BF-006 prompt `2.4.0`, RC2 shadow benchmarks (`ragas 0.4.4` / `deepeval 4.3.7`), README/SVG refresh, TestPyPI publish & 12-cell matrix~~ | ~~[Verification](VALIDATION_PLAN.md#040rc2-shadow-benchmarks-prompt-240)~~ | ~~`done`~~ | ~~TestPyPI `0.4.0rc2` ([publish `50759065194`](https://github.com/devy52/kalibrag/actions/runs/50759065194)); 13/13 smoke matrix ([`50759553362`](https://github.com/devy52/kalibrag/actions/runs/50759553362))~~ |
-| **`v0.4.0`** | Phase 6 | Tagged `v0.4.0` (`63402ce`, prompt `2.4.0`, [ADR-017](DECISIONS.md#adr-017)); live on TestPyPI; PyPI pending Trusted Publisher | RC2 matrix passed | `in_progress` | Tag `v0.4.0` · TestPyPI [`50769446717`](https://github.com/devy52/kalibrag/actions/runs/50769446717) · PyPI [`50767863071`](https://github.com/devy52/kalibrag/actions/runs/50767863071) (`invalid-publisher`) |
-| **`v0.4.1`** | Phase 7 | Prompt `2.5.0` general verdict-boundary clarity ([ADR-018](DECISIONS.md#adr-018)) + disjoint 8-pair Fireworks holdout (`16/16` per mode) | `BF-006` follow-up | `done` | `v0.4.1` git tag *(local Qwen3 4B on `2.5.0` pending)* |
-| **`v0.4.2`** | Phase 8 | External beta confirmation, deferred fixtures (`test_omission.py`, 16-pair, `before-you-act`), & remaining Phases 1.4/2–5 deep audit checks | `BF-006`, `BF-012`, `BF-013` external | `pending` | — |
+| **`v0.4.0`** | Phase 6 | Tagged `v0.4.0` (`63402ce`, prompt `2.4.0`, [ADR-017](DECISIONS.md#adr-017)); live on TestPyPI (TestPyPI-only during beta) | RC2 matrix passed | `done` | Tag `v0.4.0` · TestPyPI [`50769446717`](https://github.com/devy52/kalibrag/actions/runs/50769446717) |
+| **`v0.4.1`** | Phase 7 | Prompt `2.5.0` general verdict-boundary clarity ([ADR-018](DECISIONS.md#adr-018)) + disjoint 8-pair Fireworks holdout (`16/16` per mode) | `BF-006` follow-up | `done` | `v0.4.1` git tag (`33fa88b`; local Qwen3 4B on `2.5.0` pending) |
+| **`v0.4.2`** | Phase 8 | `@nootxlm` `#193807/10` log + 4-shape `MarkdownReporter` coverage test, `pip-audit`/`bandit` verification, TestPyPI-only beta docs cleanup | `BF-012` / `BF-013` | `done` | `v0.4.2` git tag + TestPyPI publish pending *(external `@nickzoomer`/`@shizhen-yi` still open)* |
 | **`v0.4.3`** | Phase 9 | Dependency resolution (`accelerate`/`transformers`/RAGChecker/RefChecker) & live `BERTScore`/`TruLens` smoke checks | Audit step 7 | `pending` | — |
 | **`v0.5.0+`** | Phase 10 | Deferred net-new metrics / low-urgency enhancements | `BF-007`, `BF-009`, `BF-010` | `deferred` | — |
 
@@ -228,8 +228,8 @@ The [migration notes](../README.md#upgrading-from-039-to-the-local-040rc2-candid
   - ~~[x] Fixed `BF-005` `decoupled` abstention handling (`_ABSTENTION_CLAIM_MARKERS` in `litellm_judge.py` + meta-abstention rule in `_CLAIM_VERIFICATION_PROMPT` in `rag.py` + offline regression test). Live re-verification of `BF005_empty_abstention` (`decoupled`): **`faithfulness=1.0`, `ungrounded_rate=0.0`, `evidence_quote=None`** (`2` calls, `1,876` tokens, `$0.0015`) — bringing effective `decoupled` score to **`10/10`** (with no false fails on faithful control).~~
   - [ ] Phase 8 (`v0.4.2`): External beta confirmation is deferred until contributors respond. The [maintainer replay](VALIDATION_PLAN.md#testpypi-rc2-verification) is tracked separately.
   - ~~[x] Produced `v0.4.0` migration notes (`README.md`, `CHANGELOG.md`), mode-guidance decision ([`ADR-017`](DECISIONS.md#adr-017)), security/verification summary, and local SHA-256 hashes ([`VALIDATION_PLAN.md`](VALIDATION_PLAN.md#local-040-release-preparation)).~~
-  - [ ] Tag `v0.4.0` (done at `63402ce`), TestPyPI `0.4.0` live ([`50769446717`](https://github.com/devy52/kalibrag/actions/runs/50769446717)), and publish to production PyPI (blocked on Trusted Publisher config; [`50767863071`](https://github.com/devy52/kalibrag/actions/runs/50767863071) failed with `invalid-publisher`).
-- **Status**: `in_progress` — `v0.4.0` prepared on `main` from verified `0.4.0rc2`; zero evaluator/prompt changes (`single_pass` prompt `2.4.0` kept default, `decoupled` recommended for local 4B and accuracy-sensitive runs). Targeted prompt improvements and broader independent testing scheduled for `v0.4.1`. External beta confirmation remains deferred.
+  - ~~[x] Tag `v0.4.0` (`63402ce`), publish to TestPyPI ([`50769446717`](https://github.com/devy52/kalibrag/actions/runs/50769446717)). Production PyPI intentionally deferred until exiting beta.~~
+- **Status**: `done` *(TestPyPI-only while in beta; `v0.4.1` / `v0.4.2` carry follow-ups)*
 
 ---
 
@@ -241,14 +241,10 @@ The [migration notes](../README.md#upgrading-from-039-to-the-local-040rc2-candid
 - [ ] Re-verify `single_pass` vs `decoupled` on local Qwen3 4B once a local loopback LLM server is running (none detected during `v0.4.1`). Keep `ADR-017` guidance (`decoupled` recommended for local 4B) until verified.
 
 ### Phase 8 (`v0.4.2`) — External Beta Closure & Remaining Deep Audit Checks
-- [ ] Reply/collect and pin offered external fixtures when supplied: `@nickzoomer`'s verbatim 16-pair qualifier-swap file, `@nootxlm`'s `test_omission.py`, and `@shizhen-yi`'s external confirmation (`before-you-act` / GH Issue `#2`).
-- [ ] Collect external developer beta sign-off across PyPI `v0.4.0` / TestPyPI `0.4.0rc2`.
-- [ ] Close remaining carried checklist items from Phases 1.4, 2.1–2.3, 3.1–3.4, 4.1–4.4, and 5.1–5.4:
-  - Remaining metric families & explicit failure-label taxonomy (unsupported, incorrect, insufficient evidence, valid abstention, eval failure).
-  - Exhaustive sync/async parity, CLI edge-case (permissions, interruption, collisions, Windows paths), and standardized error-contract sweep.
-  - Real LangChain/LlamaIndex/Haystack/HTTP/GraphRAG edge-case matrix and min/latest dependency checks.
-  - Performance profiling, `FileCache` corruption/concurrency audit, provider retry/cancellation audit, and `pip-audit` / sensitive-data report audit.
-  - Verify fresh install/upgrade paths and runnable examples across all tracks and custom adapters.
+- ~~[x] Logged `@nootxlm`'s `0.4.0` replay (`HF Discuss #193807/10`) and added pinned 4-shape `MarkdownReporter` `expected_point_checks` test (`test_nootxlm_omission_four_shape_markdown_table` in `tests/test_v038_expected_points.py`).~~
+- ~~[x] Verified `pip-audit -r requirements.txt` (`No known vulnerabilities found`) and `bandit -r kalibrag -ll -ii` (`0` Medium/High, `6` Low).~~
+- [ ] Still waiting on external contributors: `@nickzoomer`'s verbatim 16-pair qualifier-swap file, `@shizhen-yi`'s external confirmation (`before-you-act` / GH Issue `#2`), and general external beta sign-off on TestPyPI `0.4.2`.
+- [ ] Remaining deep audit backlog carried forward: exhaustive remaining metric-family taxonomy, CLI permission/interruption sweep, and real-model `BERTScore`/`TruLens` checks (Phase 9).
 
 ### Phase 9 (`v0.4.3`) — Optional Integrations & Dependency Resolution (Audit Step 7)
 - [ ] Resolve or isolate `accelerate 0.31.0` / `transformers 4.57.6` / `RAGChecker 0.1.9` / `RefChecker` (`transformers<5`) dependency conflicts.

@@ -3,6 +3,12 @@
 All notable changes to `kalibrag` are documented here. The project follows
 semantic versioning, with pre-1.0 behavior changes called out explicitly.
 
+## 0.4.2 (2026-12-21, TestPyPI beta)
+
+- **Beta feedback & `expected_point_checks` bugfix (`BF-012`, `kalibrag/core/report.py`, `tests/test_v038_expected_points.py`):** Recorded `@nootxlm`'s external `0.4.0` replay (`HF Discuss #193807/10`) in `docs/BETA_FEEDBACK.md`, added `test_nootxlm_omission_four_shape_markdown_table` (4 distinct statuses on `MarkdownReporter`), and fixed `report.py` so `expected_point_checks` entries that supply `claim` without repeating `verdict` inherit the matching claim's verdict from `faithfulness_proof["claims"]` instead of silently showing `covered` on `CONTRADICTED`/`UNGROUNDED` claims.
+- **Security & packaging audit (Phase 8):** Verified `pip-audit -r requirements.txt` (`No known vulnerabilities found`) and `bandit -r kalibrag -ll -ii` (`0` Medium/High, `6` Low).
+- **Beta distribution policy:** Updated `README.md`, `docs/TASKS.md`, and `docs/BETA_FEEDBACK_IMPLEMENTATION.md` to reflect **TestPyPI-only while in beta** (production PyPI deferred until exiting beta).
+
 ## 0.4.1 (2026-12-21, TestPyPI beta)
 
 - **Prompt `2.5.0` (`single_pass` verdict-boundary clarity, [`ADR-018`](docs/DECISIONS.md#adr-018)):** Clarified `_PROOF_FAITHFULNESS_PROMPT` Instruction 2 (`CONTRADICTED`) with two general rules (no benchmark or probe leakage): explicit possibility/permission (`may`/`might`/`could`) vs certainty (`will`) and recommendation (`should`) vs obligation (`must`) on the same action, and unconditional/automatic bypass of a stated prerequisite/condition/approval rule ⇒ `CONTRADICTED` (not `UNGROUNDED`).

@@ -74,22 +74,22 @@ pip install kalibrag
 Install `0.4.0` from a checkout containing the locally built wheel (or from PyPI once published). The Ragas and text extras are included in this verification profile for Python 3.12.
 
 ```bash
-python -m pip install -c constraints.txt "dist/kalibrag-0.4.0-py3-none-any.whl[ragas,text-metrics]"
+python -m pip install -c constraints.txt "dist/kalibrag-0.4.2-py3-none-any.whl[ragas,text-metrics]"
 python -m pip check
 ```
 
 ### TestPyPI installation
 
-If you are testing a build staged on **TestPyPI** (`0.4.0` is live there; production PyPI awaits Trusted Publisher setup), install runtime dependencies from PyPI first and then install `kalibrag` from TestPyPI with `--no-deps` (PyPA recommends avoiding `--extra-index-url` so pip does not resolve dependencies from TestPyPI):
+If you are testing a build staged on **TestPyPI** (`kalibrag` is **TestPyPI-only while in beta**; production PyPI waits until exiting beta), install runtime dependencies from PyPI first and then install `kalibrag` from TestPyPI with `--no-deps` (PyPA recommends avoiding `--extra-index-url` so pip does not resolve dependencies from TestPyPI):
 
 ```bash
 python -m venv .venv
 # Windows PowerShell: .venv\Scripts\Activate.ps1
 # macOS/Linux:        source .venv/bin/activate
 python -m pip install "pydantic>=2,<3" "pyyaml>=6,<7" "litellm>=1,<2" "python-dotenv>=1,<2"
-python -m pip install --index-url https://test.pypi.org/simple/ --no-deps kalibrag==0.4.0
+python -m pip install --index-url https://test.pypi.org/simple/ --no-deps kalibrag==0.4.2
 # Or with uv:
-# uv pip install --default-index https://test.pypi.org/simple/ --no-deps kalibrag==0.4.0
+# uv pip install --default-index https://test.pypi.org/simple/ --no-deps kalibrag==0.4.2
 ```
 
 Verify the installation and run the zero-key recorded-judge example before pointing at your own pipeline:
@@ -973,15 +973,11 @@ There is no frozen 1.x compatibility promise yet.
 
 ## Status
 
-**`0.4.0` is tagged on GitHub (`v0.4.0` at `63402ce`) and published on [TestPyPI](https://test.pypi.org/project/kalibrag/0.4.0/)**
-([publish run `50769446717`](https://github.com/devy52/kalibrag/actions/runs/50769446717)). Production PyPI publication is pending
-one-time Trusted Publisher setup (`publish-pypi` returned `invalid-publisher` in [`50767863071`](https://github.com/devy52/kalibrag/actions/runs/50767863071)).
-`0.4.0` ships identical prompt `2.4.0` and evaluator code to verified [`0.4.0rc2`](https://test.pypi.org/project/kalibrag/0.4.0rc2/)
-(zero prompt tuning after RC2 — see [ADR-017](docs/DECISIONS.md#adr-017)). The published `0.4.0rc2` wheel passed
-[504 tests with zero skips](docs/VALIDATION_PLAN.md#testpypi-rc2-verification) on Windows Python 3.12.14, and all
-[13 smoke jobs](https://github.com/devy52/kalibrag/actions/runs/50759553362) passed across Windows, Ubuntu, and macOS
-(Python 3.10–3.13 + real framework integrations). External beta confirmation is deferred until contributors respond.
-Next phases (`v0.4.1`–`v0.5.0+`) are tracked in [BETA_FEEDBACK_IMPLEMENTATION.md](docs/BETA_FEEDBACK_IMPLEMENTATION.md#next-phases-v041--v050).
+**`kalibrag` is in beta — published to [TestPyPI](https://test.pypi.org/project/kalibrag/) only** (production PyPI deferred until exiting beta).
+`v0.4.2` builds on `v0.4.1` (`PROOF_PROMPT_VERSION = "2.5.0"`, [`ADR-018`](docs/DECISIONS.md#adr-018): disjoint 8-pair Fireworks holdout `16/16` per mode; local Qwen3 4B on `2.5.0` pending) and adds the pinned `@nootxlm` 4-shape `MarkdownReporter` coverage test (`tests/test_v038_expected_points.py`).
+Per [`ADR-017`](docs/DECISIONS.md#adr-017), `single_pass` remains default for cost/latency and `decoupled` is recommended for local 4B judges and accuracy-sensitive evaluations.
+Baseline `0.4.0` / `0.4.0rc2` evidence: `504 passed, 0 skipped` on Windows Python 3.12.14, all [13 smoke jobs](https://github.com/devy52/kalibrag/actions/runs/50759553362) passed, and `pip-audit -r requirements.txt` returned zero known vulnerabilities.
+Next phases (`v0.4.3`–`v0.5.0+`) are tracked in [BETA_FEEDBACK_IMPLEMENTATION.md](docs/BETA_FEEDBACK_IMPLEMENTATION.md#next-phases-v041--v050).
 
 KalibRAG includes six evaluation tracks (`rag`, `graph`,
 `retrieval`, `text_similarity`, `generic`, plus optional `ragas`), three

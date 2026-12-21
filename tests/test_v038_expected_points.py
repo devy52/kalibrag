@@ -157,3 +157,79 @@ def test_bf011_bf013_malformed_expected_points_ignored_gracefully(tmp_path) -> N
     md = md_path.read_text(encoding="utf-8")
     assert "Expected-point coverage" not in md
     assert "Perfect faithfulness with missing/unmatched" not in md
+
+
+def test_nootxlm_omission_four_shape_markdown_table(tmp_path) -> None:
+    """Mirror @nootxlm's returns-policy test_omission.py + G4 row on MarkdownReporter."""
+    points = [
+        "return-window",
+        "receipt-requirement",
+        "refund-method",
+        "sale-items",
+        "shipping-cost",
+    ]
+    base_checks = {p: {"excerpt": f"Answer states {p}.", "claim": f"Claim for {p}."} for p in points}
+    rows = [
+        # Row A: answer omits refund-method (headline score 1.0)
+        {
+            "input": "Summarize the returns policy.",
+            "output": "Answer states return-window, receipt-requirement, sale-items, and shipping-cost.",
+            "scores": {"faithfulness": 1.0},
+            "metadata": {
+                "expected_points": points,
+                "expected_point_checks": {**base_checks, "refund-method": {"excerpt": None, "claim": None}},
+                "faithfulness_proof": {"claims": [{"claim": f"Claim for {p}.", "verdict": "SUPPORTED"} for p in points if p != "refund-method"]},
+            },
+        },
+        # Row B: answer states all 5, judge drops sale-items (headline score 1.0)
+        {
+            "input": "Summarize the returns policy.",
+            "output": "Answer states all five returns-policy points.",
+            "scores": {"faithfulness": 1.0},
+            "metadata": {
+                "expected_points": points,
+                "expected_point_checks": {**base_checks, "sale-items": {"excerpt": "Answer states sale-items.", "claim": None}},
+                "faithfulness_proof": {"claims": [{"claim": f"Claim for {p}.", "verdict": "SUPPORTED"} for p in points if p != "sale-items"]},
+            },
+        },
+        # Row C: refund-method contradicted in proof (headline score 0.2)
+        {
+            "input": "Summarize the returns policy.",
+            "output": "Answer states all five returns-policy points.",
+            "scores": {"faithfulness": 0.2},
+            "metadata": {
+                "expected_points": points,
+                "expected_point_checks": {**base_checks, "refund-method": {"excerpt": "Refunds are cash only.", "claim": "Claim for refund-method."}},
+                "faithfulness_proof": {
+                    "claims": [
+                        {"claim": f"Claim for {p}.", "verdict": "CONTRADICTED" if p == "refund-method" else "SUPPORTED"}
+                        for p in points
+                    ]
+                },
+            },
+        },
+        # Row D (G4): answer omits warranty, proof invents warranty claim (headline score 1.0)
+        {
+            "input": "Summarize the returns policy.",
+            "output": "Answer states all five returns-policy points.",
+            "scores": {"faithfulness": 1.0},
+            "metadata": {
+                "expected_points": points + ["warranty"],
+                "expected_point_checks": {**base_checks, "warranty": {"excerpt": None, "claim": "Claim for warranty."}},
+                "faithfulness_proof": {"claims": [{"claim": f"Claim for {p}.", "verdict": "SUPPORTED"} for p in points + ["warranty"]]},
+            },
+        },
+    ]
+
+    md_path = tmp_path / "nootxlm_omission_report.md"
+    MarkdownReporter().render(rows, str(md_path), run_info={"track": "rag"})
+    md = md_path.read_text(encoding="utf-8")
+
+    assert "**Perfect faithfulness with missing/unmatched expected points:** 3 / 4" in md
+    sections = md.split("### Example ")
+    assert len(sections) == 5
+    assert "| refund-method | `omitted_from_answer` |" in sections[1]
+    assert "| sale-items | `dropped_by_judge` |" in sections[2]
+    assert "| refund-method | `failed_in_proof` |" in sections[3]
+    assert "| warranty | `hallucinated_in_proof` |" in sections[4]
+

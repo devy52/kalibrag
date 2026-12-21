@@ -180,6 +180,13 @@ def _evaluate_expected_points(row: dict[str, Any]) -> Optional[list[dict[str, An
             excerpt = str(raw_excerpt).strip() if isinstance(raw_excerpt, str) and raw_excerpt.strip() else None
             claim_text = str(raw_claim).strip() if isinstance(raw_claim, str) and raw_claim.strip() else None
             verdict = str(explicit.get("verdict") or "").strip().upper()
+            if not verdict and claim_text is not None:
+                # Resolve omitted verdict from the matching claim in faithfulness_proof.
+                target_lower = claim_text.lower()
+                for c in claims:
+                    if isinstance(c, dict) and str(c.get("claim") or "").strip().lower() == target_lower:
+                        verdict = str(c.get("verdict") or "").strip().upper()
+                        break
             in_answer = excerpt is not None
             in_proof = claim_text is not None
         else:
