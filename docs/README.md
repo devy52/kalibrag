@@ -17,14 +17,14 @@ Documentation for `kalibrag`, a `pip`-installable Python evaluation library, CLI
 | [**DESIGN**](DESIGN.md) | Class contracts, SDK/CLI parity, safe gateway routing, and async `pytest` assertions |
 | [**FLOWS**](FLOWS.md) | Mermaid diagrams for `Runner`, claim-proof salvage, `validate`, and regression diffing |
 | [**ONTOLOGY**](ONTOLOGY.md) | Core data models and metric directionality rules |
-| [**GUARDRAILS**](GUARDRAILS.md) | Secret hygiene, fail-closed error gating, input validation, and provider routing safety |
+| [**GUARDRAILS**](GUARDRAILS.md) | Secret hygiene, fail-closed error gating, input validation, provider routing safety, and [scope & contribution filter](GUARDRAILS.md#3-scope--contribution-filter-issues-fixes--upgrades) |
 | [**CODEBASE_MAP**](CODEBASE_MAP.md) | Repository directory and module inventory |
 | [**DECISIONS**](DECISIONS.md) | Architecture decisions, [proof integrity](DECISIONS.md#adr-012) and [single-pass omissions](DECISIONS.md#adr-013) |
 | [**TASKS**](TASKS.md) | Current handoff and [audit repair plan](BETA_FEEDBACK_IMPLEMENTATION.md#audit-repair-plan) |
 | [**TESTS-INSTRUCTIONS**](TESTS-INSTRUCTIONS.md) | Local test, coverage, `pyright`, and build verification commands |
 | [**VALIDATION_PLAN**](VALIDATION_PLAN.md) | Meta-evaluation, regression checks and [candidate results](VALIDATION_PLAN.md#bf-006-modal-checks) and [development results](VALIDATION_PLAN.md#fireworks-live-verification) |
 | [**BETA_FEEDBACK**](BETA_FEEDBACK.md) | Living beta tester issue triage log (`BF-001`–`BF-013`) |
-| [**BETA_FEEDBACK_IMPLEMENTATION**](BETA_FEEDBACK_IMPLEMENTATION.md) | Living phased implementation plan (`v0.3.6` → `v0.3.7` → `v0.3.8` → `v0.3.9` → `0.4.0rc1` → `0.4.0rc2` → `v0.4.0`) |
+| [**BETA_FEEDBACK_IMPLEMENTATION**](BETA_FEEDBACK_IMPLEMENTATION.md) | Living phased implementation plan (`v0.3.6` → `v0.4.0` → [Next Phases `v0.4.1`–`v0.5.0+`](BETA_FEEDBACK_IMPLEMENTATION.md#next-phases-v041--v050)) |
 
 ---
 

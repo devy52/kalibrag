@@ -22,3 +22,28 @@
 - **Run-ID Path-Traversal Blocking**: `RunStore` validates run IDs with `_SAFE_RUN_ID_RE` and resolves paths strictly within `runs_dir` on `save()`, `load()`, and `delete()`.
 - **Fail-Closed Empty Scoring**: `RagEvaluator` rejects empty/whitespace outputs (`faithfulness=0.0`, `hallucination_rate=1.0`, `answer_relevancy=0.0`, zero judge calls) and empty contexts (`context_precision=0.0`, `context_recall=0.0`).
 - **Comparison Framework & Provider Guards**: `kalibrag.compare()` rejects unknown framework names via `_SUPPORTED_COMPARE_FRAMEWORKS` and blocks non-OpenAI baseline execution unless an OpenAI-compatible `api_base` is configured.
+
+---
+
+## 3. Scope & Contribution Filter (Issues, Fixes & Upgrades)
+
+Use this filter when triaging GitHub Issues, Discussions, and PRs (see [`PRD.md`](PRD.md) and `ADR-002`–`ADR-017`).
+
+- **Accepted (`YES` — prioritize for `v0.4.x`):**
+  1. Serves the core evaluation harness (loading, running, scoring, gating, comparing, or reporting evals) or one of the 3 core problems (strict anti-dilution claim-proof scoring, open-weight/reasoning structured-output resilience, GraphRAG topology / honest-abstention handling).
+  2. Keeps core installs lightweight (`pydantic`, `pyyaml`, `litellm`, `python-dotenv` only; optional integrations behind lazy-loaded extras).
+  3. Preserves fail-closed, reproducible, auditable behavior and safe defaults (`max_error_rate=0.0`, `save_run=False`, `cache_store_prompts=False`, no import-time `.env` loading, no hidden gateway defaults, separate `judge_usage` vs SUT `cost`).
+  4. Matches the verification bar:
+     - **Bug fixes / deterministic safety invariants:** one minimal reproducible test case.
+     - **Prompt, heuristic, or scoring-rule changes:** independent unseen validation (no tuning on 1–2 anecdotes; see [`ADR-017`](DECISIONS.md#adr-017)).
+- **Considered / Deferred (roadmap phases):**
+  - Small-model prompt tuning & broader unseen validation → **Phase 7 (`v0.4.1`)**.
+  - External fixtures, remaining deep audit sweeps, and beta confirmation → **Phase 8 (`v0.4.2`)**.
+  - Optional heavy-dependency conflicts (`RAGChecker` / `RefChecker` / `BERTScore` / `TruLens`) → **Phase 9 (`v0.4.3`)**.
+  - Net-new metrics/taxonomies (`BF-007` multi-run noise band, `BF-009` temporal contradictions, `BF-010` bridge-hop coverage) → **Phase 10 (`v0.5.0+`)**.
+- **Out of Scope / Rejected (`NO`):**
+  - Hosted web servers, REST APIs, database backends, dashboards, or browser/frontend UIs (`ADR-004`).
+  - Required heavy dependencies in core install or eager optional imports (`ADR-002`).
+  - Silent error drops, silent claim skipping, prose-guessed scores, hidden network/disk side effects, or hidden third-party API routing (`ADR-003`, `ADR-005`, `ADR-012`).
+  - Application-specific RAG/prompt business logic that belongs in the caller's `BaseAdapter`.
+  - Unvalidated prompt patches tuned to tiny probe sets (`ADR-017`).
