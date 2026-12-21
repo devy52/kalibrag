@@ -13,7 +13,10 @@ General verdict-boundary clarification in `_PROOF_FAITHFULNESS_PROMPT` (`PROOF_P
 - **`single_pass`:** **`8/8`** swaps marked `CONTRADICTED` (`faithfulness < 0.5`), **`8/8`** faithful controls at `1.0` (`48` calls, `38,276` tokens, `$0.0185`).
 - **`decoupled`:** **`8/8`** swaps marked `CONTRADICTED` (`faithfulness < 0.5`), **`8/8`** faithful controls at `1.0` (`64` calls, `43,065` tokens, `$0.0327`).
 - `_modal_review()` fired on only **`3/8`** swaps (`0` false fails).
-- **Still pending:** local Qwen3 4B re-run on prompt `2.5.0` (no loopback LLM server detected on ports `8080`/`11434`/`1234` during this session).
+- **Local Qwen3 4B (`Qwen3-4B-Instruct-2507-Q4_K_M`, `llama.cpp b13559`, CPU, [`qwen-250-results.json`](qwen-250-results.json)):**
+  - **`decoupled`:** **`8/8`** (`6/6` modal, `2/2` deadline/approval; exact expected verdicts on all 8; `12` calls, `5,505` tokens).
+  - **`single_pass`:** **`7/8`** (`5/6` modal, `2/2` deadline/approval; `6` calls, `9,133` tokens). Approval-bypass improved from `UNGROUNDED` (`2.4.0`) to `CONTRADICTED` (`2.5.0`), while `modal` (`may→will`) shifted verdict from `CONTRADICTED` to `UNGROUNDED` (score still `0.0`), and `new_strengthening` (`might→will`) remained `1.0`/`SUPPORTED`.
+  - Keep `ADR-017` guidance (`decoupled` recommended for local 4B judges and accuracy-sensitive runs).
 
 ## Local `0.4.0` release preparation
 

@@ -39,8 +39,8 @@ flowchart LR
 | ~~**`0.4.0rc1`**~~ | ~~Local candidate~~ | ~~A01–A22, compatibility review and package verification~~ | ~~Includes BF-005 after the 0.3.9 tag~~ | ~~`done`~~ | ~~Local only~~ |
 | ~~**`0.4.0rc2`**~~ | ~~TestPyPI RC2~~ | ~~BF-005/BF-006 prompt `2.4.0`, RC2 shadow benchmarks (`ragas 0.4.4` / `deepeval 4.3.7`), README/SVG refresh, TestPyPI publish & 12-cell matrix~~ | ~~[Verification](VALIDATION_PLAN.md#040rc2-shadow-benchmarks-prompt-240)~~ | ~~`done`~~ | ~~TestPyPI `0.4.0rc2` ([publish `50759065194`](https://github.com/devy52/kalibrag/actions/runs/50759065194)); 13/13 smoke matrix ([`50759553362`](https://github.com/devy52/kalibrag/actions/runs/50759553362))~~ |
 | **`v0.4.0`** | Phase 6 | Tagged `v0.4.0` (`63402ce`, prompt `2.4.0`, [ADR-017](DECISIONS.md#adr-017)); live on TestPyPI (TestPyPI-only during beta) | RC2 matrix passed | `done` | Tag `v0.4.0` · TestPyPI [`50769446717`](https://github.com/devy52/kalibrag/actions/runs/50769446717) |
-| **`v0.4.1`** | Phase 7 | Prompt `2.5.0` general verdict-boundary clarity ([ADR-018](DECISIONS.md#adr-018)) + disjoint 8-pair Fireworks holdout (`16/16` per mode) | `BF-006` follow-up | `done` | `v0.4.1` git tag (`33fa88b`; local Qwen3 4B on `2.5.0` pending) |
-| **`v0.4.2`** | Phase 8 | `@nootxlm` `#193807/10` log + 4-shape `MarkdownReporter` coverage test, `pip-audit`/`bandit` verification, TestPyPI-only beta docs cleanup | `BF-012` / `BF-013` | `done` | `v0.4.2` git tag + TestPyPI publish pending *(external `@nickzoomer`/`@shizhen-yi` still open)* |
+| **`v0.4.1`** | Phase 7 | Prompt `2.5.0` general verdict-boundary clarity ([ADR-018](DECISIONS.md#adr-018)) + disjoint 8-pair Fireworks holdout (`16/16` per mode) + local Qwen3 4B (`7/8` single-pass, `8/8` decoupled) | `BF-006` follow-up | `done` | `v0.4.1` git tag (`33fa88b`) · [Qwen 2.5.0](qwen-250-results.json) |
+| **`v0.4.2`** | Phase 8 | `@nootxlm` `#193807/10` log + 4-shape `MarkdownReporter` coverage test + `report.py` verdict fallback fix, `pip-audit`/`bandit` verification, TestPyPI-only beta docs | `BF-012` / `BF-013` | `done` | `v0.4.2` (`f885338`) · TestPyPI [`50856542476`](https://github.com/devy52/kalibrag/actions/runs/50856542476) |
 | **`v0.4.3`** | Phase 9 | Dependency resolution (`accelerate`/`transformers`/RAGChecker/RefChecker) & live `BERTScore`/`TruLens` smoke checks | Audit step 7 | `pending` | — |
 | **`v0.5.0+`** | Phase 10 | Deferred net-new metrics / low-urgency enhancements | `BF-007`, `BF-009`, `BF-010` | `deferred` | — |
 
@@ -235,15 +235,15 @@ The [migration notes](../README.md#upgrading-from-039-to-the-local-040rc2-candid
 
 ## Next Phases (`v0.4.1` → `v0.5.0+`)
 
-### ~~Phase 7 (`v0.4.1`) — Small-Model Prompt & Independent Testing~~ *(done; local 4B on `2.5.0` pending)*
+### ~~Phase 7 (`v0.4.1`) — Small-Model Prompt & Independent Testing~~ *(done)*
 - ~~[x] Improve `single_pass` prompt handling for small local models (`PROOF_PROMPT_VERSION = "2.5.0"`, [`ADR-018`](DECISIONS.md#adr-018): explicit modal-shift & conditional-bypass `CONTRADICTED` rules, zero probe leakage).~~
 - ~~[x] Run broader independent unseen qualifier, deadline, condition, and scope/negation holdout ([`v041-prompt250-unseen-results.json`](v041-prompt250-unseen-results.json): Fireworks `deepseek-v4p1-flash`, `16/16` `single_pass` + `16/16` `decoupled`).~~
-- [ ] Re-verify `single_pass` vs `decoupled` on local Qwen3 4B once a local loopback LLM server is running (none detected during `v0.4.1`). Keep `ADR-017` guidance (`decoupled` recommended for local 4B) until verified.
+- ~~[x] Re-verified `single_pass` vs `decoupled` on local Qwen3 4B ([`qwen-250-results.json`](qwen-250-results.json): `decoupled` **`8/8`** exact verdicts, `single_pass` **`7/8`** — approval bypass fixed to `CONTRADICTED`, `modal` shifted to `UNGROUNDED`, `new_strengthening` still missed). Keep `ADR-017` guidance (`decoupled` recommended for local 4B).~~
 
 ### Phase 8 (`v0.4.2`) — External Beta Closure & Remaining Deep Audit Checks
 - ~~[x] Logged `@nootxlm`'s `0.4.0` replay (`HF Discuss #193807/10`) and added pinned 4-shape `MarkdownReporter` `expected_point_checks` test (`test_nootxlm_omission_four_shape_markdown_table` in `tests/test_v038_expected_points.py`).~~
 - ~~[x] Verified `pip-audit -r requirements.txt` (`No known vulnerabilities found`) and `bandit -r kalibrag -ll -ii` (`0` Medium/High, `6` Low).~~
-- [ ] Still waiting on external contributors: `@nickzoomer`'s verbatim 16-pair qualifier-swap file, `@shizhen-yi`'s external confirmation (`before-you-act` / GH Issue `#2`), and general external beta sign-off on TestPyPI `0.4.2`.
+- [ ] Optional external beta follow-up: `@shizhen-yi` re-run of GH Issue `#2` (we already verified `10/10` locally) and general contributor sign-off on TestPyPI `0.4.2`.
 - [ ] Remaining deep audit backlog carried forward: exhaustive remaining metric-family taxonomy, CLI permission/interruption sweep, and real-model `BERTScore`/`TruLens` checks (Phase 9).
 
 ### Phase 9 (`v0.4.3`) — Optional Integrations & Dependency Resolution (Audit Step 7)

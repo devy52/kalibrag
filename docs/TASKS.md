@@ -4,9 +4,9 @@
 
 ## Current State / Next Step
 
-- **Current state** — **`v0.4.1`** (`33fa88b`, Phase 7: `PROOF_PROMPT_VERSION = "2.5.0"`, [`ADR-018`](DECISIONS.md#adr-018), disjoint 8-pair Fireworks holdout `16/16` per mode) and **`v0.4.2`** (Phase 8: `@nootxlm` `#193807/10` log, `test_nootxlm_omission_four_shape_markdown_table`, `pip-audit` zero vulns, `bandit` `0` Medium/High, TestPyPI-only beta docs cleanup) are implemented. Distribution policy: **TestPyPI-only while in beta** (production PyPI deferred until exiting beta).
-- **Next change** — Publish `0.4.2` to TestPyPI (`publish.yml -f target=testpypi`) and verify with `testpypi-smoke.yml`.
-- **Remaining open / next phases ([BETA_FEEDBACK_IMPLEMENTATION.md](BETA_FEEDBACK_IMPLEMENTATION.md#next-phases-v041--v050))** — Local Qwen3 4B re-run on prompt `2.5.0` (no loopback server running during `v0.4.1`), external `@nickzoomer` 16-pair file, `@shizhen-yi` confirmation, **Phase 9 (`v0.4.3`)** (`RAGChecker`/`RefChecker`/`accelerate`/`transformers` dependency conflict & `BERTScore`/`TruLens`), and **Phase 10 (`v0.5.0+`)** (`BF-007`, `BF-009`, `BF-010`).
+- **Current state** — **`v0.4.1`** (`33fa88b`, Phase 7: `PROOF_PROMPT_VERSION = "2.5.0"`, [`ADR-018`](DECISIONS.md#adr-018), Fireworks holdout `16/16` per mode, local Qwen3 4B [`qwen-250-results.json`](qwen-250-results.json) `7/8` single-pass / `8/8` decoupled) and **`v0.4.2`** (`f885338`, Phase 8: live on TestPyPI [`50856542476`](https://github.com/devy52/kalibrag/actions/runs/50856542476)) are complete. Distribution policy: **TestPyPI-only while in beta**.
+- **Next change** — **Phase 9 (`v0.4.3`)**: `RAGChecker`/`RefChecker`/`accelerate`/`transformers` dependency conflict & `BERTScore`/`TruLens` smoke checks, then **Phase 10 (`v0.5.0+`)**: `BF-007`, `BF-009`, `BF-010`.
+- **External beta notes** — Optional re-run by `@shizhen-yi` on GH Issue `#2` (we already verified `10/10` locally) and general contributor sign-off on TestPyPI `0.4.2`. Keep `ADR-017` guidance (`decoupled` recommended for local 4B judges).
 
 ---
 

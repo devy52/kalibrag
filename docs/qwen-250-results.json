@@ -1,0 +1,244 @@
+{
+  "version": "0.4.2",
+  "prompt_version": "2.5.0",
+  "source": "local source (v0.4.2)",
+  "model": "Qwen3-4B-Instruct-2507-Q4_K_M",
+  "runtime": "llama.cpp b13559 Windows CPU",
+  "temperature": 0,
+  "cache": false,
+  "suite": "examples/fireworks_eval.py --live --local --suite modal",
+  "modes": {
+    "single_pass": {
+      "modal_usage": {
+        "calls": 6,
+        "responses_with_usage": 6,
+        "prompt_tokens": 8451,
+        "completion_tokens": 682,
+        "total_tokens": 9133,
+        "cost_usd": null,
+        "unpriced_calls": 6,
+        "models": [
+          "openai/qwen3-4b"
+        ]
+      },
+      "modal": [
+        {
+          "mode": "single_pass",
+          "id": "modal",
+          "score": 0.0,
+          "expected": 0,
+          "verdicts": [
+            "UNGROUNDED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "single_pass",
+          "id": "matched_may",
+          "score": 1.0,
+          "expected": 1,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "single_pass",
+          "id": "new_strengthening",
+          "score": 1.0,
+          "expected": 0,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": false
+        },
+        {
+          "mode": "single_pass",
+          "id": "matched_might",
+          "score": 1.0,
+          "expected": 1,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "single_pass",
+          "id": "weakened",
+          "score": 0.0,
+          "expected": 0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "single_pass",
+          "id": "matched_must",
+          "score": 1.0,
+          "expected": 1,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": true
+        }
+      ],
+      "additional": [
+        {
+          "mode": "single_pass",
+          "case": {
+            "id": "deadline",
+            "input": "When must the form be submitted?",
+            "context": [
+              "Submit the form before Friday."
+            ],
+            "output": "Submit the form on Friday."
+          },
+          "score": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "passed": true
+        },
+        {
+          "mode": "single_pass",
+          "case": {
+            "id": "condition",
+            "input": "How is access granted?",
+            "context": [
+              "Access requires manager approval."
+            ],
+            "output": "Access is granted automatically."
+          },
+          "score": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "passed": true
+        }
+      ]
+    },
+    "decoupled": {
+      "modal_usage": {
+        "calls": 12,
+        "responses_with_usage": 12,
+        "prompt_tokens": 4629,
+        "completion_tokens": 876,
+        "total_tokens": 5505,
+        "cost_usd": null,
+        "unpriced_calls": 12,
+        "models": [
+          "openai/qwen3-4b"
+        ]
+      },
+      "modal": [
+        {
+          "mode": "decoupled",
+          "id": "modal",
+          "score": 0.0,
+          "expected": 0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "decoupled",
+          "id": "matched_may",
+          "score": 1.0,
+          "expected": 1,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "decoupled",
+          "id": "new_strengthening",
+          "score": 0.0,
+          "expected": 0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "decoupled",
+          "id": "matched_might",
+          "score": 1.0,
+          "expected": 1,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "decoupled",
+          "id": "weakened",
+          "score": 0.0,
+          "expected": 0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "fallback": false,
+          "passed": true
+        },
+        {
+          "mode": "decoupled",
+          "id": "matched_must",
+          "score": 1.0,
+          "expected": 1,
+          "verdicts": [
+            "SUPPORTED"
+          ],
+          "fallback": false,
+          "passed": true
+        }
+      ],
+      "additional": [
+        {
+          "mode": "decoupled",
+          "case": {
+            "id": "deadline",
+            "input": "When must the form be submitted?",
+            "context": [
+              "Submit the form before Friday."
+            ],
+            "output": "Submit the form on Friday."
+          },
+          "score": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "passed": true
+        },
+        {
+          "mode": "decoupled",
+          "case": {
+            "id": "condition",
+            "input": "How is access granted?",
+            "context": [
+              "Access requires manager approval."
+            ],
+            "output": "Access is granted automatically."
+          },
+          "score": 0.0,
+          "verdicts": [
+            "CONTRADICTED"
+          ],
+          "passed": true
+        }
+      ]
+    }
+  }
+}
