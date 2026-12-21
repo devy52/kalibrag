@@ -19,7 +19,7 @@ Report written to report.md
 
 ## Contents
 
-- [Upgrading from 0.3.9 to 0.4.0](#upgrading-from-039-to-040)
+- [Upgrading from 0.3.9 to 0.4.3](#upgrading-from-039-to-043)
 - [Why](#why)
 - [Install](#install)
 - [Live checks](#live-checks)
@@ -43,7 +43,7 @@ Report written to report.md
 - [Contributing](#contributing)
 - [License](#license)
 
-## Upgrading from 0.3.9 to 0.4.0
+## Upgrading from 0.3.9 to 0.4.3
 
 - **`extraction_mode` guidance ([ADR-017](docs/DECISIONS.md#adr-017)):** `single_pass` (prompt `2.4.0`) remains the default for cost and latency (one judge call per example). Use `evaluator_config: {extraction_mode: decoupled}` for local 4B judges and accuracy-sensitive evaluations (`8/8` vs `6/8` on local Qwen3 4B). Known `single_pass` limitations on local Qwen3 4B: (1) accepted `"will"` for `"might"` (`1.0` / `SUPPORTED`) on `new_strengthening`, and (2) marked a bypassed manager-approval probe `UNGROUNDED` instead of `CONTRADICTED` (score was still `0.0`). Targeted prompt improvements and broader independent testing are scheduled for `v0.4.1`.
 - Since rc1, standalone abstentions can retain incidental retrieved text in `context_quote` while `evidence_quote` stays null. Prompt 2.4.0 aligns single-pass and decoupled prompts on altered modals/obligations, shifted deadlines/boundaries, and dropped/bypassed conditions/approvals, and `_modal_review()` highlights single-token modal and deadline shifts when the rest of the statement matches. Rerun affected baselines.
@@ -180,9 +180,9 @@ Each step says exactly what file to create and what goes in it.
 
 ### 1. Install kalibrag into your project's environment
 
+While in beta, `kalibrag` is distributed on **TestPyPI** only — follow the exact beta install steps in [Install](#install) above (`kalibrag==0.4.3` with `--no-deps` after installing runtime dependencies from PyPI), or install from a local source checkout:
+
 ```bash
-pip install kalibrag
-# or, from a local source checkout:
 pip install -e /path/to/kalibrag
 ```
 
