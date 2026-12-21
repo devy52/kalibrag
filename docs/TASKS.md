@@ -4,8 +4,8 @@
 
 ## Current State / Next Step
 
-- **Current state** — Local `0.4.0rc2` now includes prompt `2.4.0` (aligned modal/deadline/condition rules + `_modal_review()` deadline swaps), independent 16-pair + 4-case BF-006 Fireworks validation (`32/32` and `4/4` per mode; [JSON](bf006-independent-16pair-results.json)), the completed `README.md` example/config/metric audit, and cleanup of stale `dist/kalibrag-0.4.0rc1*` artifacts.
-- **Next change** — **#2 + #4**: rerun cross-framework benchmarks on RC2 in a Python 3.12 profile (with `ragas` + `deepeval` against Fireworks) and refresh `README.md` benchmark tables & SVGs directly from those outputs. Then **#5**: publish `0.4.0rc2` to TestPyPI and run the 12-cell cross-OS × Python 3.10–3.13 smoke matrix (`.github/workflows/testpypi-smoke.yml`).
+- **Current state** — Local `0.4.0rc2` (prompt `2.4.0`) now has completed #1 (`BF-006` independent 16-pair `32/32` + 4-case `4/4` Fireworks validation), #3 (`README.md` audit + stale `rc1` artifact cleanup), and #2 + #4 (fresh `RAGBench N=60`, `RGB N=60`, `FRAMES N=50` shadow benchmarks vs `ragas 0.4.4` and `deepeval 4.3.7` in [rc2-benchmark-results.json](rc2-benchmark-results.json), regenerated `docs/assets/kalibrag-benchmark.svg` via `tools/render_benchmark.py`, and updated `README.md` tables).
+- **Next change** — **#5**: commit/push `main`, publish `0.4.0rc2` to TestPyPI (`publish.yml`), and run the 12-cell cross-OS × Python 3.10–3.13 smoke matrix (`testpypi-smoke.yml`).
 - **Release handoff** — Local Qwen3 4B on prompt `2.4.0`, `@nickzoomer`'s verbatim external 16-pair set, and external beta sign-off remain open. Keep the RefChecker dependency conflict separate. `BF-007`, `BF-009`, and `BF-010` remain deferred beyond `v0.4.0`.
 
 ---

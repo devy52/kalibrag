@@ -96,38 +96,37 @@ Each fraction counts cases passing every applicable check. Ragas ran on two case
 
 The `kalibrag-validation.svg` chart and the top four table rows reflect prompt 2.3.1, where three changed answers were paired with three unchanged controls. Prompt 2.4.0 was subsequently evaluated on an independent 16-pair unseen set (4 modality, 4 deadline, 4 dropped condition, 4 scope/negation — `16/16` swaps marked `CONTRADICTED`, `16/16` faithful controls scored `1.0`, `_modal_review()` fired on only `3/16` swaps) plus 4 separate user-supplied cases (`4/4` per mode) on Fireworks DeepSeek v4p1 Flash ([per-case JSON](docs/bf006-independent-16pair-results.json)). Local Qwen3 4B on prompt 2.4.0 and `@nickzoomer`'s verbatim external 16-pair set remain open. [Read the evaluation notes](docs/VALIDATION_PLAN.md#bf-006-modal-checks) or [inspect the 2.3.1 per-case scores](docs/bf006-results.json).
 
-## Archived benchmarks and shadow comparison
+## Shadow benchmarks for 0.4.0rc2
 
-![KalibRAG shadow benchmark ITT accuracy comparison against ragas and deepeval](docs/assets/kalibrag-benchmark.svg)
+![KalibRAG 0.4.0rc2 shadow benchmark ITT accuracy comparison against ragas and deepeval](docs/assets/kalibrag-benchmark.svg)
 
-These historical runs used earlier releases and judge settings. Their scores describe the original datasets and have not been remeasured for the current candidate. Results use full intent-to-treat (**ITT**) subsets unless labeled as matched completions (`Common`).
+Rerun on `0.4.0rc2` (prompt `2.4.0`) against Fireworks `accounts/fireworks/models/deepseek-v4p1-flash` (`temperature=0.0`, uncached) using isolated Python 3.12 environments (`ragas 0.4.4`, `deepeval 4.3.7`). Results use full intent-to-treat (**ITT**) subsets unless labeled as matched completions (`Common`). Inspect the [per-dataset JSON](docs/rc2-benchmark-results.json) or regenerate the chart with `tools/render_benchmark.py`.
 
-### Archived `v0.3.4` Self-Audit & Shadow Comparison (`deepseek-v4p1-flash`)
+### `0.4.0rc2` Shadow Comparison (`deepseek-v4p1-flash`, prompt `2.4.0`)
 
-Evaluated with Fireworks `accounts/fireworks/models/deepseek-v4p1-flash` (`temperature=0.0`, `max_tokens=8192 -> 16384` auto-escalation for `kalibrag`, fixed defaults inside `ragas` and `deepeval` v2):
-
-| Benchmark | `kalibrag` Cov / ITT Acc@0.50 / ROC-AUC / Err% | `ragas` Cov / ITT Acc@0.50 / ROC-AUC / Err% | `deepeval` Cov / ITT Acc@0.50 / ROC-AUC / Err% | Pairwise (`kalibrag` vs `ragas` / `deepeval`) |
+| Benchmark | `kalibrag` Cov / ITT Acc@0.50 / ROC-AUC / Err% | `ragas` (`0.4.4`) Cov / ITT Acc@0.50 / ROC-AUC / Err% | `deepeval` (`4.3.7`) Cov / ITT Acc@0.50 / ROC-AUC / Err% | Pairwise (`kalibrag` vs `ragas` / `deepeval`) |
 |---|---|---|---|---|
-| **RAGBench** (`N=60`: 20 HotpotQA, 20 MS MARCO, 20 FinQA) | **100.0%** / **78.3%** / **0.768** / **0.0%** | 93.3% / 60.0% / 0.686 / 6.7% | 71.7% / 35.0% / 0.542 / 28.3% | vs `ragas`: `Common=56, r=0.766, ρ=0.829, agree=76.8%, κ=0.547`<br>vs `deepeval`: `Common=43, r=0.463, ρ=0.467, agree=55.8%, κ=0.209` |
-| **RGB Pooled** (`N=60`: 15 per ability) | **100.0%** / 78.3% / 0.854 / **0.0%** | 96.7% / **83.3%** / **0.858** / 3.3% | 86.7% / 43.3% / 0.583 / 13.3% | vs `ragas`: `Common=58, r=0.754, ρ=0.757, agree=79.3%, κ=0.586`<br>vs `deepeval`: `Common=52, r=0.182, ρ=0.172, agree=50.0%, κ=0.033` |
-| **FRAMES Arm A — Full-Hop** (`N=25`, positive-only agreement) | **100.0%** / — / — / **0.0%** (`rag.faithfulness=0.96`) | 92.0% / — / — / 8.0% | 96.0% / — / — / 4.0% | vs `ragas`: `Common=23, r=0.396, ρ=0.336, agree=78.3%, κ=0.228`<br>vs `deepeval`: `Common=24, agree=95.8%` |
-| **FRAMES Arm B — Missing-Hop** (`N=25`, abstention vs hallucination) | **100.0%** / **100.0%** / **1.000** / **0.0%** | 96.0% / 52.0% / 0.542 / 4.0% | 96.0% / 44.0% / 0.500 / 4.0% | vs `ragas`: `Common=24, r=0.209, ρ=0.209, agree=54.2%, κ=0.083`<br>vs `deepeval`: `Common=24, agree=45.8%` |
+| **RAGBench** (`N=60`: 20 HotpotQA, 20 MS MARCO, 20 FinQA) | **98.3%** / **75.0%** / **0.759** / **1.7%** | 90.0% / 58.3% / 0.728 / 10.0% | 71.7% / 33.3% / 0.479 / 28.3% | vs `ragas`: `Common=54, r=0.741, ρ=0.773, agree=75.9%, κ=0.538`<br>vs `deepeval`: `Common=42, r=0.438, ρ=0.395, agree=59.5%, κ=0.261` |
+| **RGB Pooled** (`N=60`: 15 per ability) | **100.0%** / **80.0%** / **0.878** / **0.0%** | 98.3% / 76.7% / 0.754 / 1.7% | 83.3% / 48.3% / 0.552 / 16.7% | vs `ragas`: `Common=59, r=0.586, ρ=0.596, agree=72.9%, κ=0.456`<br>vs `deepeval`: `Common=50, r=0.230, ρ=0.205, agree=50.0%, κ=0.108` |
+| **FRAMES Arm A — Full-Hop** (`N=25`, positive-only agreement) | **100.0%** / — / — / **0.0%** | 84.0% / — / — / 16.0% | 84.0% / — / — / 16.0% | vs `ragas`: `Common=21, r=0.302, ρ=0.255, agree=81.0%, κ=0.391`<br>vs `deepeval`: `Common=21, agree=85.7%, κ=0.000` |
+| **FRAMES Arm B — Missing-Hop** (`N=25`, abstention vs hallucination) | **100.0%** / **100.0%** / **1.000** / **0.0%** | 96.0% / 52.0% / 0.542 / 4.0% | 96.0% / 44.0% / 0.500 / 4.0% | vs `ragas`: `Common=24, r=0.209, ρ=0.209, agree=54.2%, κ=0.083`<br>vs `deepeval`: `Common=24, agree=45.8%, κ=0.000` |
 
-> **Table notes**: `Cov` is non-error completion rate (not accuracy). `—` denotes mathematically undefined metrics (`FRAMES Arm A` is a positive-only control arm; `deepeval` returned constant `1.0` on FRAMES so `r`/`ρ` divide by zero). `FRAMES Arm B` (`N=25`) is a small constructed abstention-vs-hallucination separation split, and `FRAMES Arm A` `recall_at_k=1.0` reflects the full-hop control setup.
+> **Table notes**: `Cov` is non-error completion rate (not accuracy). `—` denotes mathematically undefined metrics (`FRAMES Arm A` is a positive-only control arm; `deepeval` returned constant `1.0` on FRAMES so `r`/`ρ` divide by zero). `FRAMES Arm B` (`N=25`) is a small constructed abstention-vs-hallucination separation split. Every error across all three frameworks was a reasoning-token `max_tokens` exhaustion (`kalibrag`: `1/170`, `ragas`: `12/170`, `deepeval`: `32/170`).
 
-- **RAGBench human-label correlations (`N=60`, `kalibrag.evaluate()`)**: `faithfulness` (strict) vs human adherence `r=0.415, ρ=0.374` (`raw` claim support ratio `r=0.286, ρ=0.357`); `context_precision` vs human relevance `r=0.368, ρ=0.300`; `answer_relevancy` vs human completeness `r=0.189, ρ=0.151`.
-- **RGB per-ability ITT Acc@0.50 (`N=15` each, `kalibrag` vs `ragas` vs `deepeval`)**: `noise_robustness` **100.0%** vs 93.3% vs 33.3%; `negative_rejection` **86.7%** vs 66.7% vs 40.0%; `information_integration` 53.3% vs **86.7%** vs 33.3%; `counterfactual_robustness` 73.3% vs **86.7%** vs 66.7%.
-- **FRAMES Arm A deterministic retrieval (`N=25`)**: `recall_at_k=1.0`, `mrr=0.820`, `ndcg_at_k=0.843`.
+- **RGB per-ability ITT Acc@0.50 (`N=15` each, `kalibrag` vs `ragas` vs `deepeval`)**: `noise_robustness` **100.0%** vs **100.0%** vs 33.3%; `negative_rejection` **86.7%** vs 40.0% vs 46.7%; `information_integration` 53.3% vs **86.7%** vs 46.7%; `counterfactual_robustness` **80.0%** vs **80.0%** vs 66.7%.
+- **RAGBench separation & error profile**: `kalibrag` achieved `faithful_mean=0.696`, `hallu_mean=0.235`, `separation_gap=0.461` (`1` `thinking_truncation` error); `ragas` achieved `separation_gap=0.299` (`6` incomplete-output errors); `deepeval` achieved `separation_gap=-0.085` (`17` `thinking_truncation` errors).
 
-### Larger Archived Cross-Framework Runs
+### Archived Larger Cross-Framework Runs
+
+These historical runs were not rerun on `0.4.0rc2` and reflect earlier releases and judge settings:
 
 - **`Pooled-1800` (`nvidia/nemotron-3-ultra-550b-a55b`, 7 datasets)**: `kalibrag` Cov `100.0%`, ITT Acc `80.9%`, ROC-AUC `0.840` vs `ragas` (`99.4%` / `72.4%` / `0.752`; vs `kalibrag` `r=0.645, ρ=0.675`, raw `r=0.697, ρ=0.682`), `ragchecker` (`99.8%` / `69.1%` / `0.741`), `trulens` (`100.0%` / `61.6%` / `0.721`), `deepeval` (`98.8%` / `54.9%` / `0.569`).
 - **`Core-700` (`deepseek-v4p1-flash`, 7 datasets)**: `kalibrag` Cov `100.0%`, ITT Acc `83.4%`, ROC-AUC `0.873` vs `ragas` (`98.9%` / `72.6%` / `0.751`; vs `kalibrag` `r=0.624, ρ=0.674`, raw `r=0.699, ρ=0.678`).
 
 ### Audited Divergence & Limitations
 
-- **Abstention handling (`ragas` divergence):** Explicit abstentions on unanswerable queries score `1.0` in `kalibrag`, whereas `ragas` frequently scores them `0.0` (driving the divergence on RGB `negative_rejection` and FRAMES Arm B).
-- **Thinking-token & short-answer behavior (`deepeval` divergence):** `deepeval` incurs thinking-token truncation on reasoning models (`28.3%` err on RAGBench, `13.3%` on RGB) and frequently scores short unsupported or contradicted answers `1.0`.
+- **Abstention handling (`ragas` divergence):** Explicit abstentions on unanswerable queries score `1.0` in `kalibrag`, whereas `ragas` frequently scores them `0.0` (driving the divergence on RGB `negative_rejection` — `86.7%` vs `40.0%` — and FRAMES Arm B — `100.0%` vs `52.0%`).
+- **Thinking-token & short-answer behavior (`deepeval` divergence):** `deepeval` incurs thinking-token truncation on reasoning models (`28.3%` err on RAGBench, `16.7%` on RGB, `16.0%` on FRAMES Arm A) and frequently scores short unsupported or contradicted answers `1.0`.
 - **Hard failure modes & calibration:** `information_integration` on RGB (`53.3%` vs `ragas` `86.7%`) and multi-step FinQA arithmetic/table questions remain harder cases for strict claim decomposition. Default `strict` faithfulness is a binary-separation decision rule; use `faithfulness_mode="proportional"` for raw claim ratios or `kalibrag.core.calibration` for probability calibration.
 
 ## Documentation

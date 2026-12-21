@@ -29,6 +29,19 @@ Prompt `2.4.0` aligned `_PROOF_FAITHFULNESS_PROMPT` with `_CLAIM_VERIFICATION_PR
   - `_modal_review()` fired on only **`3/16`** swaps (`0/4` modality, `3/4` deadline, `0/4` condition, `0/4` scope/negation), showing `13/16` were caught by the generalized prompt rules alone with `0` false fails.
 - **Still open:** local Qwen3 4B re-run on prompt `2.4.0` and `@nickzoomer`'s verbatim external 16-pair set.
 
+## `0.4.0rc2` shadow benchmarks (`prompt 2.4.0`)
+
+Rerun uncached against Fireworks `accounts/fireworks/models/deepseek-v4p1-flash` (`temperature=0.0`) on the frozen `RAGBench` (`N=60`), `RGB` (`N=60`), and `FRAMES` (`N=50`, Arm A/B `N=25` each) JSONL splits using isolated Python 3.12 environments (`ragas 0.4.4`, `deepeval 4.3.7`). Full metrics and pairwise statistics are recorded in [`rc2-benchmark-results.json`](rc2-benchmark-results.json), and [`tools/render_benchmark.py`](../tools/render_benchmark.py) renders `docs/assets/kalibrag-benchmark.svg` directly from that file.
+
+| Benchmark | `kalibrag` Cov / ITT Acc / ROC-AUC / Err% | `ragas 0.4.4` Cov / ITT Acc / ROC-AUC / Err% | `deepeval 4.3.7` Cov / ITT Acc / ROC-AUC / Err% |
+|---|---|---|---|
+| **RAGBench** (`N=60`) | 98.3% / 75.0% / 0.759 / 1.7% | 90.0% / 58.3% / 0.728 / 10.0% | 71.7% / 33.3% / 0.479 / 28.3% |
+| **RGB Pooled** (`N=60`) | 100.0% / 80.0% / 0.878 / 0.0% | 98.3% / 76.7% / 0.754 / 1.7% | 83.3% / 48.3% / 0.552 / 16.7% |
+| **FRAMES Arm A** (`N=25`) | 100.0% / — / — / 0.0% | 84.0% / — / — / 16.0% | 84.0% / — / — / 16.0% |
+| **FRAMES Arm B** (`N=25`) | 100.0% / 100.0% / 1.000 / 0.0% | 96.0% / 52.0% / 0.542 / 4.0% | 96.0% / 44.0% / 0.500 / 4.0% |
+
+All errors across the 170-item matrix were reasoning-token `max_tokens` exhaustions (`kalibrag`: `1`, `ragas`: `12`, `deepeval`: `32`). `Pooled-1800` and `Core-700` were not rerun on RC2 and remain archived in `README.md`.
+
 ## BF-005 follow-up
 
 Tested the source changes after `a0d6f54` separately from the 0.4.0rc1 packages. See [ADR-015](DECISIONS.md#adr-015), [commands](TESTS-INSTRUCTIONS.md#bf-005-follow-up) and [per-case records](bf005-results.json). The first two evidence checks below use one replay of the original failure and five fresh controls. The controls include empty and unrelated contexts, factual support, contradiction and a change in modality. The prompt remains 2.2.0. Judge caching was off and KalibRAG used temperature zero.
