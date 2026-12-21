@@ -4,7 +4,7 @@
 
   <!-- Header -->
   <text x="28" y="34" fill="#eef1f2" font-family="'IBM Plex Mono', Consolas, monospace" font-size="13" font-weight="600">KALIBRAG 0.4.0rc2 · SHADOW BENCHMARKS (ITT ACCURACY %)</text>
-  <text x="28" y="53" fill="#98a2ad" font-family="'IBM Plex Mono', Consolas, monospace" font-size="10.5">Prompt 2.4.0 · DeepSeek v4p1 Flash (temp=0.0) · ragas 0.4.4 · deepeval 4.3.7</text>
+  <text x="28" y="53" fill="#98a2ad" font-family="'IBM Plex Mono', Consolas, monospace" font-size="10.5">Prompt 2.4.0 (= 0.4.0 evaluator) · DeepSeek v4p1 Flash (temp=0.0) · ragas 0.4.4 · deepeval 4.3.7</text>
 
   <!-- Legend -->
   <g transform="translate(556, 23)" font-family="'IBM Plex Mono', Consolas, monospace" font-size="10.5" fill="#cfd3d7">

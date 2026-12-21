@@ -17,6 +17,32 @@ Aggregate scores:
 Report written to report.md
 ```
 
+## Contents
+
+- [Upgrading from 0.3.9 to 0.4.0](#upgrading-from-039-to-040)
+- [Why](#why)
+- [Install](#install)
+- [Live checks](#live-checks)
+- [Shadow benchmarks](#shadow-benchmarks)
+- [Documentation](#documentation)
+- [Getting started, step by step](#getting-started-step-by-step)
+- [File formats](#file-formats)
+- [Metric reference](#metric-reference)
+- [Computing every possible metric](#computing-every-possible-metric)
+- [Report formats](#report-formats)
+- [CLI](#cli)
+- [Caching & Isolated Execution](#caching--isolated-execution)
+- [Run Storage & Historical Diffing](#run-storage--historical-diffing-kalibrag-diff)
+- [Data Handling & Privacy](#data-handling--privacy)
+- [Optional: Ragas-backed RAG evaluator](#optional-ragas-backed-rag-evaluator)
+- [Python SDK (`kalibrag.api`)](#python-sdk-kalibragapi)
+- [Statistical Calibration, Comparison Metrics, & Pytest CI Helpers](#statistical-calibration-comparison-metrics--pytest-ci-helpers)
+- [Extending kalibrag](#extending-kalibrag)
+- [Contract stability](#contract-stability)
+- [Status](#status)
+- [Contributing](#contributing)
+- [License](#license)
+
 ## Upgrading from 0.3.9 to 0.4.0
 
 - **`extraction_mode` guidance ([ADR-017](docs/DECISIONS.md#adr-017)):** `single_pass` (prompt `2.4.0`) remains the default for cost and latency (one judge call per example). Use `evaluator_config: {extraction_mode: decoupled}` for local 4B judges and accuracy-sensitive evaluations (`8/8` vs `6/8` on local Qwen3 4B). Known `single_pass` limitations on local Qwen3 4B: (1) accepted `"will"` for `"might"` (`1.0` / `SUPPORTED`) on `new_strengthening`, and (2) marked a bypassed manager-approval probe `UNGROUNDED` instead of `CONTRADICTED` (score was still `0.0`). Targeted prompt improvements and broader independent testing are scheduled for `v0.4.1`.
@@ -80,9 +106,9 @@ kalibrag run --config examples/rag_example/config.yaml --isolated
 For additional Ragas-backed RAG metrics on top of the built-in ones, see
 [Optional: Ragas-backed evaluator](#optional-ragas-backed-rag-evaluator).
 
-## Live checks (prompt `2.3.1` / `2.4.0`, verified on `0.4.0rc2`)
+## Live checks
 
-![Pass counts for the paired modal, evidence and public QA checks using prompt 2.3.1](docs/assets/kalibrag-validation.svg)
+![Pass counts for KalibRAG 0.4.0 prompt 2.4.0 and earlier prompt 2.3.1 live checks](docs/assets/kalibrag-validation.svg)
 
 | Judge and suite | Single pass | Decoupled | Ragas subset |
 |---|---:|---:|---:|
@@ -99,13 +125,13 @@ Each fraction counts cases passing every applicable check. Ragas ran on two case
 
 The `kalibrag-validation.svg` chart and the top four table rows reflect prompt 2.3.1, where three changed answers were paired with three unchanged controls. Prompt 2.4.0 (unchanged in `0.4.0`) was subsequently evaluated on an independent 16-pair unseen set (4 modality, 4 deadline, 4 dropped condition, 4 scope/negation — `16/16` swaps marked `CONTRADICTED`, `16/16` faithful controls scored `1.0`, `_modal_review()` fired on only `3/16` swaps) plus 4 separate user-supplied cases (`4/4` per mode) on Fireworks DeepSeek v4p1 Flash ([per-case JSON](docs/bf006-independent-16pair-results.json)). The [local Qwen3 4B rerun](docs/qwen-240-results.json) used six modal examples and two additional probes: `decoupled` passed **`8/8`**, while `single_pass` passed **`6/8`** (accepted “will” for “might” and marked a bypassed approval as `UNGROUNDED` instead of `CONTRADICTED`). Per [ADR-017](docs/DECISIONS.md#adr-017), `single_pass` remains the default for cost/latency, `decoupled` is recommended for local 4B judges and accuracy-sensitive evaluations, and targeted prompt improvements plus broader independent testing are scheduled for `v0.4.1`. The external tester’s original 16 pairs are deferred. [Read the evaluation notes](docs/VALIDATION_PLAN.md#bf-006-modal-checks) or [inspect the 2.3.1 per-case scores](docs/bf006-results.json).
 
-## Shadow benchmarks (verified on `0.4.0rc2`, prompt `2.4.0`)
+## Shadow benchmarks
 
-![KalibRAG 0.4.0rc2 shadow benchmark ITT accuracy comparison against ragas and deepeval](docs/assets/kalibrag-benchmark.svg)
+![KalibRAG 0.4.0 shadow benchmark ITT accuracy comparison against ragas and deepeval (measured on identical 0.4.0rc2)](docs/assets/kalibrag-benchmark.svg)
 
 Measured on `0.4.0rc2` (identical prompt `2.4.0` and evaluator code to `0.4.0`) against Fireworks `accounts/fireworks/models/deepseek-v4p1-flash` (`temperature=0.0`, uncached) using isolated Python 3.12 environments (`ragas 0.4.4`, `deepeval 4.3.7`). Results use full intent-to-treat (**ITT**) subsets unless labeled as matched completions (`Common`). Inspect the [per-dataset JSON](docs/rc2-benchmark-results.json) or regenerate the chart with `tools/render_benchmark.py`.
 
-### `0.4.0rc2` Shadow Comparison (`deepseek-v4p1-flash`, prompt `2.4.0`)
+### Prompt `2.4.0` Shadow Comparison (`deepseek-v4p1-flash`, measured on `0.4.0rc2`)
 
 | Benchmark | `kalibrag` Cov / ITT Acc@0.50 / ROC-AUC / Err% | `ragas` (`0.4.4`) Cov / ITT Acc@0.50 / ROC-AUC / Err% | `deepeval` (`4.3.7`) Cov / ITT Acc@0.50 / ROC-AUC / Err% | Pairwise (`kalibrag` vs `ragas` / `deepeval`) |
 |---|---|---|---|---|

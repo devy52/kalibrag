@@ -68,7 +68,7 @@ def render(data: dict) -> str:
         f'  <text x="28" y="34" fill="{INK}" font-family="{FONT}" font-size="13" font-weight="600">'
         f"KALIBRAG {version} · SHADOW BENCHMARKS (ITT ACCURACY %)</text>",
         f'  <text x="28" y="53" fill="{MUTED}" font-family="{FONT}" font-size="10.5">'
-        f"Prompt {prompt_ver} · DeepSeek v4p1 Flash (temp={temp}) · ragas {ragas_ver} · deepeval {deepeval_ver}</text>",
+        f"Prompt {prompt_ver} (= 0.4.0 evaluator) · DeepSeek v4p1 Flash (temp={temp}) · ragas {ragas_ver} · deepeval {deepeval_ver}</text>",
         "",
         "  <!-- Legend -->",
         f'  <g transform="translate(556, 23)" font-family="{FONT}" font-size="10.5" fill="{TEXT}">',
