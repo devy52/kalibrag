@@ -51,7 +51,7 @@ python -m pip install -c constraints.txt "dist/kalibrag-0.4.0rc2-py3-none-any.wh
 python -m pip check
 ```
 
-### TestPyPI installation after staging
+### TestPyPI installation
 
 If you are testing a pre-release build staged on **TestPyPI**, install runtime dependencies from PyPI first and then install `kalibrag` from TestPyPI with `--no-deps` (PyPA recommends avoiding `--extra-index-url` so pip does not resolve dependencies from TestPyPI):
 
@@ -91,10 +91,12 @@ For additional Ragas-backed RAG metrics on top of the built-in ones, see
 | Fireworks DeepSeek v4p1 Flash · HaluEval QA | 7/8 | 7/8 | 1/2 |
 | Fireworks DeepSeek v4p1 Flash · Independent 16-pair BF-006 (prompt 2.4.0) | 32/32 | 32/32 | Not run |
 | Fireworks DeepSeek v4p1 Flash · User 4-case BF-006 (prompt 2.4.0) | 4/4 | 4/4 | Not run |
+| Local Qwen3 4B · Modal pairs (prompt 2.4.0) | 5/6 | 6/6 | Not run |
+| Local Qwen3 4B · Deadline and approval (prompt 2.4.0) | 1/2 | 2/2 | Not run |
 
-Each fraction counts cases passing every applicable check. Ragas ran on two cases per Fireworks suite. The disputed HaluEval example asks which magazine started first, but the passage dates only one.
+Each fraction counts cases passing every applicable check. Ragas ran on two cases per 2.3.1 Fireworks suite. The disputed HaluEval example asks which magazine started first, but the passage dates only one.
 
-The `kalibrag-validation.svg` chart and the top four table rows reflect prompt 2.3.1, where three changed answers were paired with three unchanged controls. Prompt 2.4.0 was subsequently evaluated on an independent 16-pair unseen set (4 modality, 4 deadline, 4 dropped condition, 4 scope/negation — `16/16` swaps marked `CONTRADICTED`, `16/16` faithful controls scored `1.0`, `_modal_review()` fired on only `3/16` swaps) plus 4 separate user-supplied cases (`4/4` per mode) on Fireworks DeepSeek v4p1 Flash ([per-case JSON](docs/bf006-independent-16pair-results.json)). Local Qwen3 4B on prompt 2.4.0 and `@nickzoomer`'s verbatim external 16-pair set remain open. [Read the evaluation notes](docs/VALIDATION_PLAN.md#bf-006-modal-checks) or [inspect the 2.3.1 per-case scores](docs/bf006-results.json).
+The `kalibrag-validation.svg` chart and the top four table rows reflect prompt 2.3.1, where three changed answers were paired with three unchanged controls. Prompt 2.4.0 was subsequently evaluated on an independent 16-pair unseen set (4 modality, 4 deadline, 4 dropped condition, 4 scope/negation — `16/16` swaps marked `CONTRADICTED`, `16/16` faithful controls scored `1.0`, `_modal_review()` fired on only `3/16` swaps) plus 4 separate user-supplied cases (`4/4` per mode) on Fireworks DeepSeek v4p1 Flash ([per-case JSON](docs/bf006-independent-16pair-results.json)). The [local Qwen3 4B rerun](docs/qwen-240-results.json) used six modal examples and two additional probes. Single-pass accepted “will” for “might” and marked a bypassed approval as ungrounded instead of contradicted. Decoupled passed all eight. The external tester’s original 16 pairs are deferred. [Read the evaluation notes](docs/VALIDATION_PLAN.md#bf-006-modal-checks) or [inspect the 2.3.1 per-case scores](docs/bf006-results.json).
 
 ## Shadow benchmarks for 0.4.0rc2
 
@@ -671,6 +673,13 @@ evaluator_config:
 
 ## Report formats
 
+For conceptual labels such as `owner`, supply `metadata.expected_point_checks`.
+With only `expected_points`, the Markdown reporter looks for the label's words.
+It can miss a named person when the answer never uses the word “owner”.
+Map each point to text from the answer and the corresponding proof claim.
+Use null for a missing excerpt or claim. Convert numeric claim references to
+claim text and include the verdict for a contradicted or ungrounded claim.
+
 The CLI's terminal output is always short — aggregate scores and the report
 path, nothing else. The report **file** is the full write-up:
 
@@ -937,9 +946,11 @@ There is no frozen 1.x compatibility promise yet.
 
 ## Status
 
-**Local release candidate 0.4.0rc2** — [503 tests passed with zero skips](docs/VALIDATION_PLAN.md#bf-006-modal-checks)
-on Windows with Python 3.12.14. External beta verification and the cross-platform
-matrix remain pending. RC2 has not been published.
+**[0.4.0rc2 is available on TestPyPI](https://test.pypi.org/project/kalibrag/0.4.0rc2/)**.
+The [published wheel passed 504 tests with zero skips](docs/VALIDATION_PLAN.md#testpypi-rc2-verification)
+on Windows with Python 3.12.14. All [13 smoke jobs](https://github.com/devy52/kalibrag/actions/runs/50759553362)
+passed, covering Windows, Ubuntu and macOS on Python 3.10–3.13 plus framework integration.
+External beta confirmation is deferred. Stable 0.4.0 has not been released.
 
 KalibRAG includes six evaluation tracks (`rag`, `graph`,
 `retrieval`, `text_similarity`, `generic`, plus optional `ragas`), three

@@ -6,6 +6,19 @@
 
 This document defines the automated verification, critical edge-case coverage, cross-framework comparison diagnostics, and pre-publish packaging/security checks for `kalibrag`.
 
+## TestPyPI RC2 verification
+
+The [publication](https://github.com/devy52/kalibrag/actions/runs/50759065194) and all 13 [smoke jobs](https://github.com/devy52/kalibrag/actions/runs/50759553362) succeeded. The installed TestPyPI 0.4.0rc2 wheel reported prompt 2.4.0. Running the published source distribution's tests against this wheel with importlib isolation on Windows Python 3.12.14 gave **504 passed, zero skipped**. The earlier 503-test result below belongs to an earlier local build with the same version.
+
+Both downloads matched the TestPyPI SHA-256 values. Local dist files differ in raw bytes. Comparison after normalizing line endings found equivalent payloads apart from the wheel's generated RECORD file.
+
+| Published artifact | SHA-256 |
+|---|---|
+| Wheel | `fcebbac22796379851aada25d173d0fdee4e23115ced0d76e765f37226b2d3ba` |
+| Source | `3a0cffa5deb4a2153c9d87055e3a38fea5bf5dae37503d9bfc0855cf2a33ac66` |
+
+**Owner-pairs replay** — Reproduced [issue 2](https://github.com/devy52/kalibrag/issues/2) with the [pinned m01 handoff](https://github.com/shizhen-yi/before-you-act/tree/d1a35757aa06bfc26ccc3f535d56d37b63f67385/eval/owner-pairs) and the recorded judge. Label-only metadata marked every owner omitted in both strict and proportional modes. Mapping the supplied one-based indices to claim text and verdict in `expected_point_checks` yielded the five expected statuses in both modes (10/10). These are maintainer checks. External confirmation remains deferred.
+
 ## BF-006 modal checks
 
 Local Qwen3 4B passed 6/6 in single-pass mode and 6/6 in decoupled mode with prompt 2.3.1. Each mode rejected the three changes and accepted all three matched controls. Only the modal set ran locally in this trial.
@@ -27,7 +40,8 @@ Prompt `2.4.0` aligned `_PROOF_FAITHFULNESS_PROMPT` with `_CLAIM_VERIFICATION_PR
   - `single_pass`: **`16/16`** swaps caught as `CONTRADICTED` (`faithfulness < 0.5`), **`16/16`** faithful controls at `1.0` (`36` calls, `67,593` tokens, `$0.0360`).
   - `decoupled`: **`16/16`** swaps caught as `CONTRADICTED` (`faithfulness < 0.5`), **`16/16`** faithful controls at `1.0` (`72` calls, `71,981` tokens, `$0.0580`).
   - `_modal_review()` fired on only **`3/16`** swaps (`0/4` modality, `3/4` deadline, `0/4` condition, `0/4` scope/negation), showing `13/16` were caught by the generalized prompt rules alone with `0` false fails.
-- **Still open:** local Qwen3 4B re-run on prompt `2.4.0` and `@nickzoomer`'s verbatim external 16-pair set.
+- **Local Qwen3 4B** — [Published-wheel results](qwen-240-results.json) use the six runnable modal controls plus two separate deadline and approval probes. Single-pass passed 5/6 modal checks and 1/2 additional checks. It incorrectly accepted “will” where the panel “might” request an interview. Decoupled passed 6/6 and 2/2. The independent Fireworks JSON records outcomes without input text. This local run covers a different set. The contributor's original pairs are deferred.
+- **Verdict detail** — Both modes assigned zero faithfulness to both additional probes. Both called the deadline change contradicted. For automatic access where manager approval is required, single-pass returned `UNGROUNDED` and decoupled returned `CONTRADICTED`. Only the latter matched the expected verdict. Keep this diagnostic miss visible even though the binary score was correct.
 
 ## `0.4.0rc2` shadow benchmarks (`prompt 2.4.0`)
 

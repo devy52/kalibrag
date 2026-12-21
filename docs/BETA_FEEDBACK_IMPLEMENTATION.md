@@ -35,7 +35,7 @@ flowchart LR
 | **`v0.3.9`** | Phases 4 & 5 | `RunStore` header `judge_config`, concurrency/cache recovery, provider resilience, security/privacy audit, DX/docs/examples | `BF-008` | `done` | `v0.3.9` git tag (TestPyPI deferred) |
 | **`0.4.0rc1`** | Local candidate | A01–A22, compatibility review and package verification | Includes BF-005 after the 0.3.9 tag | `done` | Local only |
 | **`0.4.0rc2`** | TestPyPI RC2 | BF-005/BF-006 prompt `2.4.0`, RC2 shadow benchmarks (`ragas 0.4.4` / `deepeval 4.3.7`), README/SVG refresh, TestPyPI publish & 12-cell matrix | [Verification](VALIDATION_PLAN.md#040rc2-shadow-benchmarks-prompt-240) | `done` | TestPyPI `0.4.0rc2` ([publish `50759065194`](https://github.com/devy52/kalibrag/actions/runs/50759065194)); 13/13 smoke matrix ([`50759553362`](https://github.com/devy52/kalibrag/actions/runs/50759553362)) |
-| **`v0.4.0`** | Phase 6 | Local Qwen3 4B on `2.4.0`, external 16-pair fixture, external beta sign-off, migration notes, SHA-256 provenance manifest | All shipped `BF-*` verified | `in_progress` | Pending external beta sign-off (`0.4.0rc2` matrix passed) |
+| **`v0.4.0`** | Phase 6 | Local verification, migration notes and SHA-256 provenance | RC2 matrix passed | `in_progress` | External fixtures and sign-off deferred |
 | **Post-`v0.4.0`** | Backlog | Deferred net-new metrics / low-urgency enhancements | `BF-007`, `BF-009`, `BF-010` | `deferred` | — |
 
 ---
@@ -209,17 +209,18 @@ The [migration notes](../README.md#upgrading-from-039-to-the-local-040rc2-candid
 - [x] Run [fresh Fireworks controls](VALIDATION_PLAN.md#local-040rc1-verification) using unchanged prompt 2.2.0. Single pass passed 8/8, decoupled 7/8 on full checks, Ragas 2/2.
 - [x] Resolve the BF-005 follow-up in source after rc1. [ADR-015](DECISIONS.md#adr-015) separates incidental context from abstention evidence. [Validation](VALIDATION_PLAN.md#bf-005-follow-up) records the original failure, the Fireworks rerun, public QA pairs and the local Qwen 4B check.
 - [x] Isolate the BF-006 verification miss, compare the pilot and targeted prompts, and record [RC2 results](VALIDATION_PLAN.md#bf-006-modal-checks).
-- [ ] Verify the external tester's 16 pairs when available. The six-case smoke suite covers a narrower set of modal changes.
+- [x] Run the published 2.4.0 prompt with Qwen3 4B on the six modal examples plus separate deadline and approval probes. [Recorded outcomes](qwen-240-results.json) include the single-pass approval verdict miss.
+- [ ] Later phase when received — verify the external tester's 16 pairs and the separate omission script.
 
 ### `v0.4.0` — Phase 6: Release Engineering & External Beta Milestone
 
 - **Goal**: Gate the `v0.4.0` product-readiness release on verified cross-platform evidence, external testing, and clean provenance. (No new feature work.)
 - **Tasks**:
   - [x] Run local security/packaging suite on `v0.3.9` (`bandit -r kalibrag -ll`: `0 Medium/High`, `7 Low`; `pip-audit -r requirements.txt`: `No known vulnerabilities found`; `twine check --strict dist/*`: `PASSED`; `check-wheel-contents dist/kalibrag-0.3.9-py3-none-any.whl`: `OK`; `ruff check kalibrag tests` with `[tool.ruff.lint] select = ["E9", "F63", "F7", "F82", "F401", "F841"]`: **`All checks passed!`**; `pytest -q`: **`427 passed, 6 skipped in 24.57s`**).
-  - [ ] Run 12-cell cross-OS (Windows, Ubuntu, macOS) × Python 3.10–3.13 TestPyPI smoke workflow (`.github/workflows/testpypi-smoke.yml`).
+  - [x] [TestPyPI smoke workflow](https://github.com/devy52/kalibrag/actions/runs/50759553362) passed 12 installation cells and the real-framework integration job.
   - [x] Complete live Layer 3 calibration on `fireworks_ai/accounts/fireworks/models/deepseek-v4p1-flash` (`temperature=0.0`, 10 cases × 2 modes): `single_pass` **`8/10`** (`10` calls, `16,843` tokens, `$0.0094`), `decoupled` initial **`9/10`** (`20` calls, `18,297` tokens, `$0.0150`) — surfaced real bug on `BF-005` (`empty_abstention`) in `decoupled` mode.
   - [x] Fixed `BF-005` `decoupled` abstention handling (`_ABSTENTION_CLAIM_MARKERS` in `litellm_judge.py` + meta-abstention rule in `_CLAIM_VERIFICATION_PROMPT` in `rag.py` + offline regression test). Live re-verification of `BF005_empty_abstention` (`decoupled`): **`faithfulness=1.0`, `ungrounded_rate=0.0`, `evidence_quote=None`** (`2` calls, `1,876` tokens, `$0.0015`) — bringing effective `decoupled` score to **`10/10`** (with no false fails on faithful control).
-  - [ ] External beta re-test across shipped `BF-*` scenarios and 12-cell TestPyPI smoke matrix remain pending (do not count maintainer testing as external validation).
+  - [ ] External beta confirmation is deferred until contributors respond. The [maintainer replay](VALIDATION_PLAN.md#testpypi-rc2-verification) is tracked separately.
   - [ ] Produce final `v0.4.0` migration notes, security/reliability summary, SHA-256 artifact manifest, provenance record (with live CI + TestPyPI run URLs), and readiness report.
   - [ ] Cut `v0.4.0` release on PyPI only after all P0 items and release checks pass.
 - **Status**: `in_progress` — local baseline recorded. Local audit repairs are in the working tree. Candidate verification and external gates remain open.
@@ -249,7 +250,7 @@ Run on each bump (`v0.3.7`, `v0.3.8`, `v0.3.9`, `v0.4.0`), matching [TASKS.md](T
 
 ---
 
-## `v0.4.0` Release Readiness Tracker (`0/15`)
+## `v0.4.0` Release Readiness Tracker (`2/15`)
 
 - [ ] All threshold and metric correctness issues resolved
 - [ ] No known metric inflation or misleading pass/fail behavior
@@ -261,8 +262,8 @@ Run on each bump (`v0.3.7`, `v0.3.8`, `v0.3.9`, `v0.4.0`), matching [TASKS.md](T
 - [ ] Provider failure and retry behavior tested
 - [ ] Security and privacy audit completed
 - [ ] Documentation and runnable examples completed
-- [ ] Windows, Ubuntu and macOS installation verified
-- [ ] Python 3.10–3.13 compatibility verified
+- [x] Windows, Ubuntu and macOS installation verified
+- [x] Python 3.10–3.13 installation smoke checks passed
 - [ ] TestPyPI artifacts independently verified
 - [ ] External developer beta completed
 - [ ] Clean source-to-artifact provenance established
