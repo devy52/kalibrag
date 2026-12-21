@@ -83,9 +83,16 @@ For additional Ragas-backed RAG metrics on top of the built-in ones, see
 
 ![Pass counts for the paired modal, evidence and public QA checks using prompt 2.3.1](docs/assets/kalibrag-validation.svg)
 
-On Fireworks DeepSeek v4p1 Flash, both evaluation modes passed **6/6 modal checks** and **6/6 evidence checks**. Each agreed with **7/8 HaluEval QA labels**. The disputed example asks which magazine started first, but the passage dates only one. Ragas checked two cases per suite and matched 2/2, 2/2 and 1/2 respectively.
+| Judge and suite | Single pass | Decoupled | Ragas subset |
+|---|---:|---:|---:|
+| Fireworks DeepSeek v4p1 Flash · Modal pairs | 6/6 | 6/6 | 2/2 |
+| Local Qwen3 4B · Modal pairs | 6/6 | 6/6 | Not run |
+| Fireworks DeepSeek v4p1 Flash · Evidence | 6/6 | 6/6 | 2/2 |
+| Fireworks DeepSeek v4p1 Flash · HaluEval QA | 7/8 | 7/8 | 1/2 |
 
-Local Qwen3 4B passed **6/6 modal checks in both modes**. The suite pairs three changed answers with three unchanged controls. These small sets were reused during development. [Read the evaluation notes](docs/VALIDATION_PLAN.md#bf-006-modal-checks) or [inspect the per-case scores](docs/bf006-results.json).
+Each fraction counts cases passing every applicable check. Ragas ran on two cases per Fireworks suite. The disputed HaluEval example asks which magazine started first, but the passage dates only one.
+
+The modal suite pairs three changed answers with three unchanged controls. For example, a passage says passengers **may** receive a voucher and the answer says they **will**. Prompt 2.3.1 highlights specific verb changes when the remaining words match. We reused these examples during development. Unseen paraphrases, changed deadlines and dropped conditions still need independent testing. [Read the evaluation notes](docs/VALIDATION_PLAN.md#bf-006-modal-checks) or [inspect the per-case scores](docs/bf006-results.json).
 
 ## Archived benchmarks and shadow comparison
 
@@ -93,7 +100,7 @@ Local Qwen3 4B passed **6/6 modal checks in both modes**. The suite pairs three 
 
 These historical runs used earlier releases and judge settings. Their scores describe the original datasets and have not been remeasured for the current candidate. Results use full intent-to-treat (**ITT**) subsets unless labeled as matched completions (`Common`).
 
-### Live `v0.3.4` Self-Audit & Shadow Comparison (`deepseek-v4p1-flash`)
+### Archived `v0.3.4` Self-Audit & Shadow Comparison (`deepseek-v4p1-flash`)
 
 Evaluated with Fireworks `accounts/fireworks/models/deepseek-v4p1-flash` (`temperature=0.0`, `max_tokens=8192 -> 16384` auto-escalation for `kalibrag`, fixed defaults inside `ragas` and `deepeval` v2):
 
@@ -826,15 +833,11 @@ via `evaluator_config`, pointed at any OpenAI-compatible endpoint — see
 This is the real tradeoff of using ragas's metrics instead of kalibrag's own:
 less provider-agnostic, in exchange for peer-reviewed metric implementations.
 
-**Known current upstream issue (as of ragas 0.4.3):** a fresh `pip install
-ragas` pulls in the latest `langchain-community`, which has removed a module
-ragas still imports unconditionally — this breaks *all* of ragas on import,
-regardless of which provider you use. kalibrag's `ragas` extra pins
-`langchain-community<0.4` to work around it. If you see a `ModuleNotFoundError`
-mentioning `langchain_community.chat_models.vertexai` anyway, you've got an
-unpinned ragas install elsewhere in your environment — check
-[ragas's GitHub](https://github.com/vibrantlabsai/ragas) for a fix before
-assuming it's kalibrag's bug.
+**Tested RC2 dependencies** — On Windows with Python 3.12, all eight Ragas
+tests passed with `ragas==0.4.4` and `langchain-community==0.3.31`.
+Use the [constrained installation](#local-release-candidate) to reproduce this
+combination. If an import fails, check the installed versions with
+`python -m pip show ragas langchain-community` and run `python -m pip check`.
 
 ## Python SDK (`kalibrag.api`)
 
@@ -929,7 +932,11 @@ There is no frozen 1.x compatibility promise yet.
 
 ## Status
 
-Active (`v0.3.5` developer preview) — six built-in evaluation tracks (`rag`, `graph`,
+**Local release candidate 0.4.0rc2** — [503 tests passed with zero skips](docs/VALIDATION_PLAN.md#bf-006-modal-checks)
+on Windows with Python 3.12.14. External beta verification and the cross-platform
+matrix remain pending. RC2 has not been published.
+
+KalibRAG includes six evaluation tracks (`rag`, `graph`,
 `retrieval`, `text_similarity`, `generic`, plus optional `ragas`), three
 built-in adapters (`static`, `http`, `callable`), `EnsembleJudge`,
 separate judge-usage metering, standalone statistical calibration/PPI,
