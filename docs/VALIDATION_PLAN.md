@@ -6,6 +6,18 @@
 
 This document defines the automated verification, critical edge-case coverage, cross-framework comparison diagnostics, and pre-publish packaging/security checks for `kalibrag`.
 
+## BF-006 modal checks
+
+Local Qwen3 4B passed 6/6 in single-pass mode and 6/6 in decoupled mode with prompt 2.3.1. Each mode rejected the three changes and accepted all three matched controls. Only the modal set ran locally in this trial.
+
+Local 0.4.0rc2 builds on `2be520f`. The [live records](bf006-results.json) preserve both trials. The evaluations ran on the working source before the version bump, so the raw package field reads 0.4.0rc1. [ADR-016](DECISIONS.md#adr-016) describes the comparison. Windows Python 3.12.14 passed 503 tests with no skips. All eight Ragas tests passed separately and all 133 packages passed dependency checks. Ruff, Pyright and the medium/high Bandit check passed.
+
+The six modal examples pair three substitutions (may to will, might to will and must to should) with unchanged answers. With the general instruction in 2.3.0, Fireworks passed 6/6 per mode and local Qwen passed 3/6 single-pass and 5/6 decoupled. Prompt 2.3.1 instead highlights only the differing verb in an otherwise matching statement. The new chart reports this second trial. We reused the same examples, so these are regression checks. They cannot establish accuracy on unseen data.
+
+Fireworks used DeepSeek v4p1 Flash, and the CPU run used the same local Qwen3 4B Q4_K_M setup as the BF-005 checks. Ragas 0.4.4 ran via Fireworks on two examples per suite. The public QA set retained the original labels, including the incomplete date comparison discussed below. See [reproduction steps](TESTS-INSTRUCTIONS.md#ragas-and-live-fireworks-checks).
+
+Final Fireworks checks passed 6/6 per mode on both the modal and evidence sets. HaluEval agreement was 7/8 in each mode. The general reminder trial had 7/8 and 6/8 respectively. Ragas matched 2/2 modal, 2/2 evidence and 1/2 QA in both trials. The QA commands exited nonzero. Metered Fireworks estimates excluding Ragas were $0.0518061 for the pilot and $0.0522744 for the final run.
+
 ## BF-005 follow-up
 
 Tested the source changes after `a0d6f54` separately from the 0.4.0rc1 packages. See [ADR-015](DECISIONS.md#adr-015), [commands](TESTS-INSTRUCTIONS.md#bf-005-follow-up) and [per-case records](bf005-results.json). The first two evidence checks below use one replay of the original failure and five fresh controls. The controls include empty and unrelated contexts, factual support, contradiction and a change in modality. The prompt remains 2.2.0. Judge caching was off and KalibRAG used temperature zero.

@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="336" viewBox="0 0 840 336" role="img" aria-labelledby="title desc">
+<title id="title">KalibRAG live checks by judge and evaluation mode</title>
+<desc id="desc">Bars show the fraction of examples passing every check. Ragas uses a separate two-example subset per suite.</desc>
+<rect width="840" height="336" rx="14" fill="#0b0d10"/>
+<rect x=".5" y=".5" width="839" height="335" rx="13.5" fill="none" stroke="#25292e"/>
+<g font-family="'IBM Plex Mono', Consolas, monospace">
+<text x="28" y="33" font-size="15" fill="#eef1f2">KALIBRAG  ·  LIVE CHECKS  /  PROMPT 2.3.1</text>
+<text x="28" y="55" font-size="13" fill="#a5aeb7">Cases passing every check in each suite</text>
+<rect x="548" y="22" width="11" height="11" rx="2" fill="#4fd1c5"/>
+<text x="565" y="33" font-size="13" fill="#eef1f2">Single pass</text>
+<rect x="693" y="22" width="11" height="11" rx="2" fill="#e0a344"/>
+<text x="710" y="33" font-size="13" fill="#eef1f2">Decoupled</text>
+<path d="M220 76v196" stroke="#343940" stroke-dasharray="3 4"/>
+<text x="210" y="289" font-size="11" fill="#a5aeb7">0%</text>
+<path d="M350 76v196" stroke="#343940" stroke-dasharray="3 4"/>
+<text x="340" y="289" font-size="11" fill="#a5aeb7">25%</text>
+<path d="M480 76v196" stroke="#343940" stroke-dasharray="3 4"/>
+<text x="470" y="289" font-size="11" fill="#a5aeb7">50%</text>
+<path d="M610 76v196" stroke="#343940" stroke-dasharray="3 4"/>
+<text x="600" y="289" font-size="11" fill="#a5aeb7">75%</text>
+<path d="M740 76v196" stroke="#343940" stroke-dasharray="3 4"/>
+<text x="730" y="289" font-size="11" fill="#a5aeb7">100%</text>
+<text x="28" y="93" font-size="14" fill="#eef1f2">Modal pairs</text>
+<text x="28" y="111" font-size="12" fill="#a5aeb7">DeepSeek Flash</text>
+<rect x="220" y="80" width="520" height="12" rx="2" fill="#4fd1c5"/>
+<text x="749" y="91" font-size="13" fill="#4fd1c5">6/6</text>
+<rect x="220" y="98" width="520" height="12" rx="2" fill="#e0a344"/>
+<text x="749" y="109" font-size="13" fill="#e0a344">6/6</text>
+<text x="28" y="143" font-size="14" fill="#eef1f2">Modal pairs</text>
+<text x="28" y="161" font-size="12" fill="#a5aeb7">Local Qwen3 4B</text>
+<rect x="220" y="130" width="520" height="12" rx="2" fill="#4fd1c5"/>
+<text x="749" y="141" font-size="13" fill="#4fd1c5">6/6</text>
+<rect x="220" y="148" width="520" height="12" rx="2" fill="#e0a344"/>
+<text x="749" y="159" font-size="13" fill="#e0a344">6/6</text>
+<text x="28" y="193" font-size="14" fill="#eef1f2">Evidence</text>
+<text x="28" y="211" font-size="12" fill="#a5aeb7">DeepSeek Flash</text>
+<rect x="220" y="180" width="520" height="12" rx="2" fill="#4fd1c5"/>
+<text x="749" y="191" font-size="13" fill="#4fd1c5">6/6</text>
+<rect x="220" y="198" width="520" height="12" rx="2" fill="#e0a344"/>
+<text x="749" y="209" font-size="13" fill="#e0a344">6/6</text>
+<text x="28" y="243" font-size="14" fill="#eef1f2">HaluEval QA</text>
+<text x="28" y="261" font-size="12" fill="#a5aeb7">DeepSeek Flash</text>
+<rect x="220" y="230" width="455" height="12" rx="2" fill="#4fd1c5"/>
+<text x="684" y="241" font-size="13" fill="#4fd1c5">7/8</text>
+<rect x="220" y="248" width="455" height="12" rx="2" fill="#e0a344"/>
+<text x="684" y="259" font-size="13" fill="#e0a344">7/8</text>
+<text x="28" y="317" font-size="12" fill="#a5aeb7">Ragas on Fireworks  ·  Smaller subsets  /  modal 2/2  ·  evidence 2/2  ·  HaluEval 1/2</text>
+</g>
+</svg>

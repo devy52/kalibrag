@@ -20,8 +20,31 @@ from kalibrag.contracts.evaluator import BaseEvaluator
 from kalibrag.contracts.judge_backend import BaseJudgeBackend
 
 
-PROOF_PROMPT_VERSION = "2.2.0"
+PROOF_PROMPT_VERSION = "2.3.1"
 VALID_EXTRACTION_MODES = ("single_pass", "decoupled")
+
+
+def _modal_review(context: str, claim: str) -> str:
+    """Highlight a single changed modal in otherwise identical statements."""
+    source = context.strip().rstrip(".").split()
+    target = claim.strip().rstrip(".").split()
+    if len(source) != len(target) or len(source) < 3 or "---" in source:
+        return ""
+    changes = [(a, b) for a, b in zip(source, target) if a != b]
+    if len(changes) != 1:
+        return ""
+    before, after = changes[0]
+    if (before, after) not in {
+        ("may", "will"), ("might", "will"), ("may", "must"),
+        ("must", "should"), ("should", "must"),
+    }:
+        return ""
+    return (
+        f'\n\nModality check: Context says "{before}", the claim says "{after}". '
+        'Keep the exact claim wording. Possibility is not certainty, and advice is '
+        'not obligation. If these verbs govern the same action, this change MUST be '
+        'graded "CONTRADICTED", with score 0. Quote the original Context. Return JSON only.'
+    )
 
 _CLAIM_EXTRACTION_PROMPT = """You are extracting atomic factual claims strictly from the Answer below.
 Use the Question ONLY to resolve pronouns or ellipsis — do NOT add facts from the Question that the Answer did not state.
@@ -597,6 +620,22 @@ def classify_rag_failure_mode(
     return "healthy"
 
 
+def _single_pass_prompt(question: str, context: str, answer: str) -> str:
+    prompt = _PROOF_FAITHFULNESS_PROMPT.format(question=question, context=context, answer=answer)
+    return prompt + _modal_review(context, answer)
+
+
+def _verification_prompt(question: str, context: str, locked: list[dict[str, str]]) -> str:
+    prompt = _CLAIM_VERIFICATION_PROMPT.format(
+        question=question,
+        context=context,
+        claims_json=json.dumps(locked, ensure_ascii=False, indent=2),
+    )
+    if len(locked) == 1:
+        prompt += _modal_review(context, locked[0]["claim"])
+    return prompt
+
+
 def _locked_claims(extraction: dict[str, Any]) -> list[dict[str, str]]:
     claims = extraction.get("claims", [])
     if not isinstance(claims, list) or extraction.get("salvaged_from_truncated_json"):
@@ -1047,29 +1086,17 @@ class RagEvaluator(BaseEvaluator):
                 _, extract_proof = self.judge.score_with_proof(extract_prompt)
                 locked_claims = _locked_claims(extract_proof)
                 if locked_claims:
-                    verify_prompt = _CLAIM_VERIFICATION_PROMPT.format(
-                        question=example_input,
-                        context=context_text,
-                        claims_json=json.dumps(locked_claims, ensure_ascii=False, indent=2),
-                    )
+                    verify_prompt = _verification_prompt(example_input, context_text, locked_claims)
                     faithfulness, proof = self.judge.score_with_proof(verify_prompt)
                     _validate_verification(locked_claims, proof)
                     proof["extraction_mode"] = "decoupled"
                 else:
-                    faithfulness_prompt = _PROOF_FAITHFULNESS_PROMPT.format(
-                        question=example_input,
-                        context=context_text,
-                        answer=output,
-                    )
+                    faithfulness_prompt = _single_pass_prompt(example_input, context_text, output)
                     faithfulness, proof = self.judge.score_with_proof(faithfulness_prompt)
                     if isinstance(proof, dict):
                         proof["extraction_fallback"] = "single_pass"
             else:
-                faithfulness_prompt = _PROOF_FAITHFULNESS_PROMPT.format(
-                    question=example_input,
-                    context=context_text,
-                    answer=output,
-                )
+                faithfulness_prompt = _single_pass_prompt(example_input, context_text, output)
                 faithfulness, proof = self.judge.score_with_proof(faithfulness_prompt)
             contradiction_rate, ungrounded_rate, resolved_faithfulness = (
                 self._postprocess_faithfulness(
@@ -1154,29 +1181,17 @@ class RagEvaluator(BaseEvaluator):
                 _, extract_proof = await self.judge.ascore_with_proof(extract_prompt)
                 locked_claims = _locked_claims(extract_proof)
                 if locked_claims:
-                    verify_prompt = _CLAIM_VERIFICATION_PROMPT.format(
-                        question=example_input,
-                        context=context_text,
-                        claims_json=json.dumps(locked_claims, ensure_ascii=False, indent=2),
-                    )
+                    verify_prompt = _verification_prompt(example_input, context_text, locked_claims)
                     faithfulness, proof = await self.judge.ascore_with_proof(verify_prompt)
                     _validate_verification(locked_claims, proof)
                     proof["extraction_mode"] = "decoupled"
                 else:
-                    faithfulness_prompt = _PROOF_FAITHFULNESS_PROMPT.format(
-                        question=example_input,
-                        context=context_text,
-                        answer=output,
-                    )
+                    faithfulness_prompt = _single_pass_prompt(example_input, context_text, output)
                     faithfulness, proof = await self.judge.ascore_with_proof(faithfulness_prompt)
                     if isinstance(proof, dict):
                         proof["extraction_fallback"] = "single_pass"
             else:
-                faithfulness_prompt = _PROOF_FAITHFULNESS_PROMPT.format(
-                    question=example_input,
-                    context=context_text,
-                    answer=output,
-                )
+                faithfulness_prompt = _single_pass_prompt(example_input, context_text, output)
                 faithfulness, proof = await self.judge.ascore_with_proof(faithfulness_prompt)
             contradiction_rate, ungrounded_rate, resolved_faithfulness = (
                 self._postprocess_faithfulness(

@@ -3,8 +3,8 @@
   <rect x="0.5" y="0.5" width="839" height="309" rx="13.5" fill="none" stroke="rgba(255,255,255,0.08)"/>
 
   <!-- Header -->
-  <text x="28" y="34" fill="#eef1f2" font-family="'IBM Plex Mono', Consolas, monospace" font-size="13" font-weight="600">KALIBRAG v0.3.4–v0.3.6 · SHADOW BENCHMARK (ITT ACCURACY %)</text>
-  <text x="28" y="53" fill="#868d95" font-family="'IBM Plex Mono', Consolas, monospace" font-size="10.5">Observed runs vs. ragas &amp; deepeval (100% completion rate across all kalibrag runs; 0% runtime errors)</text>
+  <text x="28" y="34" fill="#eef1f2" font-family="'IBM Plex Mono', Consolas, monospace" font-size="13" font-weight="600">KALIBRAG · ARCHIVED BENCHMARKS (ITT ACCURACY %)</text>
+  <text x="28" y="53" fill="#98a2ad" font-family="'IBM Plex Mono', Consolas, monospace" font-size="10.5">v0.3.4–v0.3.6 · Original runs with different judges and datasets</text>
 
   <!-- Legend -->
   <g transform="translate(556, 23)" font-family="'IBM Plex Mono', Consolas, monospace" font-size="10.5" fill="#cfd3d7">

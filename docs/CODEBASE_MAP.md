@@ -22,7 +22,7 @@ kalibrag/
 │       ├── stale-needs-repro.yml       # Auto-warns (7d) and closes (14d) issues labeled `needs-repro`
 │       └── testpypi-smoke.yml          # Cross-OS (Ubuntu/Windows/macOS x Python 3.10–3.13) & real-framework TestPyPI smoke matrix
 ├── SECURITY.md                         # Private vulnerability disclosure policy & public issue redaction rules
-├── pyproject.toml                      # Package metadata (local candidate `kalibrag 0.4.0rc1`), dependencies, `[audit]`/`[dev]`/`[ragas]`/`[text-metrics]` extras, pytest config
+├── pyproject.toml                      # Package metadata (local candidate `kalibrag 0.4.0rc2`), dependencies, `[audit]`/`[dev]`/`[ragas]`/`[text-metrics]` extras, pytest config
 ├── constraints.txt                     # Python 3.12 dev, Ragas and text metric constraints
 ├── requirements-benchmarks.txt         # Separate comparison dependencies
 ├── MANIFEST.in                         # Sdist packaging manifest (tests, fixtures, example assets)
@@ -84,6 +84,8 @@ kalibrag/
 ```
 
 ## Live verification
+
+[BF-006 cases](bf006-results.json) record both prompt trials. [render_validation.py](../tools/render_validation.py) generates the live score chart from the final trial. [render-demo.ps1](../tools/render-demo.ps1) generates the terminal animation using the installed CLI and the bundled recorded example.
 
 [examples/fireworks_eval.py](../examples/fireworks_eval.py) runs the opt-in synthetic Fireworks and Ragas checks. [fireworks-results.json](fireworks-results.json) records the development run, including the pre-revision results. [fireworks-rc1-results.json](fireworks-rc1-results.json) contains the separate eight-case candidate evaluation and diagnostic replay.
 

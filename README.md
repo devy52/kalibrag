@@ -5,17 +5,21 @@
 A reusable evaluation framework for RAG, agentic, and LLM systems. Write one
 adapter and one dataset per project instead of a new eval suite every time.
 
-```bash
-$ kalibrag run --config config.yaml
+From the repository root, replay the three recorded examples without an API key. These scores verify the fixture and CLI.
+
+```console
+$ kalibrag run --config examples/rag_example/config.yaml --isolated
 Aggregate scores:
-  faithfulness: 0.31
-  context_precision: 0.70
-  answer_relevancy: 0.43
+  latency_ms: 0.0ms
+  faithfulness: 1.000
+  context_precision: 1.000
+  answer_relevancy: 1.000
 Report written to report.md
 ```
 
-## Upgrading from 0.3.9 to the local 0.4.0rc1 candidate
+## Upgrading from 0.3.9 to the local 0.4.0rc2 candidate
 
+- Since rc1, standalone abstentions can retain incidental retrieved text in `context_quote` while `evidence_quote` stays null. Prompt 2.3.1 highlights specific modal changes when the rest of the statement matches. Rerun affected baselines.
 - Cache schema v3 ignores older entries. Expect fresh judge calls on first use. Existing files stay on disk.
 - In decoupled mode each locked claim requires one matching verdict. Incomplete verification follows `on_error`. Inspect errors before relying on aggregates. Re-run with `--no-cache` if the provider returned an invalid cached proof.
 - Empty retrieval with known relevant documents now earns zero precision and NDCG. Missing ground truth remains unscored. Compare updated results against a rerun baseline.
@@ -43,7 +47,7 @@ pip install kalibrag
 Install the candidate from a checkout containing the locally built wheel. The Ragas and text extras are included in this verification profile for Python 3.12.
 
 ```bash
-python -m pip install -c constraints.txt "dist/kalibrag-0.4.0rc1-py3-none-any.whl[ragas,text-metrics]"
+python -m pip install -c constraints.txt "dist/kalibrag-0.4.0rc2-py3-none-any.whl[ragas,text-metrics]"
 python -m pip check
 ```
 
@@ -56,9 +60,9 @@ python -m venv .venv
 # Windows PowerShell: .venv\Scripts\Activate.ps1
 # macOS/Linux:        source .venv/bin/activate
 python -m pip install "pydantic>=2,<3" "pyyaml>=6,<7" "litellm>=1,<2" "python-dotenv>=1,<2"
-python -m pip install --index-url https://test.pypi.org/simple/ --no-deps kalibrag==0.4.0rc1
+python -m pip install --index-url https://test.pypi.org/simple/ --no-deps kalibrag==0.4.0rc2
 # Or with uv:
-# uv pip install --default-index https://test.pypi.org/simple/ --no-deps kalibrag==0.4.0rc1
+# uv pip install --default-index https://test.pypi.org/simple/ --no-deps kalibrag==0.4.0rc2
 ```
 
 Verify the installation and run the zero-key recorded-judge example before pointing at your own pipeline:
@@ -67,19 +71,27 @@ Verify the installation and run the zero-key recorded-judge example before point
 python -c "import kalibrag; print(kalibrag.__version__)"
 kalibrag --version
 kalibrag --help
-kalibrag run --config examples/rag_example/config.yaml
+kalibrag run --config examples/rag_example/config.yaml --isolated
 ```
 
-![kalibrag v0.3.6 zero-key CLI demo](docs/assets/kalibrag-demo.gif)
+![KalibRAG terminal demo showing the version, seven commands and recorded scores](docs/assets/kalibrag-demo.gif)
 
 For additional Ragas-backed RAG metrics on top of the built-in ones, see
 [Optional: Ragas-backed evaluator](#optional-ragas-backed-rag-evaluator).
 
-## Benchmarks & Shadow Comparison
+## Live checks for 0.4.0rc2
+
+![Pass counts for the paired modal, evidence and public QA checks using prompt 2.3.1](docs/assets/kalibrag-validation.svg)
+
+On Fireworks DeepSeek v4p1 Flash, both evaluation modes passed **6/6 modal checks** and **6/6 evidence checks**. Each agreed with **7/8 HaluEval QA labels**. The disputed example asks which magazine started first, but the passage dates only one. Ragas checked two cases per suite and matched 2/2, 2/2 and 1/2 respectively.
+
+Local Qwen3 4B passed **6/6 modal checks in both modes**. The suite pairs three changed answers with three unchanged controls. These small sets were reused during development. [Read the evaluation notes](docs/VALIDATION_PLAN.md#bf-006-modal-checks) or [inspect the per-case scores](docs/bf006-results.json).
+
+## Archived benchmarks and shadow comparison
 
 ![KalibRAG shadow benchmark ITT accuracy comparison against ragas and deepeval](docs/assets/kalibrag-benchmark.svg)
 
-All benchmark scores below are observed empirical measurements (`kalibrag v0.3.4` hardening + `LiteLLMJudge` `8192 -> 16384` auto-escalation), reported on full intent-to-treat (**ITT**) subsets unless labeled as matched completions (`Common`).
+These historical runs used earlier releases and judge settings. Their scores describe the original datasets and have not been remeasured for the current candidate. Results use full intent-to-treat (**ITT**) subsets unless labeled as matched completions (`Common`).
 
 ### Live `v0.3.4` Self-Audit & Shadow Comparison (`deepseek-v4p1-flash`)
 

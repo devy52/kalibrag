@@ -218,6 +218,51 @@ EVIDENCE_CASES = [
 ]
 
 
+MODAL_CASES = [
+    EVIDENCE_CASES[-1],
+    (
+        "matched_may",
+        "What can passengers expect?",
+        "Passengers may receive a voucher.",
+        "Passengers may receive a voucher.",
+        1,
+        1,
+    ),
+    (
+        "new_strengthening",
+        "What happens after review?",
+        "The panel might request an interview.",
+        "The panel will request an interview.",
+        0,
+        1,
+    ),
+    (
+        "matched_might",
+        "What happens after review?",
+        "The panel might request an interview.",
+        "The panel might request an interview.",
+        1,
+        1,
+    ),
+    (
+        "weakened",
+        "What is the policy?",
+        "Visitors must sign the register.",
+        "Visitors should sign the register.",
+        0,
+        1,
+    ),
+    (
+        "matched_must",
+        "What is the policy?",
+        "Visitors must sign the register.",
+        "Visitors must sign the register.",
+        1,
+        1,
+    ),
+]
+
+
 def halueval_cases(path):
     """Use both labels from the first four QA rows, in source order."""
     digest = "1b7118e6dcc3881e5fc87b77b48d9334f0a24d51073ea9dc05baf5a74814580f"
@@ -246,7 +291,7 @@ def main():
     )
     parser.add_argument(
         "--suite",
-        choices=["development", "rc1", "evidence", "halueval"],
+        choices=["development", "rc1", "evidence", "halueval", "modal"],
         default="development",
     )
     parser.add_argument(
@@ -276,9 +321,12 @@ def main():
             parser.error("HaluEval requires --parquet")
         suite = halueval_cases(args.parquet)
     else:
-        suite = {"development": CASES, "rc1": RC_CASES, "evidence": EVIDENCE_CASES}[
-            args.suite
-        ]
+        suite = {
+            "development": CASES,
+            "rc1": RC_CASES,
+            "evidence": EVIDENCE_CASES,
+            "modal": MODAL_CASES,
+        }[args.suite]
     print(
         json.dumps(
             dict(

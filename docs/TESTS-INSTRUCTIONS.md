@@ -48,6 +48,10 @@ Run `python -m pytest -q tests/test_audit_repairs.py` from the checkout. Use an 
 
 ## Ragas and live Fireworks checks
 
+For the [BF-006 checks](VALIDATION_PLAN.md#bf-006-modal-checks), replace `--suite evidence` with `--suite modal` in the commands below. Preserve the three matched controls and report both extraction modes. Fireworks Ragas uses the first changed and unchanged pair. The local Qwen run uses the two KalibRAG modes.
+
+To refresh the README assets from the repository root, run `python tools/render_validation.py` after updating the live check records. On Windows with PowerShell 7 run `./tools/render-demo.ps1 -Cli .venv/Scripts/kalibrag.exe` using an installed checkout. Confirm the CLI version, complete command descriptions and the final four-second hold. Keep original cross-framework results separate until the same datasets and judges are rerun.
+
 Use the constrained Python 3.12 profile above. The first two checks below run locally. The last command sends synthetic prompts to Fireworks and incurs API charges. Provide `FIREWORKS_API_KEY` in the environment or an ignored root `.env` file. Run from the repository root.
 
 ```powershell

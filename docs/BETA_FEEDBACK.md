@@ -97,6 +97,7 @@ The review of `a9c050d` reproduced 29 failing cases across 21 findings. These ar
 - **Requested Change:** Keep `evidence_quote: null` for abstentions when no retrieved passage is cited (or separate answer span from context quote) so whitespace quote-matching checks remain clean.
 
 ### `BF-006` — Qualifier-Swap Regression Fixtures & Context Leakage in Claim Extraction
+- **RC2** — [ADR-016](DECISIONS.md#adr-016) adds a comparison of the actual changed verbs at verification time. [Paired controls](VALIDATION_PLAN.md#bf-006-modal-checks) cover both judgments of changed answers and acceptance of unchanged answers. Broader qualifier validation remains open.
 - **Local follow-up after rc1** — Qwen3-4B accepted a promise of a voucher where the source allowed only a possibility. A separate decoupled replay preserved “will” in the locked claim, quoted “may” and still emitted `SUPPORTED`. The verifier made the error. The advisory `modality_shift` warning fired as designed. [Evidence and scope](VALIDATION_PLAN.md#bf-005-follow-up). The external 16-pair set remains outstanding.
 - **Source:** [r/LangChain `1yl1z9c`](https://www.reddit.com/r/LangChain/comments/1yl1z9c/looking_for_early_adopters_to_stresstest_kalibrag/) (`@nickzoomer`, `@Subject_Drummer_4961`, 2026-12-15 & 2026-12-16)
 - **Observed Behavior:**

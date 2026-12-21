@@ -3,7 +3,10 @@
 All notable changes to `kalibrag` are documented here. The project follows
 semantic versioning, with pre-1.0 behavior changes called out explicitly.
 
-## Unreleased after 0.4.0rc1
+## 0.4.0rc2 (2026-12-21, local candidate)
+
+- BF-006 adds a targeted modal comparison in prompt 2.3.1. Both modes call attention to a single changed modal in otherwise matching wording. The judge still chooses the verdict. Rerun affected baselines.
+- The README now shows the recorded example, separate live controls and archived cross-framework measurements. The chart and CLI animation have reproducible renderers in `tools/`.
 
 - BF-005 clears `evidence_quote` on recognized standalone abstentions. A retrieved snippet remains available in `context_quote` for inspection. False refusals marked `CONTRADICTED` retain their conflicting evidence. Scores, verdicts and judge prompts are unchanged.
 - The [live validation script](examples/fireworks_eval.py) now supports a local Qwen server, focused evidence checks and a pinned HaluEval sample.

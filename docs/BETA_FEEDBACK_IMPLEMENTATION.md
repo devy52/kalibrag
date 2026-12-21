@@ -22,8 +22,8 @@ flowchart LR
     V036["v0.3.6 (Baseline)<br/>Phase 0: Freeze & Collect Fixtures"] --> V037["v0.3.7<br/>Phase 1: Thresholds, BF-001..006, BF-012"]
     V037 --> V038["v0.3.8<br/>Phases 2 & 3: BF-011, BF-013, SDK/CLI/Adapters"]
     V038 --> V039["v0.3.9<br/>Phases 4 & 5: BF-008, Reliability, Security, DX"]
-    V039 --> RC1["0.4.0rc1<br/>Local verification"]
-    RC1 --> V040["v0.4.0<br/>Phase 6: Matrix, External Beta, Provenance"]
+    V039 --> RC1["0.4.0rc1<br/>Local verification"] --> RC2["0.4.0rc2<br/>Evidence and modal checks"]
+    RC2 --> V040["v0.4.0<br/>Phase 6: Matrix, External Beta, Provenance"]
     V040 -.-> POST["Post-v0.4.0 Backlog<br/>BF-007, BF-009, BF-010"]
 ```
 
@@ -33,7 +33,8 @@ flowchart LR
 | **`v0.3.7`** | Phase 1 (1.1–1.4) | Threshold/`NaN`/`inf`/missing-score consistency, truncated-JSON reporting, claim extraction & verdict correctness, anti-inflation suite | `BF-001`, `BF-002`, `BF-003`, `BF-004`, `BF-005`, `BF-006`, `BF-012` | `done` | `v0.3.7` git tag (TestPyPI deferred) |
 | **`v0.3.8`** | Phases 2 & 3 | Optional `expected_points` coverage report table, SDK/API/CLI/error contracts, framework/HTTP/GraphRAG/dependency compatibility | `BF-011`, `BF-013` | `done` | `v0.3.8` git tag (TestPyPI deferred) |
 | **`v0.3.9`** | Phases 4 & 5 | `RunStore` header `judge_config`, concurrency/cache recovery, provider resilience, security/privacy audit, DX/docs/examples | `BF-008` | `done` | `v0.3.9` git tag (TestPyPI deferred) |
-| **`0.4.0rc1`** | Local candidate | A01–A22, compatibility review and package verification | Includes BF-005 after the 0.3.9 tag | `in_progress` | Local only |
+| **`0.4.0rc1`** | Local candidate | A01–A22, compatibility review and package verification | Includes BF-005 after the 0.3.9 tag | `done` | Local only |
+| **`0.4.0rc2`** | Local candidate | BF-005 and BF-006 follow-ups, prompt 2.3.1, README assets | [Verification](VALIDATION_PLAN.md#bf-006-modal-checks) | `in_progress` | Local only |
 | **`v0.4.0`** | Phase 6 | 12-cell cross-OS × Python 3.10–3.13 TestPyPI matrix, external beta sign-off, migration notes, SHA-256 provenance manifest | All shipped `BF-*` verified | `in_progress` | TBD |
 | **Post-`v0.4.0`** | Backlog | Deferred net-new metrics / low-urgency enhancements | `BF-007`, `BF-009`, `BF-010` | `deferred` | — |
 
@@ -202,12 +203,13 @@ For each change, update both beta files and [TASKS](TASKS.md) together. Record d
 
 The 0.4.0rc1 source includes A22 and the BF-005 fix from `a9c050d`. The old 0.3.9 distributions contain the earlier judge and RAG evaluator. Keep those artifacts separate. Build the candidate from a local commit and verify its wheel and sdist outside the checkout. Keep artifact hashes and the source commit in the local audit bundle. This step excludes Git tags, remote pushes and uploads.
 
-The [migration notes](../README.md#upgrading-from-039-to-the-local-040rc1-candidate) cover cache misses, failed incomplete proofs, stricter validation, labeled retrieval misses, changed automatic IDs and optional dependency changes. Final promotion still needs compatibility review, independent beta feedback and the cross-platform matrix. The rc1 artifacts remain tied to `a0d6f54`.
+The [migration notes](../README.md#upgrading-from-039-to-the-local-040rc2-candidate) cover cache misses, failed incomplete proofs, stricter validation, labeled retrieval misses, changed automatic IDs and optional dependency changes. Final promotion still needs compatibility review, independent beta feedback and the cross-platform matrix. The rc1 artifacts remain tied to `a0d6f54`.
 
 - [x] Reproduce and repair A22. Verify the four threshold cases and the Ragas-enabled 483-test suite without skips.
 - [x] Run [fresh Fireworks controls](VALIDATION_PLAN.md#local-040rc1-verification) using unchanged prompt 2.2.0. Single pass passed 8/8, decoupled 7/8 on full checks, Ragas 2/2.
 - [x] Resolve the BF-005 follow-up in source after rc1. [ADR-015](DECISIONS.md#adr-015) separates incidental context from abstention evidence. [Validation](VALIDATION_PLAN.md#bf-005-follow-up) records the original failure, the Fireworks rerun, public QA pairs and the local Qwen 4B check.
-- [ ] Investigate the BF-006 modal change accepted by local Qwen. The six-case smoke suite does not cover the external tester's 16 pairs.
+- [x] Isolate the BF-006 verification miss, compare the pilot and targeted prompts, and record [RC2 results](VALIDATION_PLAN.md#bf-006-modal-checks).
+- [ ] Verify the external tester's 16 pairs when available. The six-case smoke suite covers a narrower set of modal changes.
 
 ### `v0.4.0` — Phase 6: Release Engineering & External Beta Milestone
 

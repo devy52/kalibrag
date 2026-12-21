@@ -5,13 +5,16 @@ from __future__ import annotations
 from kalibrag.evaluators.rag import (
     PROOF_PROMPT_VERSION,
     RagEvaluator,
+    _modal_review,
+    _single_pass_prompt,
+    _verification_prompt,
     _PROOF_FAITHFULNESS_PROMPT,
 )
 from kalibrag.judges.dummy_judge import DummyJudgeBackend
 
 
 def test_proof_prompt_contains_no_benchmark_derived_examples() -> None:
-    assert PROOF_PROMPT_VERSION == "2.2.0"
+    assert PROOF_PROMPT_VERSION == "2.3.1"
     leaked_phrases = (
         "downtown Albany",
         "Albany",
@@ -33,7 +36,52 @@ def test_proof_prompt_contains_no_benchmark_derived_examples() -> None:
     )
     prompt_lower = _PROOF_FAITHFULNESS_PROMPT.lower()
     for phrase in leaked_phrases:
-        assert phrase.lower() not in prompt_lower, f"Leaked benchmark phrase found in prompt: {phrase!r}"
+        assert phrase.lower() not in prompt_lower, (
+            f"Leaked benchmark phrase found in prompt: {phrase!r}"
+        )
+
+
+def test_modal_review_compares_one_substitution_only() -> None:
+    for before, after in [
+        ("may", "will"),
+        ("might", "will"),
+        ("may", "must"),
+        ("must", "should"),
+        ("should", "must"),
+    ]:
+        review = _modal_review(f"Teams {before} register.", f"Teams {after} register.")
+        assert f'Context says "{before}", the claim says "{after}"' in review
+        assert "CONTRADICTED" in review
+        assert "Teams" not in review
+
+
+def test_modal_review_avoids_ambiguous_or_matching_evidence() -> None:
+    for context in [
+        "Teams will register.",
+        "Other teams may register.",
+        "Teams may register.\n---\nTeams will register.",
+        "Teams can register.",
+        "Teams may leave.",
+        "Teams may not register.",
+    ]:
+        assert _modal_review(context, "Teams will register.") == ""
+
+
+def test_modal_review_reaches_both_verifiers_and_preserves_other_prompts() -> None:
+    context = "Teams may register."
+    answer = "Teams will register."
+    locked = [{"claim": answer, "claim_id": "1"}]
+    suffix = _modal_review(context, answer)
+    assert suffix
+    assert _single_pass_prompt("Q", context, answer).endswith(suffix)
+    assert _verification_prompt("Q", context, locked).endswith(suffix)
+    assert _single_pass_prompt(
+        "Q", context, context
+    ) == _PROOF_FAITHFULNESS_PROMPT.format(
+        question="Q", context=context, answer=context
+    )
+    two_claims = locked + [{"claim": "A second statement.", "claim_id": "2"}]
+    assert "Modality check:" not in _verification_prompt("Q", context, two_claims)
 
 
 def test_single_pass_distinguishes_omissions_from_abstentions() -> None:
@@ -44,7 +92,9 @@ def test_single_pass_distinguishes_omissions_from_abstentions() -> None:
     assert 'with verdict "SUPPORTED" and "evidence_quote": null' in prompt
 
 
-def test_prepare_context_text_strips_supporting_context_and_preserves_chunk_order() -> None:
+def test_prepare_context_text_strips_supporting_context_and_preserves_chunk_order() -> (
+    None
+):
     evaluator = RagEvaluator(judge=DummyJudgeBackend())
     chunks = [
         "[DistractorDoc] Distractor passage first in retrieval order.",
@@ -57,8 +107,14 @@ def test_prepare_context_text_strips_supporting_context_and_preserves_chunk_orde
         ],
         "retrieved_subgraph": {
             "nodes": [
-                {"id": "GoldDoc", "properties": {"title": "GoldDoc", "supporting": True}},
-                {"id": "DistractorDoc", "properties": {"title": "DistractorDoc", "supporting": False}},
+                {
+                    "id": "GoldDoc",
+                    "properties": {"title": "GoldDoc", "supporting": True},
+                },
+                {
+                    "id": "DistractorDoc",
+                    "properties": {"title": "DistractorDoc", "supporting": False},
+                },
             ],
             "edges": [
                 {"source": "GoldDoc", "type": "FACT", "target": "SupportingContext"},
