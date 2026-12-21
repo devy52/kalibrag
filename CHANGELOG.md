@@ -3,6 +3,14 @@
 All notable changes to `kalibrag` are documented here. The project follows
 semantic versioning, with pre-1.0 behavior changes called out explicitly.
 
+## 0.4.3 (2026-12-21, TestPyPI beta)
+
+- **Fix false `covered` status in `MarkdownReporter` `expected_point_checks` (`kalibrag/core/report.py`, `tests/test_v038_expected_points.py`):**
+  - Prefer exact `claim_id` lookup when supplied, otherwise require a unique case-insensitive claim text match against `faithfulness_proof["claims"]`.
+  - Report explicit diagnostic statuses instead of silently rendering `covered` (all counted as gaps by `_row_has_perfect_faithfulness_with_gap()`): `missing_proof_claim` (no matching proof claim), `ambiguous_proof_claim` (duplicate identical-text proof claims regardless of list order), and `invalid_verdict` (unrecognized verdict string).
+- **Reproducible `2.5.0` holdout fixture (`examples/prompt250_holdout.py`):** Committed the runnable 8-pair disjoint holdout script matching `docs/v041-prompt250-unseen-results.json`.
+- **Docs, CI & media sync:** Updated `README.md` (TestPyPI-first install, current `Prompt 2.5.0` table leading `Live checks`, accurate Qwen `7/8` checks / `6/8` exact verdicts vs `8/8` decoupled, updated `Status`), regenerated `docs/assets/kalibrag-validation.svg` and `docs/assets/kalibrag-demo.gif` for `0.4.3`, updated `docs/VALIDATION_PLAN.md` with release-evidence matrix and `modal_usage` clarification, renamed `publish.yml` test step to `"Run core/text-metrics/audit test suite"`, and added asset/README refresh to the Per-Version Bump Checklist.
+
 ## 0.4.2 (2026-12-21, TestPyPI beta)
 
 - **Beta feedback & `expected_point_checks` bugfix (`BF-012`, `kalibrag/core/report.py`, `tests/test_v038_expected_points.py`):** Recorded `@nootxlm`'s external `0.4.0` replay (`HF Discuss #193807/10`) in `docs/BETA_FEEDBACK.md`, added `test_nootxlm_omission_four_shape_markdown_table` (4 distinct statuses on `MarkdownReporter`), and fixed `report.py` so `expected_point_checks` entries that supply `claim` without repeating `verdict` inherit the matching claim's verdict from `faithfulness_proof["claims"]` instead of silently showing `covered` on `CONTRADICTED`/`UNGROUNDED` claims.
@@ -14,6 +22,7 @@ semantic versioning, with pre-1.0 behavior changes called out explicitly.
 - **Prompt `2.5.0` (`single_pass` verdict-boundary clarity, [`ADR-018`](docs/DECISIONS.md#adr-018)):** Clarified `_PROOF_FAITHFULNESS_PROMPT` Instruction 2 (`CONTRADICTED`) with two general rules (no benchmark or probe leakage): explicit possibility/permission (`may`/`might`/`could`) vs certainty (`will`) and recommendation (`should`) vs obligation (`must`) on the same action, and unconditional/automatic bypass of a stated prerequisite/condition/approval rule ⇒ `CONTRADICTED` (not `UNGROUNDED`).
 - **Unseen holdout validation (`docs/v041-prompt250-unseen-results.json`, Fireworks `deepseek-v4p1-flash`, `temperature=0.0`, uncached):** Disjoint 8-pair (16-example) suite passed **`16/16`** in `single_pass` (`48` calls, `$0.0185`) and **`16/16`** in `decoupled` (`64` calls, `$0.0327`), with `_modal_review()` firing on `3/8` swaps.
 - **Remaining:** Local Qwen3 4B re-run on prompt `2.5.0` remains pending (no loopback LLM server running during release); keep recommending `decoupled` for local 4B judges until verified. Expect fresh cache entries due to `PROOF_PROMPT_VERSION = "2.5.0"`.
+  - *Follow-up (2026-12-21, `089f33f`):* Local Qwen3 4B rerun completed ([`docs/qwen-250-results.json`](docs/qwen-250-results.json)): `single_pass` **`7/8`** recorded checks / **`6/8`** exact intended verdicts, `decoupled` **`8/8`** / **`8/8`**.
 
 ## 0.4.0 (2026-12-21)
 

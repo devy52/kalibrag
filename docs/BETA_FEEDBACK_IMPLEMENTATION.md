@@ -41,7 +41,8 @@ flowchart LR
 | **`v0.4.0`** | Phase 6 | Tagged `v0.4.0` (`63402ce`, prompt `2.4.0`, [ADR-017](DECISIONS.md#adr-017)); live on TestPyPI (TestPyPI-only during beta) | RC2 matrix passed | `done` | Tag `v0.4.0` · TestPyPI [`50769446717`](https://github.com/devy52/kalibrag/actions/runs/50769446717) |
 | **`v0.4.1`** | Phase 7 | Prompt `2.5.0` general verdict-boundary clarity ([ADR-018](DECISIONS.md#adr-018)) + disjoint 8-pair Fireworks holdout (`16/16` per mode) + local Qwen3 4B (`7/8` single-pass, `8/8` decoupled) | `BF-006` follow-up | `done` | `v0.4.1` git tag (`33fa88b`) · [Qwen 2.5.0](qwen-250-results.json) |
 | **`v0.4.2`** | Phase 8 | `@nootxlm` `#193807/10` log + 4-shape `MarkdownReporter` coverage test + `report.py` verdict fallback fix, `pip-audit`/`bandit` verification, TestPyPI-only beta docs | `BF-012` / `BF-013` | `done` | `v0.4.2` (`f885338`) · TestPyPI [`50856542476`](https://github.com/devy52/kalibrag/actions/runs/50856542476) |
-| **`v0.4.3`** | Phase 9 | Dependency resolution (`accelerate`/`transformers`/RAGChecker/RefChecker) & live `BERTScore`/`TruLens` smoke checks | Audit step 7 | `pending` | — |
+| **`v0.4.3`** | Audit fix | Fix false `covered` (`missing_proof_claim`, `ambiguous_proof_claim`, `invalid_verdict`, `claim_id`), runnable `prompt250_holdout.py`, README/SVG/GIF/docs sync, fresh TestPyPI smoke matrix | `BF-013` | `in_progress` | Tagging & TestPyPI publish underway |
+| **`v0.4.4`** | Phase 9 | Dependency resolution (`accelerate`/`transformers`/RAGChecker/RefChecker) & live `BERTScore`/`TruLens` smoke checks | Audit step 7 | `pending` | — |
 | **`v0.5.0+`** | Phase 10 | Deferred net-new metrics / low-urgency enhancements | `BF-007`, `BF-009`, `BF-010` | `deferred` | — |
 
 ---
@@ -266,7 +267,7 @@ The [migration notes](../README.md#upgrading-from-039-to-the-local-040rc2-candid
 Run on each bump (`v0.3.7`, `v0.3.8`, `v0.3.9`, `v0.4.0`), matching [TASKS.md](TASKS.md):
 
 1. Bump version in `pyproject.toml` and `kalibrag/__init__.py`.
-2. Update `CHANGELOG.md`, `docs/TASKS.md`, `docs/BETA_FEEDBACK.md`, `docs/BETA_FEEDBACK_IMPLEMENTATION.md`, `docs/CODEBASE_MAP.md`, and `docs/DECISIONS.md` (if any ADR applies).
+2. Update `README.md` (install version, `Live checks` scores/tables, `Status`), regenerate `docs/assets/kalibrag-validation.svg` and `docs/assets/kalibrag-demo.gif`, and update `CHANGELOG.md`, `docs/TASKS.md`, `docs/BETA_FEEDBACK.md`, `docs/BETA_FEEDBACK_IMPLEMENTATION.md`, `docs/CODEBASE_MAP.md`, `docs/VALIDATION_PLAN.md`, and `docs/DECISIONS.md` (if any ADR applies).
 3. Run focused + full `.venv` `pytest`, `pyright`, `bandit`, and `ruff`.
 4. Rebuild `dist/` wheel + sdist and audit bundle + `.sha256`; remove superseded bundles/dists.
 5. Verify clean working tree, tag version, commit, and push to `origin/main`.

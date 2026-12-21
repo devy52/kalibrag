@@ -126,6 +126,12 @@ def test_bf011_bf013_four_shape_matrix_renders_distinct_coverage_states(tmp_path
                         "claim": "Riley owns the report.",
                     },
                 },
+                "faithfulness_proof": {
+                    "claims": [
+                        {"claim": "The report goes to Riley.", "verdict": "SUPPORTED"},
+                        {"claim": "Riley owns the report.", "verdict": "SUPPORTED"},
+                    ]
+                },
             },
         },
     ]
@@ -232,4 +238,106 @@ def test_nootxlm_omission_four_shape_markdown_table(tmp_path) -> None:
     assert "| sale-items | `dropped_by_judge` |" in sections[2]
     assert "| refund-method | `failed_in_proof` |" in sections[3]
     assert "| warranty | `hallucinated_in_proof` |" in sections[4]
+
+
+def test_expected_point_checks_rejects_missing_ambiguous_and_invalid_refs(tmp_path) -> None:
+    """Missing, duplicate-text, and invalid-verdict references must never silently render `covered`."""
+    claim_text = "Returns are allowed within 30 days."
+    rows = [
+        # 1. Annotation gives excerpt + claim, but proof has no claims -> missing_proof_claim
+        {
+            "input": "What is the return policy?",
+            "output": claim_text,
+            "scores": {"faithfulness": 1.0},
+            "metadata": {
+                "expected_points": ["return-window"],
+                "expected_point_checks": {
+                    "return-window": {"excerpt": claim_text, "claim": claim_text},
+                },
+                "faithfulness_proof": {"claims": []},
+            },
+        },
+        # 2a. Duplicate proof claims (SUPPORTED then CONTRADICTED) -> ambiguous_proof_claim
+        {
+            "input": "What is the return policy?",
+            "output": claim_text,
+            "scores": {"faithfulness": 1.0},
+            "metadata": {
+                "expected_points": ["return-window"],
+                "expected_point_checks": {
+                    "return-window": {"excerpt": claim_text, "claim": claim_text},
+                },
+                "faithfulness_proof": {
+                    "claims": [
+                        {"claim_id": "1", "claim": claim_text, "verdict": "SUPPORTED"},
+                        {"claim_id": "2", "claim": claim_text, "verdict": "CONTRADICTED"},
+                    ]
+                },
+            },
+        },
+        # 2b. Reversed duplicate proof claims (CONTRADICTED then SUPPORTED) -> still ambiguous_proof_claim
+        {
+            "input": "What is the return policy?",
+            "output": claim_text,
+            "scores": {"faithfulness": 1.0},
+            "metadata": {
+                "expected_points": ["return-window"],
+                "expected_point_checks": {
+                    "return-window": {"excerpt": claim_text, "claim": claim_text},
+                },
+                "faithfulness_proof": {
+                    "claims": [
+                        {"claim_id": "2", "claim": claim_text, "verdict": "CONTRADICTED"},
+                        {"claim_id": "1", "claim": claim_text, "verdict": "SUPPORTED"},
+                    ]
+                },
+            },
+        },
+        # 3. Unrecognized verdict -> invalid_verdict
+        {
+            "input": "What is the return policy?",
+            "output": claim_text,
+            "scores": {"faithfulness": 1.0},
+            "metadata": {
+                "expected_points": ["return-window"],
+                "expected_point_checks": {
+                    "return-window": {"excerpt": claim_text, "claim": claim_text, "verdict": "TYPO"},
+                },
+                "faithfulness_proof": {"claims": [{"claim": claim_text, "verdict": "SUPPORTED"}]},
+            },
+        },
+        # 4. Disambiguated by claim_id -> resolves exact claim verdict (failed_in_proof)
+        {
+            "input": "What is the return policy?",
+            "output": claim_text,
+            "scores": {"faithfulness": 1.0},
+            "metadata": {
+                "expected_points": ["return-window"],
+                "expected_point_checks": {
+                    "return-window": {"excerpt": claim_text, "claim_id": "2"},
+                },
+                "faithfulness_proof": {
+                    "claims": [
+                        {"claim_id": "1", "claim": claim_text, "verdict": "SUPPORTED"},
+                        {"claim_id": "2", "claim": claim_text, "verdict": "CONTRADICTED"},
+                    ]
+                },
+            },
+        },
+    ]
+
+    md_path = tmp_path / "ep_edge_cases.md"
+    MarkdownReporter().render(rows, str(md_path), run_info={"track": "rag"})
+    md = md_path.read_text(encoding="utf-8")
+
+    assert "**Perfect faithfulness with missing/unmatched expected points:** 5 / 5" in md
+    sections = md.split("### Example ")
+    assert len(sections) == 6
+    assert "| return-window | `missing_proof_claim` |" in sections[1]
+    assert "| return-window | `ambiguous_proof_claim` |" in sections[2]
+    assert "| return-window | `ambiguous_proof_claim` |" in sections[3]
+    assert "| return-window | `invalid_verdict` |" in sections[4]
+    assert "| return-window | `failed_in_proof` |" in sections[5]
+    assert "`covered`" not in md
+
 

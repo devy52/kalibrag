@@ -171,24 +171,53 @@ def _evaluate_expected_points(row: dict[str, Any]) -> Optional[list[dict[str, An
     proof = _extract_proof_dict(row)
     claims = proof.get("claims", []) if isinstance(proof, dict) and isinstance(proof.get("claims"), list) else []
 
+    valid_verdicts = ("SUPPORTED", "UNGROUNDED", "CONTRADICTED")
     results: list[dict[str, Any]] = []
     for point in points:
         explicit = checks.get(point)
+        proof_status_override: Optional[str] = None
         if isinstance(explicit, dict):
             raw_excerpt = explicit.get("excerpt")
             raw_claim = explicit.get("claim")
+            raw_claim_id = explicit.get("claim_id")
             excerpt = str(raw_excerpt).strip() if isinstance(raw_excerpt, str) and raw_excerpt.strip() else None
             claim_text = str(raw_claim).strip() if isinstance(raw_claim, str) and raw_claim.strip() else None
-            verdict = str(explicit.get("verdict") or "").strip().upper()
-            if not verdict and claim_text is not None:
-                # Resolve omitted verdict from the matching claim in faithfulness_proof.
-                target_lower = claim_text.lower()
-                for c in claims:
-                    if isinstance(c, dict) and str(c.get("claim") or "").strip().lower() == target_lower:
-                        verdict = str(c.get("verdict") or "").strip().upper()
-                        break
+            claim_id = str(raw_claim_id).strip() if raw_claim_id is not None and str(raw_claim_id).strip() else None
+            explicit_verdict = str(explicit.get("verdict") or "").strip().upper()
+            verdict = explicit_verdict
             in_answer = excerpt is not None
-            in_proof = claim_text is not None
+            in_proof = claim_text is not None or claim_id is not None
+
+            if in_answer and in_proof:
+                # Resolve referenced claim against faithfulness_proof["claims"]:
+                # prefer exact claim_id match, otherwise require a unique text match.
+                if claim_id is not None:
+                    matches = [
+                        c for c in claims
+                        if isinstance(c, dict) and str(c.get("claim_id") or "").strip() == claim_id
+                    ]
+                else:
+                    target_lower = (claim_text or "").lower()
+                    matches = [
+                        c for c in claims
+                        if isinstance(c, dict) and str(c.get("claim") or "").strip().lower() == target_lower
+                    ]
+
+                if len(matches) == 0:
+                    if explicit_verdict and explicit_verdict not in valid_verdicts:
+                        proof_status_override = "invalid_verdict"
+                    else:
+                        proof_status_override = "missing_proof_claim"
+                elif len(matches) > 1:
+                    proof_status_override = "ambiguous_proof_claim"
+                else:
+                    matched = matches[0]
+                    if claim_text is None and matched.get("claim"):
+                        claim_text = str(matched.get("claim")).strip()
+                    if not verdict:
+                        verdict = str(matched.get("verdict") or "").strip().upper()
+                    if verdict not in valid_verdicts:
+                        proof_status_override = "invalid_verdict"
         else:
             point_tokens = [
                 tok
@@ -212,8 +241,15 @@ def _evaluate_expected_points(row: dict[str, Any]) -> Optional[list[dict[str, An
             claim_text = str(matched_claim.get("claim")).strip() if matched_claim and matched_claim.get("claim") else None
             verdict = str(matched_claim.get("verdict") or "").strip().upper() if matched_claim else ""
 
-        if in_answer and in_proof:
-            status = "failed_in_proof" if verdict in ("UNGROUNDED", "CONTRADICTED") else "covered"
+        if proof_status_override is not None:
+            status = proof_status_override
+        elif in_answer and in_proof:
+            if verdict in ("UNGROUNDED", "CONTRADICTED"):
+                status = "failed_in_proof"
+            elif verdict == "SUPPORTED":
+                status = "covered"
+            else:
+                status = "invalid_verdict"
         elif in_answer and not in_proof:
             status = "dropped_by_judge"
         elif not in_answer and in_proof:

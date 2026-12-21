@@ -4,9 +4,9 @@
 
 ## Current State / Next Step
 
-- **Current state** — **`v0.4.1`** (`33fa88b`, Phase 7: `PROOF_PROMPT_VERSION = "2.5.0"`, [`ADR-018`](DECISIONS.md#adr-018), Fireworks holdout `16/16` per mode, local Qwen3 4B [`qwen-250-results.json`](qwen-250-results.json) `7/8` single-pass / `8/8` decoupled) and **`v0.4.2`** (`f885338`, Phase 8: live on TestPyPI [`50856542476`](https://github.com/devy52/kalibrag/actions/runs/50856542476)) are complete. Distribution policy: **TestPyPI-only while in beta**.
-- **Next change** — **Phase 9 (`v0.4.3`)**: `RAGChecker`/`RefChecker`/`accelerate`/`transformers` dependency conflict & `BERTScore`/`TruLens` smoke checks, then **Phase 10 (`v0.5.0+`)**: `BF-007`, `BF-009`, `BF-010`.
-- **External beta notes** — Optional re-run by `@shizhen-yi` on GH Issue `#2` (we already verified `10/10` locally) and general contributor sign-off on TestPyPI `0.4.2`. Keep `ADR-017` guidance (`decoupled` recommended for local 4B judges).
+- **Current state** — **`v0.4.3`** prepared on `main`: fixed false `covered` statuses in `kalibrag/core/report.py` (`missing_proof_claim`, `ambiguous_proof_claim`, `invalid_verdict`, `claim_id` lookup), added runnable `examples/prompt250_holdout.py`, refreshed `README.md` (TestPyPI-first install, `Prompt 2.5.0` leading table, accurate Qwen `7/8` checks / `6/8` exact verdicts vs `8/8` decoupled, updated `Status`), regenerated `docs/assets/kalibrag-validation.svg` & `docs/assets/kalibrag-demo.gif`, renamed `publish.yml` test step to `"Run core/text-metrics/audit test suite"`, and updated `CHANGELOG.md`/`ADR-018`/`VALIDATION_PLAN.md`/`CODEBASE_MAP.md`/bump checklist. Distribution policy: **TestPyPI-only while in beta**.
+- **Next change** — Tag `v0.4.3`, publish `0.4.3` to TestPyPI (`publish.yml -f target=testpypi`), and run `testpypi-smoke.yml -f version=0.4.3` for a fresh 13-job cross-OS matrix result.
+- **Next phases ([BETA_FEEDBACK_IMPLEMENTATION.md](BETA_FEEDBACK_IMPLEMENTATION.md#next-phases-v041--v050))** — **Phase 9 (`v0.4.4`)**: `RAGChecker`/`RefChecker`/`accelerate`/`transformers` dependency conflict & `BERTScore`/`TruLens` smoke checks. **Phase 10 (`v0.5.0+`)**: `BF-007`, `BF-009`, `BF-010`.
 
 ---
 

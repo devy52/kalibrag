@@ -65,31 +65,25 @@ kalibrag is that harness, with the track-specific logic as swappable pieces.
 
 ## Install
 
-```bash
-pip install kalibrag
-```
-
-### Constrained Python 3.12 verification profile
-
-Install `0.4.0` from a checkout containing the locally built wheel (or from PyPI once published). The Ragas and text extras are included in this verification profile for Python 3.12.
-
-```bash
-python -m pip install -c constraints.txt "dist/kalibrag-0.4.2-py3-none-any.whl[ragas,text-metrics]"
-python -m pip check
-```
-
-### TestPyPI installation
-
-If you are testing a build staged on **TestPyPI** (`kalibrag` is **TestPyPI-only while in beta**; production PyPI waits until exiting beta), install runtime dependencies from PyPI first and then install `kalibrag` from TestPyPI with `--no-deps` (PyPA recommends avoiding `--extra-index-url` so pip does not resolve dependencies from TestPyPI):
+`kalibrag` is **TestPyPI-only while in beta** (production PyPI waits until exiting beta). Install runtime dependencies from PyPI first and then install `kalibrag` from TestPyPI with `--no-deps` (PyPA recommends avoiding `--extra-index-url` so pip does not resolve dependencies from TestPyPI):
 
 ```bash
 python -m venv .venv
 # Windows PowerShell: .venv\Scripts\Activate.ps1
 # macOS/Linux:        source .venv/bin/activate
 python -m pip install "pydantic>=2,<3" "pyyaml>=6,<7" "litellm>=1,<2" "python-dotenv>=1,<2"
-python -m pip install --index-url https://test.pypi.org/simple/ --no-deps kalibrag==0.4.2
+python -m pip install --index-url https://test.pypi.org/simple/ --no-deps kalibrag==0.4.3
 # Or with uv:
-# uv pip install --default-index https://test.pypi.org/simple/ --no-deps kalibrag==0.4.2
+# uv pip install --default-index https://test.pypi.org/simple/ --no-deps kalibrag==0.4.3
+```
+
+### Local wheel / constrained Python 3.12 verification profile
+
+Install `0.4.3` from a checkout containing the locally built wheel. The Ragas and text extras are included in this verification profile for Python 3.12.
+
+```bash
+python -m pip install -c constraints.txt "dist/kalibrag-0.4.3-py3-none-any.whl[ragas,text-metrics]"
+python -m pip check
 ```
 
 Verify the installation and run the zero-key recorded-judge example before pointing at your own pipeline:
@@ -108,22 +102,32 @@ For additional Ragas-backed RAG metrics on top of the built-in ones, see
 
 ## Live checks
 
-![Pass counts for KalibRAG 0.4.0 prompt 2.4.0 and earlier prompt 2.3.1 live checks](docs/assets/kalibrag-validation.svg)
+![Pass counts for KalibRAG 0.4.3 prompt 2.5.0, 2.4.0, and 2.3.1 live checks](docs/assets/kalibrag-validation.svg)
+
+### Current — Prompt `2.5.0` (`v0.4.1`–`v0.4.3`)
+
+| Judge and suite | `single_pass` | `decoupled` | Record |
+|---|---:|---:|---|
+| Fireworks DeepSeek v4p1 Flash · Disjoint 8-pair holdout | 16/16 | 16/16 | [JSON](docs/v041-prompt250-unseen-results.json) · [script](examples/prompt250_holdout.py) |
+| Local Qwen3 4B · Checks passed (`modal` + deadline/approval) | 7/8 | 8/8 | [JSON](docs/qwen-250-results.json) |
+| Local Qwen3 4B · Exact intended verdicts | 6/8 | 8/8 | [JSON](docs/qwen-250-results.json) |
+
+On local Qwen3 4B (`2.5.0`), `single_pass` fixed the manager-approval bypass verdict (`UNGROUNDED` → `CONTRADICTED`), still missed `new_strengthening` (`might→will`: `1.0` / `SUPPORTED`), and returned `UNGROUNDED` (score `0.0`) on `modal` (`may→will`) where `CONTRADICTED` was expected. Per [ADR-017](docs/DECISIONS.md#adr-017), `single_pass` stays the default for cost/latency and `decoupled` is recommended for local 4B judges and accuracy-sensitive runs. For cross-framework comparison, see the [shadow benchmarks below](#shadow-benchmarks) (measured on `0.4.0rc2`, prompt `2.4.0`).
+
+### Earlier Prompt Comparisons (`2.4.0` & `2.3.1`)
 
 | Judge and suite | Single pass | Decoupled | Ragas subset |
 |---|---:|---:|---:|
-| Fireworks DeepSeek v4p1 Flash · Modal pairs | 6/6 | 6/6 | 2/2 |
-| Local Qwen3 4B · Modal pairs | 6/6 | 6/6 | Not run |
-| Fireworks DeepSeek v4p1 Flash · Evidence | 6/6 | 6/6 | 2/2 |
-| Fireworks DeepSeek v4p1 Flash · HaluEval QA | 7/8 | 7/8 | 1/2 |
-| Fireworks DeepSeek v4p1 Flash · Independent 16-pair BF-006 (prompt 2.4.0) | 32/32 | 32/32 | Not run |
-| Fireworks DeepSeek v4p1 Flash · User 4-case BF-006 (prompt 2.4.0) | 4/4 | 4/4 | Not run |
-| Local Qwen3 4B · Modal pairs (prompt 2.4.0) | 5/6 | 6/6 | Not run |
-| Local Qwen3 4B · Deadline and approval (prompt 2.4.0) | 1/2 | 2/2 | Not run |
+| Fireworks DeepSeek v4p1 Flash · Modal pairs (`2.3.1`) | 6/6 | 6/6 | 2/2 |
+| Local Qwen3 4B · Modal pairs (`2.3.1`) | 6/6 | 6/6 | Not run |
+| Fireworks DeepSeek v4p1 Flash · Evidence (`2.3.1`) | 6/6 | 6/6 | 2/2 |
+| Fireworks DeepSeek v4p1 Flash · HaluEval QA (`2.3.1`) | 7/8 | 7/8 | 1/2 |
+| Fireworks DeepSeek v4p1 Flash · Independent 16-pair BF-006 (`2.4.0`) | 32/32 | 32/32 | Not run |
+| Fireworks DeepSeek v4p1 Flash · User 4-case BF-006 (`2.4.0`) | 4/4 | 4/4 | Not run |
+| Local Qwen3 4B · Modal pairs (`2.4.0`) | 5/6 | 6/6 | Not run |
+| Local Qwen3 4B · Deadline and approval (`2.4.0`) | 1/2 | 2/2 | Not run |
 
-Each fraction counts cases passing every applicable check. Ragas ran on two cases per 2.3.1 Fireworks suite. The disputed HaluEval example asks which magazine started first, but the passage dates only one.
-
-The `kalibrag-validation.svg` chart and the top four table rows reflect prompt 2.3.1, where three changed answers were paired with three unchanged controls. Prompt 2.4.0 (unchanged in `0.4.0`) was subsequently evaluated on an independent 16-pair unseen set (4 modality, 4 deadline, 4 dropped condition, 4 scope/negation — `16/16` swaps marked `CONTRADICTED`, `16/16` faithful controls scored `1.0`, `_modal_review()` fired on only `3/16` swaps) plus 4 separate user-supplied cases (`4/4` per mode) on Fireworks DeepSeek v4p1 Flash ([per-case JSON](docs/bf006-independent-16pair-results.json)). The [local Qwen3 4B rerun](docs/qwen-240-results.json) used six modal examples and two additional probes: `decoupled` passed **`8/8`**, while `single_pass` passed **`6/8`** (accepted “will” for “might” and marked a bypassed approval as `UNGROUNDED` instead of `CONTRADICTED`). Per [ADR-017](docs/DECISIONS.md#adr-017), `single_pass` remains the default for cost/latency, `decoupled` is recommended for local 4B judges and accuracy-sensitive evaluations, and targeted prompt improvements plus broader independent testing are scheduled for `v0.4.1`. The external tester’s original 16 pairs are deferred. [Read the evaluation notes](docs/VALIDATION_PLAN.md#bf-006-modal-checks) or [inspect the 2.3.1 per-case scores](docs/bf006-results.json).
+Each fraction counts cases passing every applicable check. Ragas ran on two cases per `2.3.1` Fireworks suite. The disputed HaluEval example asks which magazine started first, but the passage dates only one. [Read the evaluation notes](docs/VALIDATION_PLAN.md#bf-006-modal-checks), [inspect the 2.3.1 scores](docs/bf006-results.json), [2.4.0 16-pair JSON](docs/bf006-independent-16pair-results.json), or [2.4.0 Qwen JSON](docs/qwen-240-results.json).
 
 ## Shadow benchmarks
 
@@ -974,10 +978,10 @@ There is no frozen 1.x compatibility promise yet.
 ## Status
 
 **`kalibrag` is in beta — published to [TestPyPI](https://test.pypi.org/project/kalibrag/) only** (production PyPI deferred until exiting beta).
-`v0.4.2` builds on `v0.4.1` (`PROOF_PROMPT_VERSION = "2.5.0"`, [`ADR-018`](docs/DECISIONS.md#adr-018): disjoint 8-pair Fireworks holdout `16/16` per mode; local Qwen3 4B on `2.5.0` pending) and adds the pinned `@nootxlm` 4-shape `MarkdownReporter` coverage test (`tests/test_v038_expected_points.py`).
-Per [`ADR-017`](docs/DECISIONS.md#adr-017), `single_pass` remains default for cost/latency and `decoupled` is recommended for local 4B judges and accuracy-sensitive evaluations.
-Baseline `0.4.0` / `0.4.0rc2` evidence: `504 passed, 0 skipped` on Windows Python 3.12.14, all [13 smoke jobs](https://github.com/devy52/kalibrag/actions/runs/50759553362) passed, and `pip-audit -r requirements.txt` returned zero known vulnerabilities.
-Next phases (`v0.4.3`–`v0.5.0+`) are tracked in [BETA_FEEDBACK_IMPLEMENTATION.md](docs/BETA_FEEDBACK_IMPLEMENTATION.md#next-phases-v041--v050).
+`v0.4.3` fixes missing, duplicate-text (`ambiguous_proof_claim`), and unrecognized-verdict (`invalid_verdict`) references in `MarkdownReporter`'s `expected_point_checks` table, commits the runnable [`examples/prompt250_holdout.py`](examples/prompt250_holdout.py) fixture, and refreshes README tables/SVG/demo GIF.
+Prompt `2.5.0` ([`ADR-018`](docs/DECISIONS.md#adr-018)): Fireworks holdout **`16/16`** per mode ([JSON](docs/v041-prompt250-unseen-results.json)); local Qwen3 4B ([JSON](docs/qwen-250-results.json)) **`7/8`** recorded checks / **`6/8`** exact intended verdicts (`single_pass`) vs **`8/8`** / **`8/8`** (`decoupled`).
+Per [`ADR-017`](docs/DECISIONS.md#adr-017), `single_pass` remains default for cost/latency and `decoupled` is recommended for local 4B judges and accuracy-sensitive runs.
+See [VALIDATION_PLAN.md](docs/VALIDATION_PLAN.md#release-evidence-matrix) for versioned CI/TestPyPI/smoke matrix provenance. Next phases (`v0.4.4+` / `v0.5.0+`) are tracked in [BETA_FEEDBACK_IMPLEMENTATION.md](docs/BETA_FEEDBACK_IMPLEMENTATION.md#next-phases-v041--v050).
 
 KalibRAG includes six evaluation tracks (`rag`, `graph`,
 `retrieval`, `text_similarity`, `generic`, plus optional `ragas`), three

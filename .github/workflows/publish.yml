@@ -33,7 +33,7 @@ jobs:
       - name: Type check with Pyright
         run: pyright --pythonpath "$(which python)"
 
-      - name: Run full test suite
+      - name: Run core/text-metrics/audit test suite
         run: pytest tests/ -rs -q
 
       - name: Build sdist and wheel
