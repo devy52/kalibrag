@@ -67,6 +67,9 @@ The review of `a9c050d` reproduced 29 failing cases across 21 findings. These ar
 | ~~A19~~ | ~~P2~~ | ~~An implicit ensemble saves the default LiteLLM backend and model in RunStore.~~ | ~~fixed-local · `saved_ensemble_backend`~~ |
 | ~~A20~~ | ~~P2~~ | ~~CLI validate accepts an extraction mode that Runner rejects.~~ | ~~fixed-local · `config_validate_rejects_invalid_extraction`~~ |
 | ~~A21~~ | ~~P2~~ | ~~Pytest helpers reject extraction_mode with a supplied judge. This is an API parity request.~~ | ~~fixed-local · `extraction_mode_forwarded_to_pytest_evaluator`~~ |
+| A23 | P1 | `expected_point_checks` with `excerpt=None, claim="Ghost"` and empty proof returns `hallucinated_in_proof` instead of `missing_proof_claim` (`kalibrag/core/report.py:191`). | `open` · target `v0.4.4` |
+| A24 | P1 | `expected_point_checks` explicit `verdict="SUPPORTED"` pointing uniquely to a `CONTRADICTED` proof claim returns `covered` instead of surfacing conflict (`kalibrag/core/report.py:217`). | `open` · target `v0.4.4` |
+| A25 | P2 | `examples/prompt250_holdout.py` returns exit `0` when live checks record `passed: false`, and is missing from `MANIFEST.in`. | `open` · target `v0.4.4` |
 
 ## Detailed Issue Log
 

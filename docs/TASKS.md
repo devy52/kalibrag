@@ -5,7 +5,7 @@
 ## Current State / Next Step
 
 - **Current state** — **`v0.4.3`** (`b155ef9`) is tagged, **live on TestPyPI** ([publish `50866254962`](https://github.com/devy52/kalibrag/actions/runs/50866254962)), and passed all **13/13** cross-OS × Python 3.10–3.13 + real-framework smoke jobs ([`50866773998`](https://github.com/devy52/kalibrag/actions/runs/50866773998)). Fixed false `covered` statuses in `kalibrag/core/report.py`, added `examples/prompt250_holdout.py`, refreshed `README.md`, `kalibrag-validation.svg`, `kalibrag-demo.gif`, `CHANGELOG.md`, `ADR-018`, `VALIDATION_PLAN.md`, `CODEBASE_MAP.md`, and bump checklist. Distribution policy: **TestPyPI-only while in beta**.
-- **Next change** — **Phase 9 (`v0.4.4`)**: `RAGChecker`/`RefChecker`/`accelerate`/`transformers` dependency conflict & `BERTScore`/`TruLens` smoke checks.
+- **Next change** — **`v0.4.4`**: fix open `0.4.3` audit items [`A23`–`A25`](BETA_FEEDBACK.md#internal-audit-findings) (`report.py` proof-only missing claim & conflicting explicit verdict, `prompt250_holdout.py` non-zero exit + `MANIFEST.in`), bump GH Actions Node 24 versions, and tackle Phase 9 (`RAGChecker`/`RefChecker`/`accelerate`/`transformers` dependency conflict & `BERTScore`/`TruLens` smoke checks).
 - **Next phases ([BETA_FEEDBACK_IMPLEMENTATION.md](BETA_FEEDBACK_IMPLEMENTATION.md#next-phases-v041--v050))** — **Phase 9 (`v0.4.4`)**, then **Phase 10 (`v0.5.0+`)**: `BF-007`, `BF-009`, `BF-010`.
 
 ---
