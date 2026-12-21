@@ -294,3 +294,26 @@
 - **Decision** — Prompt 2.3.1 compares the supplied text against the answer or one locked claim. For otherwise matching words with a single recognized modal substitution, identify both verbs and ask the judge to check whether they govern the same action. Preserve context-free extraction, the judge's returned verdict and advisory warnings. No extra inference call is needed.
 - **Scope** — The comparison handles lowercase may/might to will, may to must, and must/should in either direction. It ignores multiple locked claims and separate retrieved passages. It is deliberately narrow. Paraphrases, dropped conditions and deadlines require separate validation. Only changed prompts incur new cache misses.
 - **Release** — Preserve rc1 and build the follow-up locally as 0.4.0rc2. See [live checks](VALIDATION_PLAN.md#bf-006-modal-checks).
+
+## ADR-017: Keep `single_pass` Prompt `2.4.0` Default for `v0.4.0`; Recommend `decoupled` for Local 4B & Accuracy-Sensitive Runs
+
+- **Date:** 2026-12-21
+- **Status:** `accepted`
+- **Context:** On the verified TestPyPI `0.4.0rc2` wheel (prompt `2.4.0`), Fireworks `deepseek-v4p1-flash` passed `32/32` unseen pairs and `4/4` user-supplied probes in both `single_pass` and `decoupled` modes ([`bf006-independent-16pair-results.json`](bf006-independent-16pair-results.json)). On local `Qwen3-4B-Instruct-2507-Q4_K_M` ([`qwen-240-results.json`](qwen-240-results.json)), `decoupled` passed **`8/8`** (`6/6` modal, `2/2` deadline/approval with exact expected verdicts) while `single_pass` passed **`6/8`**: (1) it accepted `"will"` for `"might"` on `new_strengthening` (`1.0` / `SUPPORTED`), and (2) on the manager-approval bypass probe it scored `0.0` but emitted `UNGROUNDED` instead of `CONTRADICTED`.
+- **Options considered:**
+  1. **Keep `single_pass` prompt `2.4.0` unchanged as default**; recommend `decoupled` for local 4B judges and accuracy-sensitive runs; document both limitations; defer targeted prompt work and broader independent testing to `v0.4.1`.
+  2. **Re-tune `single_pass` prompt `2.4.0` immediately** against the two failing Qwen3 4B examples before releasing `v0.4.0`.
+  3. **Switch default `extraction_mode` to `decoupled`** globally in `v0.4.0`.
+
+| Criterion | Option 1: Keep `2.4.0` default + recommend `decoupled` | Option 2: Tune `single_pass` now | Option 3: Default to `decoupled` |
+|---|---|---|---|
+| Cost & latency | **Best** (`single_pass` = 1 call/example) | Best (if no extra call) | Higher (2 calls/example; e.g. 72 vs 36 calls on 16-pair suite) |
+| Local 4B accuracy | Good via documented `decoupled` opt-in (`8/8`) | Uncertain; risks fitting to 2 probes | Best out-of-the-box (`8/8`) |
+| Overfitting risk | **Low** (no tuning on observed test cases) | **High** (iterating on the same 8 probes) | Low |
+| Regression / release risk | **Low** (zero evaluator diff vs tested RC2) | High (invalidates RC2 benchmarks, Qwen & 16-pair runs) | Medium (breaks baseline cost/latency expectations) |
+
+- **Decision:** Adopt **Option 1**. Release `v0.4.0` with prompt `2.4.0` and `extraction_mode="single_pass"` unchanged from verified `0.4.0rc2`. Document `extraction_mode="decoupled"` as the recommended mode for local 4B judges and accuracy-sensitive evaluations, disclose both known `single_pass` limitations explicitly in `README.md` and `CHANGELOG.md`, and schedule targeted prompt improvements plus broader independent testing for `v0.4.1`.
+- **Consequences:**
+  - `v0.4.0` inherits all verified `0.4.0rc2` evidence (`docs/rc2-benchmark-results.json`, `docs/bf006-independent-16pair-results.json`, `docs/qwen-240-results.json`, TestPyPI publish `50759065194`, 13/13 smoke matrix `50759553362`) with zero invalidating evaluator changes.
+  - Users running small local judges (e.g. 4B) must opt into `evaluator_config: {extraction_mode: decoupled}` and pay ~2× judge calls for higher verdict fidelity.
+  - Known `single_pass` 4B misses remain visible as tracked `v0.4.1` work rather than hidden behind overfit prompt patches.

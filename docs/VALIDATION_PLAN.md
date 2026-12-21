@@ -6,6 +6,24 @@
 
 This document defines the automated verification, critical edge-case coverage, cross-framework comparison diagnostics, and pre-publish packaging/security checks for `kalibrag`.
 
+## Local `0.4.0` release preparation
+
+Prepared `0.4.0` from verified `0.4.0rc2` with zero evaluator or prompt changes (`PROOF_PROMPT_VERSION = "2.4.0"`; see [`ADR-017`](DECISIONS.md#adr-017)). Local checks on Windows Python 3.14.7 (`.venv`) after removing stale `dist/kalibrag-0.4.0rc2*`:
+
+- `pytest -q`: **`498 passed, 6 skipped in 20.77s`**
+- `ruff check kalibrag tests tools/render_benchmark.py`: **`All checks passed!`**
+- `pyright`: **`0 errors, 0 warnings, 0 informations`**
+- `bandit -r kalibrag -ll -ii`: **`No issues identified`** (`0` Medium/High, `6` Low, `10267` LOC)
+- `twine check --strict dist/*`: **`PASSED`** (wheel & sdist)
+- `check-wheel-contents dist/kalibrag-0.4.0-py3-none-any.whl`: **`OK`**
+
+| Local `0.4.0` artifact | Bytes | SHA-256 |
+|---|---:|---|
+| `kalibrag-0.4.0-py3-none-any.whl` | `167128` | `9719abe126766e35ead734a1cd561e868d1ad79eeea98733ad845e02d2ee00a3` |
+| `kalibrag-0.4.0.tar.gz` | `323628` | `2b7d91e2e6da66d7d2ba1726959874a6f79db030b352f31b32abf2c4c4c0b9c3` |
+
+`single_pass` stays the default for cost/latency; `decoupled` is recommended for local 4B judges and accuracy-sensitive evaluations. Targeted prompt improvements and broader independent testing are scheduled for `v0.4.1`.
+
 ## TestPyPI RC2 verification
 
 The [publication](https://github.com/devy52/kalibrag/actions/runs/50759065194) and all 13 [smoke jobs](https://github.com/devy52/kalibrag/actions/runs/50759553362) succeeded. The installed TestPyPI 0.4.0rc2 wheel reported prompt 2.4.0. Running the published source distribution's tests against this wheel with importlib isolation on Windows Python 3.12.14 gave **504 passed, zero skipped**. The earlier 503-test result below belongs to an earlier local build with the same version.

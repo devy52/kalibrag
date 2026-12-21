@@ -17,8 +17,9 @@ Aggregate scores:
 Report written to report.md
 ```
 
-## Upgrading from 0.3.9 to the local 0.4.0rc2 candidate
+## Upgrading from 0.3.9 to 0.4.0
 
+- **`extraction_mode` guidance ([ADR-017](docs/DECISIONS.md#adr-017)):** `single_pass` (prompt `2.4.0`) remains the default for cost and latency (one judge call per example). Use `evaluator_config: {extraction_mode: decoupled}` for local 4B judges and accuracy-sensitive evaluations (`8/8` vs `6/8` on local Qwen3 4B). Known `single_pass` limitations on local Qwen3 4B: (1) accepted `"will"` for `"might"` (`1.0` / `SUPPORTED`) on `new_strengthening`, and (2) marked a bypassed manager-approval probe `UNGROUNDED` instead of `CONTRADICTED` (score was still `0.0`). Targeted prompt improvements and broader independent testing are scheduled for `v0.4.1`.
 - Since rc1, standalone abstentions can retain incidental retrieved text in `context_quote` while `evidence_quote` stays null. Prompt 2.4.0 aligns single-pass and decoupled prompts on altered modals/obligations, shifted deadlines/boundaries, and dropped/bypassed conditions/approvals, and `_modal_review()` highlights single-token modal and deadline shifts when the rest of the statement matches. Rerun affected baselines.
 - Cache schema v3 ignores older entries. Expect fresh judge calls on first use. Existing files stay on disk.
 - In decoupled mode each locked claim requires one matching verdict. Incomplete verification follows `on_error`. Inspect errors before relying on aggregates. Re-run with `--no-cache` if the provider returned an invalid cached proof.
@@ -42,12 +43,12 @@ kalibrag is that harness, with the track-specific logic as swappable pieces.
 pip install kalibrag
 ```
 
-### Local release candidate
+### Constrained Python 3.12 verification profile
 
-Install the candidate from a checkout containing the locally built wheel. The Ragas and text extras are included in this verification profile for Python 3.12.
+Install `0.4.0` from a checkout containing the locally built wheel (or from PyPI once published). The Ragas and text extras are included in this verification profile for Python 3.12.
 
 ```bash
-python -m pip install -c constraints.txt "dist/kalibrag-0.4.0rc2-py3-none-any.whl[ragas,text-metrics]"
+python -m pip install -c constraints.txt "dist/kalibrag-0.4.0-py3-none-any.whl[ragas,text-metrics]"
 python -m pip check
 ```
 
@@ -79,7 +80,7 @@ kalibrag run --config examples/rag_example/config.yaml --isolated
 For additional Ragas-backed RAG metrics on top of the built-in ones, see
 [Optional: Ragas-backed evaluator](#optional-ragas-backed-rag-evaluator).
 
-## Live checks for 0.4.0rc2
+## Live checks (prompt `2.3.1` / `2.4.0`, verified on `0.4.0rc2`)
 
 ![Pass counts for the paired modal, evidence and public QA checks using prompt 2.3.1](docs/assets/kalibrag-validation.svg)
 
@@ -96,13 +97,13 @@ For additional Ragas-backed RAG metrics on top of the built-in ones, see
 
 Each fraction counts cases passing every applicable check. Ragas ran on two cases per 2.3.1 Fireworks suite. The disputed HaluEval example asks which magazine started first, but the passage dates only one.
 
-The `kalibrag-validation.svg` chart and the top four table rows reflect prompt 2.3.1, where three changed answers were paired with three unchanged controls. Prompt 2.4.0 was subsequently evaluated on an independent 16-pair unseen set (4 modality, 4 deadline, 4 dropped condition, 4 scope/negation — `16/16` swaps marked `CONTRADICTED`, `16/16` faithful controls scored `1.0`, `_modal_review()` fired on only `3/16` swaps) plus 4 separate user-supplied cases (`4/4` per mode) on Fireworks DeepSeek v4p1 Flash ([per-case JSON](docs/bf006-independent-16pair-results.json)). The [local Qwen3 4B rerun](docs/qwen-240-results.json) used six modal examples and two additional probes. Single-pass accepted “will” for “might” and marked a bypassed approval as ungrounded instead of contradicted. Decoupled passed all eight. The external tester’s original 16 pairs are deferred. [Read the evaluation notes](docs/VALIDATION_PLAN.md#bf-006-modal-checks) or [inspect the 2.3.1 per-case scores](docs/bf006-results.json).
+The `kalibrag-validation.svg` chart and the top four table rows reflect prompt 2.3.1, where three changed answers were paired with three unchanged controls. Prompt 2.4.0 (unchanged in `0.4.0`) was subsequently evaluated on an independent 16-pair unseen set (4 modality, 4 deadline, 4 dropped condition, 4 scope/negation — `16/16` swaps marked `CONTRADICTED`, `16/16` faithful controls scored `1.0`, `_modal_review()` fired on only `3/16` swaps) plus 4 separate user-supplied cases (`4/4` per mode) on Fireworks DeepSeek v4p1 Flash ([per-case JSON](docs/bf006-independent-16pair-results.json)). The [local Qwen3 4B rerun](docs/qwen-240-results.json) used six modal examples and two additional probes: `decoupled` passed **`8/8`**, while `single_pass` passed **`6/8`** (accepted “will” for “might” and marked a bypassed approval as `UNGROUNDED` instead of `CONTRADICTED`). Per [ADR-017](docs/DECISIONS.md#adr-017), `single_pass` remains the default for cost/latency, `decoupled` is recommended for local 4B judges and accuracy-sensitive evaluations, and targeted prompt improvements plus broader independent testing are scheduled for `v0.4.1`. The external tester’s original 16 pairs are deferred. [Read the evaluation notes](docs/VALIDATION_PLAN.md#bf-006-modal-checks) or [inspect the 2.3.1 per-case scores](docs/bf006-results.json).
 
-## Shadow benchmarks for 0.4.0rc2
+## Shadow benchmarks (verified on `0.4.0rc2`, prompt `2.4.0`)
 
 ![KalibRAG 0.4.0rc2 shadow benchmark ITT accuracy comparison against ragas and deepeval](docs/assets/kalibrag-benchmark.svg)
 
-Rerun on `0.4.0rc2` (prompt `2.4.0`) against Fireworks `accounts/fireworks/models/deepseek-v4p1-flash` (`temperature=0.0`, uncached) using isolated Python 3.12 environments (`ragas 0.4.4`, `deepeval 4.3.7`). Results use full intent-to-treat (**ITT**) subsets unless labeled as matched completions (`Common`). Inspect the [per-dataset JSON](docs/rc2-benchmark-results.json) or regenerate the chart with `tools/render_benchmark.py`.
+Measured on `0.4.0rc2` (identical prompt `2.4.0` and evaluator code to `0.4.0`) against Fireworks `accounts/fireworks/models/deepseek-v4p1-flash` (`temperature=0.0`, uncached) using isolated Python 3.12 environments (`ragas 0.4.4`, `deepeval 4.3.7`). Results use full intent-to-treat (**ITT**) subsets unless labeled as matched completions (`Common`). Inspect the [per-dataset JSON](docs/rc2-benchmark-results.json) or regenerate the chart with `tools/render_benchmark.py`.
 
 ### `0.4.0rc2` Shadow Comparison (`deepseek-v4p1-flash`, prompt `2.4.0`)
 
@@ -946,11 +947,13 @@ There is no frozen 1.x compatibility promise yet.
 
 ## Status
 
-**[0.4.0rc2 is available on TestPyPI](https://test.pypi.org/project/kalibrag/0.4.0rc2/)**.
-The [published wheel passed 504 tests with zero skips](docs/VALIDATION_PLAN.md#testpypi-rc2-verification)
-on Windows with Python 3.12.14. All [13 smoke jobs](https://github.com/devy52/kalibrag/actions/runs/50759553362)
-passed, covering Windows, Ubuntu and macOS on Python 3.10–3.13 plus framework integration.
-External beta confirmation is deferred. Stable 0.4.0 has not been released.
+**`0.4.0` is prepared on `main` from the verified [`0.4.0rc2`](https://test.pypi.org/project/kalibrag/0.4.0rc2/) codebase**
+(identical prompt `2.4.0` and evaluator code; zero prompt tuning after RC2 — see [ADR-017](docs/DECISIONS.md#adr-017)).
+The [published `0.4.0rc2` wheel passed 504 tests with zero skips](docs/VALIDATION_PLAN.md#testpypi-rc2-verification)
+on Windows with Python 3.12.14, and all [13 smoke jobs](https://github.com/devy52/kalibrag/actions/runs/50759553362)
+passed across Windows, Ubuntu, and macOS on Python 3.10–3.13 plus real framework integrations.
+Production PyPI publication is pending manual dispatch; external beta confirmation is deferred until contributors respond.
+Targeted prompt improvements and broader independent testing are scheduled for `v0.4.1`.
 
 KalibRAG includes six evaluation tracks (`rag`, `graph`,
 `retrieval`, `text_similarity`, `generic`, plus optional `ragas`), three

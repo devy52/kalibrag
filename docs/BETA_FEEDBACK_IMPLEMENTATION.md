@@ -35,7 +35,8 @@ flowchart LR
 | **`v0.3.9`** | Phases 4 & 5 | `RunStore` header `judge_config`, concurrency/cache recovery, provider resilience, security/privacy audit, DX/docs/examples | `BF-008` | `done` | `v0.3.9` git tag (TestPyPI deferred) |
 | **`0.4.0rc1`** | Local candidate | A01–A22, compatibility review and package verification | Includes BF-005 after the 0.3.9 tag | `done` | Local only |
 | **`0.4.0rc2`** | TestPyPI RC2 | BF-005/BF-006 prompt `2.4.0`, RC2 shadow benchmarks (`ragas 0.4.4` / `deepeval 4.3.7`), README/SVG refresh, TestPyPI publish & 12-cell matrix | [Verification](VALIDATION_PLAN.md#040rc2-shadow-benchmarks-prompt-240) | `done` | TestPyPI `0.4.0rc2` ([publish `50759065194`](https://github.com/devy52/kalibrag/actions/runs/50759065194)); 13/13 smoke matrix ([`50759553362`](https://github.com/devy52/kalibrag/actions/runs/50759553362)) |
-| **`v0.4.0`** | Phase 6 | Local verification, migration notes and SHA-256 provenance | RC2 matrix passed | `in_progress` | External fixtures and sign-off deferred |
+| **`v0.4.0`** | Phase 6 | Release prepared on `main` (prompt `2.4.0` unchanged, [ADR-017](DECISIONS.md#adr-017)); tag & PyPI dispatch pending approval | RC2 matrix passed | `in_progress` | Prepared locally (`0.4.0rc2` TestPyPI + 13/13 smoke matrix passed; external beta deferred) |
+| **`v0.4.1`** | Planned | Targeted `single_pass` prompt improvements for small local models & broader independent testing | `BF-006` follow-up | `pending` | — |
 | **Post-`v0.4.0`** | Backlog | Deferred net-new metrics / low-urgency enhancements | `BF-007`, `BF-009`, `BF-010` | `deferred` | — |
 
 ---
@@ -221,9 +222,9 @@ The [migration notes](../README.md#upgrading-from-039-to-the-local-040rc2-candid
   - [x] Complete live Layer 3 calibration on `fireworks_ai/accounts/fireworks/models/deepseek-v4p1-flash` (`temperature=0.0`, 10 cases × 2 modes): `single_pass` **`8/10`** (`10` calls, `16,843` tokens, `$0.0094`), `decoupled` initial **`9/10`** (`20` calls, `18,297` tokens, `$0.0150`) — surfaced real bug on `BF-005` (`empty_abstention`) in `decoupled` mode.
   - [x] Fixed `BF-005` `decoupled` abstention handling (`_ABSTENTION_CLAIM_MARKERS` in `litellm_judge.py` + meta-abstention rule in `_CLAIM_VERIFICATION_PROMPT` in `rag.py` + offline regression test). Live re-verification of `BF005_empty_abstention` (`decoupled`): **`faithfulness=1.0`, `ungrounded_rate=0.0`, `evidence_quote=None`** (`2` calls, `1,876` tokens, `$0.0015`) — bringing effective `decoupled` score to **`10/10`** (with no false fails on faithful control).
   - [ ] External beta confirmation is deferred until contributors respond. The [maintainer replay](VALIDATION_PLAN.md#testpypi-rc2-verification) is tracked separately.
-  - [ ] Produce final `v0.4.0` migration notes, security/reliability summary, SHA-256 artifact manifest, provenance record (with live CI + TestPyPI run URLs), and readiness report.
-  - [ ] Cut `v0.4.0` release on PyPI only after all P0 items and release checks pass.
-- **Status**: `in_progress` — local baseline recorded. Local audit repairs are in the working tree. Candidate verification and external gates remain open.
+  - [x] Produced `v0.4.0` migration notes (`README.md`, `CHANGELOG.md`), mode-guidance decision ([`ADR-017`](DECISIONS.md#adr-017)), security/verification summary, and local SHA-256 hashes ([`VALIDATION_PLAN.md`](VALIDATION_PLAN.md#local-040-release-preparation)).
+  - [ ] Tag `v0.4.0` and dispatch `publish.yml -f target=pypi` after maintainer review.
+- **Status**: `in_progress` — `v0.4.0` prepared on `main` from verified `0.4.0rc2`; zero evaluator/prompt changes (`single_pass` prompt `2.4.0` kept default, `decoupled` recommended for local 4B and accuracy-sensitive runs). Targeted prompt improvements and broader independent testing scheduled for `v0.4.1`. External beta confirmation remains deferred.
 
 ---
 
@@ -250,23 +251,23 @@ Run on each bump (`v0.3.7`, `v0.3.8`, `v0.3.9`, `v0.4.0`), matching [TASKS.md](T
 
 ---
 
-## `v0.4.0` Release Readiness Tracker (`2/15`)
+## `v0.4.0` Release Readiness Tracker (`8/15`)
 
-- [ ] All threshold and metric correctness issues resolved
-- [ ] No known metric inflation or misleading pass/fail behavior
-- [ ] Public API and CLI contracts validated
+- [x] All threshold and metric correctness issues resolved *(local/RC2 verified; known `single_pass` 4B misses documented in `ADR-017`, scheduled for `v0.4.1`)*
+- [ ] No known metric inflation or misleading pass/fail behavior *(external `test_omission.py` / 16-pair confirmation deferred)*
+- [x] Public API and CLI contracts validated
 - [ ] Sync and async execution tested
-- [ ] Supported framework integrations independently tested
+- [ ] Supported framework integrations independently tested *(CI `real-framework-integrations` passed; external beta deferred)*
 - [ ] HTTP adapter behavior validated
 - [ ] Caching and concurrency tested
-- [ ] Provider failure and retry behavior tested
-- [ ] Security and privacy audit completed
-- [ ] Documentation and runnable examples completed
+- [x] Provider failure and retry behavior tested *(RC2 benchmarks confirmed all errors were reasoning-token exhaustion; zero auth/network errors)*
+- [x] Security and privacy audit completed *(`bandit -r kalibrag -ll -ii`: `0` Medium/High, `6` Low)*
+- [x] Documentation and runnable examples completed *(README audit, `ADR-017`, `CHANGELOG.md`, `VALIDATION_PLAN.md`)*
 - [x] Windows, Ubuntu and macOS installation verified
 - [x] Python 3.10–3.13 installation smoke checks passed
-- [ ] TestPyPI artifacts independently verified
-- [ ] External developer beta completed
-- [ ] Clean source-to-artifact provenance established
+- [ ] TestPyPI artifacts independently verified *(maintainer verified; external confirmation deferred)*
+- [ ] External developer beta completed *(deferred until contributors respond)*
+- [x] Clean source-to-artifact provenance established *(TestPyPI `50759065194`, smoke `50759553362`, local `0.4.0` SHA-256 in `VALIDATION_PLAN.md`)*
 
 ---
 

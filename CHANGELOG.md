@@ -3,6 +3,39 @@
 All notable changes to `kalibrag` are documented here. The project follows
 semantic versioning, with pre-1.0 behavior changes called out explicitly.
 
+## 0.4.0 (2026-12-21)
+
+Stable release prepared from the verified `0.4.0rc2` codebase (`PROOF_PROMPT_VERSION = "2.4.0"`, zero evaluator or prompt changes from RC2). See `0.4.0rc2` and `0.4.0rc1` below for full pre-release notes.
+
+### Mode Guidance & Known Limitations ([ADR-017](docs/DECISIONS.md#adr-017))
+
+- `extraction_mode="single_pass"` (prompt `2.4.0`) remains the default for cost and latency (one judge call per example).
+- Recommend `evaluator_config: {extraction_mode: decoupled}` for local 4B judges and accuracy-sensitive evaluations (`8/8` vs `6/8` on local `Qwen3-4B-Instruct-2507-Q4_K_M`, `docs/qwen-240-results.json`).
+- **Known `single_pass` limitations on local Qwen3 4B:**
+  1. Accepted `"will"` for `"might"` (`1.0` / `SUPPORTED`) on `new_strengthening`.
+  2. Returned `UNGROUNDED` instead of `CONTRADICTED` on the manager-approval bypass probe (faithfulness score was still `0.0`).
+- Targeted prompt improvements and broader independent testing are scheduled for `v0.4.1` (avoiding overfitting `2.4.0` to the same observed probes).
+
+### Upgrade Summary from `0.3.9`
+
+- Cache schema bumped to `v3` (older cache entries ignored; expect cold caches on first run).
+- Decoupled claim verification enforces one matching verdict per locked claim; incomplete verification follows `on_error`.
+- Empty retrieval with known relevant documents scores zero precision and NDCG; missing ground truth stays unscored.
+- Generated comparison IDs exclude cost, latency, token counts, judge usage, and positional context metadata; assign explicit stable `id` values for diffs.
+- Empty datasets, empty track lists, unequal column lengths, invalid RAG extraction modes, and invalid threshold parameters now fail validation.
+- Standalone abstentions clear `evidence_quote` while keeping incidental retrieved text in `context_quote` (`BF-005`).
+- Prompt `2.4.0` aligns single-pass and decoupled prompts on altered modals/obligations, shifted deadlines/boundaries, and dropped/bypassed conditions/approvals, and extends `_modal_review()` to single-token deadline swaps (`BF-006`).
+- RAGChecker/RefChecker remains excluded from development and benchmark installs pending compatible upstream dependencies.
+
+### Provenance & Verification
+
+- **TestPyPI `0.4.0rc2` publish:** [`50759065194`](https://github.com/devy52/kalibrag/actions/runs/50759065194) (`success`).
+- **12-cell cross-OS × Python 3.10–3.13 + real-framework smoke matrix:** [`50759553362`](https://github.com/devy52/kalibrag/actions/runs/50759553362) (`13/13` passed).
+- **Published `0.4.0rc2` wheel tests (Windows Python 3.12.14):** `504 passed, 0 skipped`.
+- **RC2 shadow benchmarks (`docs/rc2-benchmark-results.json`, `deepseek-v4p1-flash`, `temperature=0.0`):** `RAGBench N=60` (`75.0%` ITT acc vs `ragas 0.4.4` `58.3%`, `deepeval 4.3.7` `33.3%`), `RGB N=60` (`80.0%` vs `76.7%`, `48.3%`), `FRAMES Arm B N=25` (`100.0%` vs `52.0%`, `44.0%`).
+- **Independent 16-pair unseen BF-006 (`docs/bf006-independent-16pair-results.json`, Fireworks):** `32/32` per mode (`+ 4/4` user-supplied cases).
+- **External beta items:** `@nickzoomer`'s verbatim 16-pair set, `@nootxlm`'s `test_omission.py`, and external contributor confirmation remain deferred; `BF-007`, `BF-009`, and `BF-010` remain deferred post-`v0.4.0`.
+
 ## 0.4.0rc2 (2026-12-21, local candidate)
 
 - Reran frozen cross-framework shadow benchmarks (`RAGBench N=60`, `RGB N=60`, `FRAMES N=50`) on `0.4.0rc2` (`prompt 2.4.0`) against Fireworks `deepseek-v4p1-flash` (`temperature=0.0`) with isolated Python 3.12 `ragas 0.4.4` and `deepeval 4.3.7` (`docs/rc2-benchmark-results.json`), added `tools/render_benchmark.py` to regenerate `docs/assets/kalibrag-benchmark.svg`, and replaced the archived `v0.3.4` benchmark table in `README.md` (`Pooled-1800` and `Core-700` remain clearly marked as archived).
