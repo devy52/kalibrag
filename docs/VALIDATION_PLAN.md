@@ -27,7 +27,7 @@ General verdict-boundary clarification in `_PROOF_FAITHFULNESS_PROMPT` (`PROOF_P
 | `0.4.0` | `63402ce` | TestPyPI publish (`core/text-metrics/audit`) | `success` | [`50769446717`](https://github.com/devy52/kalibrag/actions/runs/50769446717) |
 | `0.4.1` | `33fa88b` | Local `.venv` Python 3.14.7 (`core/dev`) | `498 passed, 6 skipped` | [`v041-prompt250-unseen-results.json`](v041-prompt250-unseen-results.json) |
 | `0.4.2` | `f885338` | TestPyPI publish (`core/text-metrics/audit`) | `success` | [`50856542476`](https://github.com/devy52/kalibrag/actions/runs/50856542476) |
-| `0.4.3` | pending | TestPyPI publish + fresh 13-job smoke matrix | pending dispatch | this release |
+| `0.4.3` | `b155ef9` | TestPyPI publish (`core/text-metrics/audit`) + 12-cell OS × Python 3.10–3.13 + real frameworks | `success` · `13/13` jobs | [publish `50866254962`](https://github.com/devy52/kalibrag/actions/runs/50866254962) · [smoke `50866773998`](https://github.com/devy52/kalibrag/actions/runs/50866773998) |
 
 ## Local `0.4.0` release preparation
 

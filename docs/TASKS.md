@@ -4,9 +4,9 @@
 
 ## Current State / Next Step
 
-- **Current state** — **`v0.4.3`** prepared on `main`: fixed false `covered` statuses in `kalibrag/core/report.py` (`missing_proof_claim`, `ambiguous_proof_claim`, `invalid_verdict`, `claim_id` lookup), added runnable `examples/prompt250_holdout.py`, refreshed `README.md` (TestPyPI-first install, `Prompt 2.5.0` leading table, accurate Qwen `7/8` checks / `6/8` exact verdicts vs `8/8` decoupled, updated `Status`), regenerated `docs/assets/kalibrag-validation.svg` & `docs/assets/kalibrag-demo.gif`, renamed `publish.yml` test step to `"Run core/text-metrics/audit test suite"`, and updated `CHANGELOG.md`/`ADR-018`/`VALIDATION_PLAN.md`/`CODEBASE_MAP.md`/bump checklist. Distribution policy: **TestPyPI-only while in beta**.
-- **Next change** — Tag `v0.4.3`, publish `0.4.3` to TestPyPI (`publish.yml -f target=testpypi`), and run `testpypi-smoke.yml -f version=0.4.3` for a fresh 13-job cross-OS matrix result.
-- **Next phases ([BETA_FEEDBACK_IMPLEMENTATION.md](BETA_FEEDBACK_IMPLEMENTATION.md#next-phases-v041--v050))** — **Phase 9 (`v0.4.4`)**: `RAGChecker`/`RefChecker`/`accelerate`/`transformers` dependency conflict & `BERTScore`/`TruLens` smoke checks. **Phase 10 (`v0.5.0+`)**: `BF-007`, `BF-009`, `BF-010`.
+- **Current state** — **`v0.4.3`** (`b155ef9`) is tagged, **live on TestPyPI** ([publish `50866254962`](https://github.com/devy52/kalibrag/actions/runs/50866254962)), and passed all **13/13** cross-OS × Python 3.10–3.13 + real-framework smoke jobs ([`50866773998`](https://github.com/devy52/kalibrag/actions/runs/50866773998)). Fixed false `covered` statuses in `kalibrag/core/report.py`, added `examples/prompt250_holdout.py`, refreshed `README.md`, `kalibrag-validation.svg`, `kalibrag-demo.gif`, `CHANGELOG.md`, `ADR-018`, `VALIDATION_PLAN.md`, `CODEBASE_MAP.md`, and bump checklist. Distribution policy: **TestPyPI-only while in beta**.
+- **Next change** — **Phase 9 (`v0.4.4`)**: `RAGChecker`/`RefChecker`/`accelerate`/`transformers` dependency conflict & `BERTScore`/`TruLens` smoke checks.
+- **Next phases ([BETA_FEEDBACK_IMPLEMENTATION.md](BETA_FEEDBACK_IMPLEMENTATION.md#next-phases-v041--v050))** — **Phase 9 (`v0.4.4`)**, then **Phase 10 (`v0.5.0+`)**: `BF-007`, `BF-009`, `BF-010`.
 
 ---
 
