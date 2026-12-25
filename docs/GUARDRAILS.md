@@ -29,18 +29,22 @@
 
 Use this filter when triaging GitHub Issues, Discussions, and PRs (see [`PRD.md`](PRD.md) and `ADR-002`–`ADR-017`).
 
-- **Accepted (`YES` — prioritize for `v0.4.x`):**
+- **Accepted (`YES` — prioritize):**
   1. Serves the core evaluation harness (loading, running, scoring, gating, comparing, or reporting evals) or one of the 3 core problems (strict anti-dilution claim-proof scoring, open-weight/reasoning structured-output resilience, GraphRAG topology / honest-abstention handling).
   2. Keeps core installs lightweight (`pydantic`, `pyyaml`, `litellm`, `python-dotenv` only; optional integrations behind lazy-loaded extras).
   3. Preserves fail-closed, reproducible, auditable behavior and safe defaults (`max_error_rate=0.0`, `save_run=False`, `cache_store_prompts=False`, no import-time `.env` loading, no hidden gateway defaults, separate `judge_usage` vs SUT `cost`).
   4. Matches the verification bar:
      - **Bug fixes / deterministic safety invariants:** one minimal reproducible test case.
      - **Prompt, heuristic, or scoring-rule changes:** independent unseen validation (no tuning on 1–2 anecdotes; see [`ADR-017`](DECISIONS.md#adr-017)).
-- **Considered / Deferred (roadmap phases):**
-  - Small-model prompt tuning & broader unseen validation → **Phase 7 (`v0.4.1`)**.
-  - External fixtures, remaining deep audit sweeps, and beta confirmation → **Phase 8 (`v0.4.2`)**.
-  - Optional heavy-dependency conflicts (`RAGChecker` / `RefChecker` / `BERTScore` / `TruLens`) → **Phase 9 (`v0.4.3`)**.
-  - Net-new metrics/taxonomies (`BF-007` multi-run noise band, `BF-009` temporal contradictions, `BF-010` bridge-hop coverage) → **Phase 10 (`v0.5.0+`)**.
+- **Considered / Deferred:**
+  - Small-model prompt tuning & broader unseen validation.
+  - External fixtures, deep audit sweeps, and beta confirmation.
+  - Optional heavy-dependency conflicts (`RAGChecker` / `RefChecker` / `BERTScore` / `TruLens`).
+  - Net-new metrics/taxonomies (e.g., multi-run noise bands, temporal contradiction splits, bridge-hop coverage).
+- **External Reply Guardrail:**
+  - Never promise or cite specific future version numbers in public replies (issues, forums, social threads); state only that the item has been logged.
+- **Cross-Document Sync Rule:**
+  - Whenever feedback, priorities, target versions, or phases change, update every affected tracker and handoff doc in the same change (`BETA_FEEDBACK.md`, `BETA_FEEDBACK_IMPLEMENTATION.md`, and `TASKS.md`) so no file disagrees on status or version assignment.
 - **Out of Scope / Rejected (`NO`):**
   - Hosted web servers, REST APIs, database backends, dashboards, or browser/frontend UIs (`ADR-004`).
   - Required heavy dependencies in core install or eager optional imports (`ADR-002`).

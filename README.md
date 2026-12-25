@@ -5,7 +5,7 @@
 A reusable evaluation framework for RAG, agentic, and LLM systems. Write one
 adapter and one dataset per project instead of a new eval suite every time.
 
-From the repository root, replay the three recorded examples without an API key. These scores verify the fixture and CLI.
+From a source checkout (`git clone https://github.com/devy52/kalibrag.git && cd kalibrag` — pip/TestPyPI wheels do not bundle `examples/`), replay the three recorded examples without an API key. These scores verify the fixture and CLI.
 
 ```console
 $ kalibrag run --config examples/rag_example/config.yaml --isolated
@@ -19,7 +19,7 @@ Report written to report.md
 
 ## Contents
 
-- [Upgrading from 0.3.9 to 0.4.3](#upgrading-from-039-to-043)
+- [Upgrading from 0.3.9 to 0.4.4](#upgrading-from-039-to-044)
 - [Why](#why)
 - [Install](#install)
 - [Live checks](#live-checks)
@@ -43,7 +43,9 @@ Report written to report.md
 - [Contributing](#contributing)
 - [License](#license)
 
-## Upgrading from 0.3.9 to 0.4.3
+## Upgrading from 0.3.9 to 0.4.4
+
+- **`v0.4.4` (`expected_point_checks` validation & docs):** Always resolves proof references even when `excerpt` is `None` (`A23`), flags `verdict_conflict`, `claim_text_mismatch`, `stale_excerpt`, and optional `proof_id`/`proof_sha256` mismatches (`stale_proof_ref`) instead of silently rendering `covered` (`A24`/`BF-017`), warns in `report.md` when labels-only `expected_points` heuristic matching is used (`BF-018`), returns exit `1` from `examples/prompt250_holdout.py` on any failed live row and includes it in sdist (`A25`), adds the `git clone` step for the zero-key demo (`BF-014`), and documents shared shadow-benchmark settings/truncation rates (`BF-020`).
 
 - **`extraction_mode` guidance ([ADR-017](docs/DECISIONS.md#adr-017)):** `single_pass` (prompt `2.4.0`) remains the default for cost and latency (one judge call per example). Use `evaluator_config: {extraction_mode: decoupled}` for local 4B judges and accuracy-sensitive evaluations (`8/8` vs `6/8` on local Qwen3 4B). Known `single_pass` limitations on local Qwen3 4B: (1) accepted `"will"` for `"might"` (`1.0` / `SUPPORTED`) on `new_strengthening`, and (2) marked a bypassed manager-approval probe `UNGROUNDED` instead of `CONTRADICTED` (score was still `0.0`). Targeted prompt improvements and broader independent testing are scheduled for `v0.4.1`.
 - Since rc1, standalone abstentions can retain incidental retrieved text in `context_quote` while `evidence_quote` stays null. Prompt 2.4.0 aligns single-pass and decoupled prompts on altered modals/obligations, shifted deadlines/boundaries, and dropped/bypassed conditions/approvals, and `_modal_review()` highlights single-token modal and deadline shifts when the rest of the statement matches. Rerun affected baselines.
@@ -72,17 +74,17 @@ python -m venv .venv
 # Windows PowerShell: .venv\Scripts\Activate.ps1
 # macOS/Linux:        source .venv/bin/activate
 python -m pip install "pydantic>=2,<3" "pyyaml>=6,<7" "litellm>=1,<2" "python-dotenv>=1,<2"
-python -m pip install --index-url https://test.pypi.org/simple/ --no-deps kalibrag==0.4.3
+python -m pip install --index-url https://test.pypi.org/simple/ --no-deps kalibrag==0.4.4
 # Or with uv:
-# uv pip install --default-index https://test.pypi.org/simple/ --no-deps kalibrag==0.4.3
+# uv pip install --default-index https://test.pypi.org/simple/ --no-deps kalibrag==0.4.4
 ```
 
 ### Local wheel / constrained Python 3.12 verification profile
 
-Install `0.4.3` from a checkout containing the locally built wheel. The Ragas and text extras are included in this verification profile for Python 3.12.
+Install `0.4.4` from a checkout containing the locally built wheel. The Ragas and text extras are included in this verification profile for Python 3.12.
 
 ```bash
-python -m pip install -c constraints.txt "dist/kalibrag-0.4.3-py3-none-any.whl[ragas,text-metrics]"
+python -m pip install -c constraints.txt "dist/kalibrag-0.4.4-py3-none-any.whl[ragas,text-metrics]"
 python -m pip check
 ```
 
@@ -102,9 +104,9 @@ For additional Ragas-backed RAG metrics on top of the built-in ones, see
 
 ## Live checks
 
-![Pass counts for KalibRAG 0.4.3 prompt 2.5.0, 2.4.0, and 2.3.1 live checks](docs/assets/kalibrag-validation.svg)
+![Pass counts for KalibRAG 0.4.4 prompt 2.5.0, 2.4.0, and 2.3.1 live checks](docs/assets/kalibrag-validation.svg)
 
-### Current — Prompt `2.5.0` (`v0.4.1`–`v0.4.3`)
+### Current — Prompt `2.5.0` (`v0.4.1`–`v0.4.4`)
 
 | Judge and suite | `single_pass` | `decoupled` | Record |
 |---|---:|---:|---|
@@ -133,7 +135,7 @@ Each fraction counts cases passing every applicable check. Ragas ran on two case
 
 ![KalibRAG 0.4.0 shadow benchmark ITT accuracy comparison against ragas and deepeval (measured on identical 0.4.0rc2)](docs/assets/kalibrag-benchmark.svg)
 
-Measured on `0.4.0rc2` (identical prompt `2.4.0` and evaluator code to `0.4.0`) against Fireworks `accounts/fireworks/models/deepseek-v4p1-flash` (`temperature=0.0`, uncached) using isolated Python 3.12 environments (`ragas 0.4.4`, `deepeval 4.3.7`). Results use full intent-to-treat (**ITT**) subsets unless labeled as matched completions (`Common`). Inspect the [per-dataset JSON](docs/rc2-benchmark-results.json) or regenerate the chart with `tools/render_benchmark.py`.
+Measured on `0.4.0rc2` (identical prompt `2.4.0` and evaluator code to `0.4.0`) against Fireworks `accounts/fireworks/models/deepseek-v4p1-flash` (`temperature=0.0`, uncached) using isolated Python 3.12 environments (`ragas 0.4.4`, `deepeval 4.3.7`, each run with its framework defaults). On RAGBench, reasoning-token `max_tokens` truncation (`28.3%` error rate on `deepeval`, `10.0%` on `ragas`, `1.7%` on `kalibrag`) accounts for part of the ITT accuracy gap (`75.0%` vs `58.3%` vs `33.3%`). Results use full intent-to-treat (**ITT**) subsets unless labeled as matched completions (`Common`). Inspect the [per-dataset JSON](docs/rc2-benchmark-results.json) or regenerate the chart with `tools/render_benchmark.py`.
 
 ### Prompt `2.4.0` Shadow Comparison (`deepseek-v4p1-flash`, measured on `0.4.0rc2`)
 
@@ -180,7 +182,7 @@ Each step says exactly what file to create and what goes in it.
 
 ### 1. Install kalibrag into your project's environment
 
-While in beta, `kalibrag` is distributed on **TestPyPI** only — follow the exact beta install steps in [Install](#install) above (`kalibrag==0.4.3` with `--no-deps` after installing runtime dependencies from PyPI), or install from a local source checkout:
+While in beta, `kalibrag` is distributed on **TestPyPI** only — follow the exact beta install steps in [Install](#install) above (`kalibrag==0.4.4` with `--no-deps` after installing runtime dependencies from PyPI), or install from a local source checkout:
 
 ```bash
 pip install -e /path/to/kalibrag
@@ -375,7 +377,7 @@ between lines.
 | `input` | string | **yes** | What's given to your system. |
 | `reference` | string | no | A ground-truth answer. Required by `text_similarity`'s metrics; some other evaluators use it when present. |
 | `context` | list of strings | no | Retrieved passages — only relevant for RAG/retrieval tracks. Omit entirely for non-RAG evaluation. |
-| `metadata` | object | no | Anything else. Reserved/special keys: `precomputed_output` (required for the built-in `static` adapter — see below), `relevant_chunks` (required for `retrieval` track's `precision_at_k`/`recall_at_k`/`mrr` — a list of strings that must exactly match entries in `context` to count as relevant; see [Metric reference](#metric-reference)), and optional `expected_points` (`list[str]`) / `expected_point_checks` (`dict`) for the external `report.md` per-point coverage table (kept strictly outside judge prompts and scores). |
+| `metadata` | object | no | Anything else. Reserved/special keys: `precomputed_output` (required for the built-in `static` adapter — see below), `relevant_chunks` (required for `retrieval` track's `precision_at_k`/`recall_at_k`/`mrr` — a list of strings that must exactly match entries in `context` to count as relevant; see [Metric reference](#metric-reference)), and optional `expected_points` (`list[str]`, heuristic token matching) / `expected_point_checks` (`dict`, exact validated mapping) for the external `report.md` per-point coverage table (kept strictly outside judge prompts and scores). |
 
 Full example using every field:
 ```json
@@ -705,11 +707,15 @@ evaluator_config:
 ## Report formats
 
 For conceptual labels such as `owner`, supply `metadata.expected_point_checks`.
-With only `expected_points`, the Markdown reporter looks for the label's words.
-It can miss a named person when the answer never uses the word “owner”.
-Map each point to text from the answer and the corresponding proof claim.
-Use null for a missing excerpt or claim. Convert numeric claim references to
-claim text and include the verdict for a contradicted or ungrounded claim.
+With only `expected_points`, the Markdown reporter uses heuristic token matching
+(`6/15` short-ID and `5/15` sentence mismatches observed on `0.4.3` vs `15/15` exact
+with `expected_point_checks`) and emits a warning in `report.md`.
+Map each point to text from the answer and the corresponding proof claim (or `claim_id`,
+and optional `proof_id`/`proof_sha256` to catch stale snapshots).
+Use `null` for a missing excerpt or claim. The reporter validates proof references even
+when `excerpt` is `null` and surfaces `missing_proof_claim`, `ambiguous_proof_claim`,
+`invalid_verdict`, `verdict_conflict`, `claim_text_mismatch`, `stale_excerpt`, and
+`stale_proof_ref` instead of silently showing `covered`.
 
 The CLI's terminal output is always short — aggregate scores and the report
 path, nothing else. The report **file** is the full write-up:
@@ -978,10 +984,10 @@ There is no frozen 1.x compatibility promise yet.
 ## Status
 
 **`kalibrag` is in beta — published to [TestPyPI](https://test.pypi.org/project/kalibrag/) only** (production PyPI deferred until exiting beta).
-`v0.4.3` fixes missing, duplicate-text (`ambiguous_proof_claim`), and unrecognized-verdict (`invalid_verdict`) references in `MarkdownReporter`'s `expected_point_checks` table, commits the runnable [`examples/prompt250_holdout.py`](examples/prompt250_holdout.py) fixture, and refreshes README tables/SVG/demo GIF.
+`v0.4.4` fixes `A23`–`A25` and `BF-017` (`expected_point_checks` always resolves proof references even with `excerpt: null`, catches `verdict_conflict`, `claim_text_mismatch`, `stale_excerpt`, and optional `proof_id`/`proof_sha256` `stale_proof_ref`, and `prompt250_holdout.py` exits `1` on failures and ships in sdist), adds the `BF-018` labels-only heuristic warning in `report.md`/`README.md`, adds the `BF-014` `git clone` note for the zero-key demo, and clarifies shadow-benchmark judge settings/truncation error rates (`BF-020`).
 Prompt `2.5.0` ([`ADR-018`](docs/DECISIONS.md#adr-018)): Fireworks holdout **`16/16`** per mode ([JSON](docs/v041-prompt250-unseen-results.json)); local Qwen3 4B ([JSON](docs/qwen-250-results.json)) **`7/8`** recorded checks / **`6/8`** exact intended verdicts (`single_pass`) vs **`8/8`** / **`8/8`** (`decoupled`).
 Per [`ADR-017`](docs/DECISIONS.md#adr-017), `single_pass` remains default for cost/latency and `decoupled` is recommended for local 4B judges and accuracy-sensitive runs.
-See [VALIDATION_PLAN.md](docs/VALIDATION_PLAN.md#release-evidence-matrix) for versioned CI/TestPyPI/smoke matrix provenance. Next phases (`v0.4.4+` / `v0.5.0+`) are tracked in [BETA_FEEDBACK_IMPLEMENTATION.md](docs/BETA_FEEDBACK_IMPLEMENTATION.md#next-phases-v041--v050).
+See [VALIDATION_PLAN.md](docs/VALIDATION_PLAN.md#release-evidence-matrix) for versioned CI/TestPyPI/smoke matrix provenance. Next phases (`v0.4.5+` / `v0.5.0+`) are tracked in [BETA_FEEDBACK_IMPLEMENTATION.md](docs/BETA_FEEDBACK_IMPLEMENTATION.md#next-phases-v044--v050).
 
 KalibRAG includes six evaluation tracks (`rag`, `graph`,
 `retrieval`, `text_similarity`, `generic`, plus optional `ragas`), three

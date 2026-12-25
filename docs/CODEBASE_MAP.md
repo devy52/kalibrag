@@ -22,7 +22,7 @@ kalibrag/
 │       ├── stale-needs-repro.yml       # Auto-warns (7d) and closes (14d) issues labeled `needs-repro`
 │       └── testpypi-smoke.yml          # Cross-OS (Ubuntu/Windows/macOS x Python 3.10–3.13) & real-framework TestPyPI smoke matrix
 ├── SECURITY.md                         # Private vulnerability disclosure policy & public issue redaction rules
-├── pyproject.toml                      # Package metadata (`kalibrag 0.4.3`), dependencies, `[audit]`/`[dev]`/`[ragas]`/`[text-metrics]` extras, pytest config
+├── pyproject.toml                      # Package metadata (`kalibrag 0.4.4`), dependencies, `[audit]`/`[dev]`/`[ragas]`/`[text-metrics]` extras, pytest config
 ├── constraints.txt                     # Python 3.12 dev, Ragas and text metric constraints
 ├── requirements-benchmarks.txt         # Separate comparison dependencies
 ├── MANIFEST.in                         # Sdist packaging manifest (tests, fixtures, example assets)
@@ -34,6 +34,8 @@ kalibrag/
 ├── CHANGELOG.md                        # Semantic version release notes
 ├── LICENSE                             # MIT license
 ├── examples/
+│   ├── fireworks_eval.py               # Live Fireworks evaluation runner
+│   ├── prompt250_holdout.py            # Disjoint 8-pair prompt 2.5.0 holdout runner (sdist-included, exits 1 on failure)
 │   └── rag_example/                    # Zero-key quickstart (`config.yaml`, `dataset.jsonl`, `my_adapter.py`, `recorded_judge.py`)
 ├── kalibrag/                           # Primary Python library implementation
 │   ├── __init__.py                     # Built-in registration & public exports

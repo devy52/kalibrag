@@ -174,12 +174,13 @@ def test_nootxlm_omission_four_shape_markdown_table(tmp_path) -> None:
         "sale-items",
         "shipping-cost",
     ]
+    full_output = " ".join(f"Answer states {p}." for p in points)
     base_checks = {p: {"excerpt": f"Answer states {p}.", "claim": f"Claim for {p}."} for p in points}
     rows = [
         # Row A: answer omits refund-method (headline score 1.0)
         {
             "input": "Summarize the returns policy.",
-            "output": "Answer states return-window, receipt-requirement, sale-items, and shipping-cost.",
+            "output": " ".join(f"Answer states {p}." for p in points if p != "refund-method"),
             "scores": {"faithfulness": 1.0},
             "metadata": {
                 "expected_points": points,
@@ -190,7 +191,7 @@ def test_nootxlm_omission_four_shape_markdown_table(tmp_path) -> None:
         # Row B: answer states all 5, judge drops sale-items (headline score 1.0)
         {
             "input": "Summarize the returns policy.",
-            "output": "Answer states all five returns-policy points.",
+            "output": full_output,
             "scores": {"faithfulness": 1.0},
             "metadata": {
                 "expected_points": points,
@@ -201,7 +202,7 @@ def test_nootxlm_omission_four_shape_markdown_table(tmp_path) -> None:
         # Row C: refund-method contradicted in proof (headline score 0.2)
         {
             "input": "Summarize the returns policy.",
-            "output": "Answer states all five returns-policy points.",
+            "output": f"{full_output} Refunds are cash only.",
             "scores": {"faithfulness": 0.2},
             "metadata": {
                 "expected_points": points,
@@ -217,7 +218,7 @@ def test_nootxlm_omission_four_shape_markdown_table(tmp_path) -> None:
         # Row D (G4): answer omits warranty, proof invents warranty claim (headline score 1.0)
         {
             "input": "Summarize the returns policy.",
-            "output": "Answer states all five returns-policy points.",
+            "output": full_output,
             "scores": {"faithfulness": 1.0},
             "metadata": {
                 "expected_points": points + ["warranty"],
@@ -238,6 +239,7 @@ def test_nootxlm_omission_four_shape_markdown_table(tmp_path) -> None:
     assert "| sale-items | `dropped_by_judge` |" in sections[2]
     assert "| refund-method | `failed_in_proof` |" in sections[3]
     assert "| warranty | `hallucinated_in_proof` |" in sections[4]
+    assert "Heuristic matching" not in md
 
 
 def test_expected_point_checks_rejects_missing_ambiguous_and_invalid_refs(tmp_path) -> None:
@@ -339,5 +341,219 @@ def test_expected_point_checks_rejects_missing_ambiguous_and_invalid_refs(tmp_pa
     assert "| return-window | `invalid_verdict` |" in sections[4]
     assert "| return-window | `failed_in_proof` |" in sections[5]
     assert "`covered`" not in md
+
+
+def test_expected_point_checks_validates_proof_refs_conflicts_and_stale_data(tmp_path) -> None:
+    """Cover v0.4.4 A23, A24, and BF-017 reporter validation paths."""
+    from kalibrag.core.report import _compute_proof_digest
+
+    claim_text = "Returns are allowed within 30 days."
+    claims = [{"claim_id": "1", "claim": claim_text, "verdict": "SUPPORTED"}]
+    digest = _compute_proof_digest(claims)
+
+    rows = [
+        # 1. A23: excerpt=None + Ghost claim with empty proof -> missing_proof_claim
+        {
+            "input": "Q",
+            "output": "Short answer.",
+            "scores": {"faithfulness": 1.0},
+            "metadata": {
+                "expected_points": ["warranty"],
+                "expected_point_checks": {"warranty": {"excerpt": None, "claim": "Ghost"}},
+                "faithfulness_proof": {"claims": []},
+            },
+        },
+        # 2. A23: excerpt=None + real claim in proof -> hallucinated_in_proof
+        {
+            "input": "Q",
+            "output": "Short answer.",
+            "scores": {"faithfulness": 1.0},
+            "metadata": {
+                "expected_points": ["warranty"],
+                "expected_point_checks": {"warranty": {"excerpt": None, "claim": "Warranty is 2 years."}},
+                "faithfulness_proof": {"claims": [{"claim": "Warranty is 2 years.", "verdict": "SUPPORTED"}]},
+            },
+        },
+        # 3. A24 / BF-017: explicit SUPPORTED vs proof CONTRADICTED -> verdict_conflict
+        {
+            "input": "Q",
+            "output": claim_text,
+            "scores": {"faithfulness": 1.0},
+            "metadata": {
+                "expected_points": ["return-window"],
+                "expected_point_checks": {
+                    "return-window": {"excerpt": claim_text, "claim": claim_text, "verdict": "SUPPORTED"},
+                },
+                "faithfulness_proof": {"claims": [{"claim": claim_text, "verdict": "CONTRADICTED"}]},
+            },
+        },
+        # 4. BF-017: reused claim_id with mismatched text -> claim_text_mismatch
+        {
+            "input": "Q",
+            "output": claim_text,
+            "scores": {"faithfulness": 1.0},
+            "metadata": {
+                "expected_points": ["return-window"],
+                "expected_point_checks": {
+                    "return-window": {"excerpt": claim_text, "claim_id": "1", "claim": "Different claim text."},
+                },
+                "faithfulness_proof": {"claims": claims},
+            },
+        },
+        # 5. BF-017: stale excerpt absent from output -> stale_excerpt
+        {
+            "input": "Q",
+            "output": "Totally unrelated answer.",
+            "scores": {"faithfulness": 1.0},
+            "metadata": {
+                "expected_points": ["return-window"],
+                "expected_point_checks": {"return-window": {"excerpt": claim_text, "claim": claim_text}},
+                "faithfulness_proof": {"claims": claims},
+            },
+        },
+        # 6. BF-017: valid proof_id and proof_sha256 binding -> covered
+        {
+            "input": "Q",
+            "output": claim_text,
+            "scores": {"faithfulness": 1.0},
+            "metadata": {
+                "expected_points": ["return-window"],
+                "expected_point_checks": {
+                    "return-window": {
+                        "excerpt": claim_text,
+                        "claim": claim_text,
+                        "proof_id": "p-123",
+                        "proof_sha256": digest,
+                    }
+                },
+                "faithfulness_proof": {"proof_id": "p-123", "claims": claims},
+            },
+        },
+        # 7. BF-017: mismatched proof_id -> stale_proof_ref
+        {
+            "input": "Q",
+            "output": claim_text,
+            "scores": {"faithfulness": 1.0},
+            "metadata": {
+                "expected_points": ["return-window"],
+                "expected_point_checks": {
+                    "return-window": {"excerpt": claim_text, "claim": claim_text, "proof_id": "p-old"}
+                },
+                "faithfulness_proof": {"proof_id": "p-new", "claims": claims},
+            },
+        },
+        # 8. BF-017: mismatched proof_sha256 -> stale_proof_ref
+        {
+            "input": "Q",
+            "output": claim_text,
+            "scores": {"faithfulness": 1.0},
+            "metadata": {
+                "expected_points": ["return-window"],
+                "expected_point_checks": {
+                    "return-window": {"excerpt": claim_text, "claim": claim_text, "proof_sha256": "0" * 64}
+                },
+                "faithfulness_proof": {"claims": claims},
+            },
+        },
+    ]
+
+    md_path = tmp_path / "v044_validation.md"
+    MarkdownReporter().render(rows, str(md_path), run_info={"track": "rag"})
+    md = md_path.read_text(encoding="utf-8")
+
+    assert "**Perfect faithfulness with missing/unmatched expected points:** 7 / 8" in md
+    sections = md.split("### Example ")
+    assert len(sections) == 9
+    assert "| warranty | `missing_proof_claim` |" in sections[1]
+    assert "| warranty | `hallucinated_in_proof` |" in sections[2]
+    assert "| return-window | `verdict_conflict` |" in sections[3]
+    assert "| return-window | `claim_text_mismatch` |" in sections[4]
+    assert "| return-window | `stale_excerpt` |" in sections[5]
+    assert "| return-window | `covered` |" in sections[6]
+    assert "| return-window | `stale_proof_ref` |" in sections[7]
+    assert "| return-window | `stale_proof_ref` |" in sections[8]
+
+
+def test_labels_only_heuristic_warning_only_when_needed(tmp_path) -> None:
+    """BF-018: labels-only expected_points emits a heuristic warning; explicit checks do not."""
+    heuristic_rows = [
+        {
+            "input": "Q",
+            "output": "Return window is 30 days.",
+            "scores": {"faithfulness": 1.0},
+            "metadata": {
+                "expected_points": ["return window"],
+                "faithfulness_proof": {"claims": [{"claim": "Return window is 30 days.", "verdict": "SUPPORTED"}]},
+            },
+        }
+    ]
+    explicit_rows = [
+        {
+            "input": "Q",
+            "output": "Return window is 30 days.",
+            "scores": {"faithfulness": 1.0},
+            "metadata": {
+                "expected_points": ["return window"],
+                "expected_point_checks": {
+                    "return window": {
+                        "excerpt": "Return window is 30 days.",
+                        "claim": "Return window is 30 days.",
+                    }
+                },
+                "faithfulness_proof": {"claims": [{"claim": "Return window is 30 days.", "verdict": "SUPPORTED"}]},
+            },
+        }
+    ]
+    h_path = tmp_path / "heuristic.md"
+    e_path = tmp_path / "explicit.md"
+    MarkdownReporter().render(heuristic_rows, str(h_path), run_info={"track": "rag"})
+    MarkdownReporter().render(explicit_rows, str(e_path), run_info={"track": "rag"})
+
+    assert "Heuristic matching" in h_path.read_text(encoding="utf-8")
+    assert "Heuristic matching" not in e_path.read_text(encoding="utf-8")
+
+
+def test_prompt250_holdout_exit_code_reflects_failures(monkeypatch, tmp_path) -> None:
+    """A25: prompt250_holdout.main() returns 1 when any row fails and still writes JSON."""
+    import json
+    import sys
+
+    from examples import prompt250_holdout
+
+    monkeypatch.setenv("FIREWORKS_API_KEY", "dummy-test-key")
+    monkeypatch.setattr(prompt250_holdout, "load_dotenv", lambda **kwargs: False)
+
+    out_fail = tmp_path / "holdout_fail.json"
+    monkeypatch.setattr(
+        prompt250_holdout,
+        "_run_mode",
+        lambda mode, api_key: {
+            "usage": {},
+            "swap_pass": 0 if mode == "single_pass" else 1,
+            "faithful_pass": 1,
+            "helper_fired_on_swaps": 0,
+            "rows": [{"id": "case-1", "kind": "swap", "passed": mode != "single_pass"}],
+        },
+    )
+    monkeypatch.setattr(sys, "argv", ["prompt250_holdout.py", "--live", "--out", str(out_fail)])
+    assert prompt250_holdout.main() == 1
+    assert out_fail.exists()
+    assert json.loads(out_fail.read_text(encoding="utf-8"))["modes"]["single_pass"]["rows"][0]["passed"] is False
+
+    out_pass = tmp_path / "holdout_pass.json"
+    monkeypatch.setattr(
+        prompt250_holdout,
+        "_run_mode",
+        lambda mode, api_key: {
+            "usage": {},
+            "swap_pass": 1,
+            "faithful_pass": 1,
+            "helper_fired_on_swaps": 1,
+            "rows": [{"id": "case-1", "kind": "swap", "passed": True}],
+        },
+    )
+    monkeypatch.setattr(sys, "argv", ["prompt250_holdout.py", "--live", "--out", str(out_pass)])
+    assert prompt250_holdout.main() == 0
+    assert out_pass.exists()
 
 

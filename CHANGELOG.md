@@ -3,6 +3,16 @@
 All notable changes to `kalibrag` are documented here. The project follows
 semantic versioning, with pre-1.0 behavior changes called out explicitly.
 
+## 0.4.4 (2026-12-25, TestPyPI beta)
+
+- **Expected-point coverage validation (`A23`, `A24`, `BF-017`, `kalibrag/core/report.py`, `tests/test_v038_expected_points.py`):**
+  - Always resolve proof references when `claim` or `claim_id` is supplied, even when `excerpt` is `None` (`A23`: empty-proof ghost refs now report `missing_proof_claim` while real proof-only claims remain `hallucinated_in_proof`).
+  - Cross-check explicit `verdict` against uniquely matched proof verdict (`verdict_conflict` instead of masking `CONTRADICTED` with stale `SUPPORTED`, `A24`/`BF-017`).
+  - Detect reused `claim_id` with mismatched `claim` text (`claim_text_mismatch`), stale `excerpt` absent from answer (`stale_excerpt`), and optional `proof_id` / `proof_sha256` snapshot mismatches (`stale_proof_ref`).
+- **Heuristic matching warning (`BF-018`, `kalibrag/core/report.py`, `README.md`):** Emit a callout below the `Expected-point coverage` table whenever labels-only `expected_points` token matching is used; document the `6/15` short-ID / `5/15` sentence mismatch observation vs `15/15` with `expected_point_checks`.
+- **Holdout runner exit code & sdist (`A25`, `examples/prompt250_holdout.py`, `MANIFEST.in`):** Return exit code `1` when any live holdout row fails (still writing JSON) and include `examples/prompt250_holdout.py` in source distributions.
+- **Docs & media sync (`BF-014`, `BF-020`):** Added explicit `git clone` step before `examples/rag_example/config.yaml` in `README.md`, clarified shadow-benchmark judge model/temperature/framework defaults and reasoning-token truncation rates (`28.3%` `deepeval`, `10.0%` `ragas`, `1.7%` `kalibrag` on RAGBench), bumped README install/upgrade sections to `0.4.4`, and regenerated `docs/assets/kalibrag-validation.svg` and `docs/assets/kalibrag-demo.gif`.
+
 ## 0.4.3 (2026-12-21, TestPyPI beta)
 
 - **Fix false `covered` status in `MarkdownReporter` `expected_point_checks` (`kalibrag/core/report.py`, `tests/test_v038_expected_points.py`):**

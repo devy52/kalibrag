@@ -4,9 +4,9 @@
 
 ## Current State / Next Step
 
-- **Current state** — **`v0.4.3`** (`b155ef9`) is tagged, **live on TestPyPI** ([publish `50866254962`](https://github.com/devy52/kalibrag/actions/runs/50866254962)), and passed all **13/13** cross-OS × Python 3.10–3.13 + real-framework smoke jobs ([`50866773998`](https://github.com/devy52/kalibrag/actions/runs/50866773998)). Fixed false `covered` statuses in `kalibrag/core/report.py`, added `examples/prompt250_holdout.py`, refreshed `README.md`, `kalibrag-validation.svg`, `kalibrag-demo.gif`, `CHANGELOG.md`, `ADR-018`, `VALIDATION_PLAN.md`, `CODEBASE_MAP.md`, and bump checklist. Distribution policy: **TestPyPI-only while in beta**.
-- **Next change** — **`v0.4.4`**: fix open `0.4.3` audit items [`A23`–`A25`](BETA_FEEDBACK.md#internal-audit-findings) (`report.py` proof-only missing claim & conflicting explicit verdict, `prompt250_holdout.py` non-zero exit + `MANIFEST.in`), bump GH Actions Node 24 versions, and tackle Phase 9 (`RAGChecker`/`RefChecker`/`accelerate`/`transformers` dependency conflict & `BERTScore`/`TruLens` smoke checks).
-- **Next phases ([BETA_FEEDBACK_IMPLEMENTATION.md](BETA_FEEDBACK_IMPLEMENTATION.md#next-phases-v041--v050))** — **Phase 9 (`v0.4.4`)**, then **Phase 10 (`v0.5.0+`)**: `BF-007`, `BF-009`, `BF-010`.
+- **Current state** — **`v0.4.4`** implemented locally (`A23`–`A25`, `BF-017`, `BF-018`, `BF-014`, `BF-020`), version/README/CHANGELOG/SVG/GIF sync in progress prior to TestPyPI publish & smoke matrix. Previous release: **`v0.4.3`** (`b155ef9`, [publish `50866254962`](https://github.com/devy52/kalibrag/actions/runs/50866254962), 13/13 smoke [`50866773998`](https://github.com/devy52/kalibrag/actions/runs/50866773998)). Distribution policy: **TestPyPI-only while in beta**.
+- **Next change** — Finish `v0.4.4` verification, tag, push, publish to TestPyPI, and run 12-cell smoke matrix; then **`v0.4.5`**: DX & regression fixtures (`BF-015`, `BF-016`, `BF-019`, `BF-022`, `BF-023`).
+- **Next phases ([BETA_FEEDBACK_IMPLEMENTATION.md](BETA_FEEDBACK_IMPLEMENTATION.md#next-phases-v044--v050))** — **`v0.4.5`**: DX & regression fixtures (`BF-015`, `BF-016`, `BF-019`, `BF-022`, `BF-023`). **Phase 9 (`v0.4.6`)**: dependency/integration checks (`RAGChecker`/`RefChecker`/`accelerate`/`transformers`, `BERTScore`/`TruLens`), Node 24 GH Actions bump, & per-stage judge latency (`BF-021`). **Phase 10 (`v0.5.0+`)**: `BF-007`, `BF-009`, `BF-010`.
 
 ---
 

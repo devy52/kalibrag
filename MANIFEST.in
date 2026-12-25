@@ -12,6 +12,7 @@ graft tests
 prune tests/__pycache__
 
 include examples/fireworks_eval.py
+include examples/prompt250_holdout.py
 graft examples/rag_example
 prune examples/rag_example/__pycache__
 

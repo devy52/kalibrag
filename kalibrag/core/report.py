@@ -10,6 +10,7 @@ Architecture Fit:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from datetime import datetime, timezone
@@ -146,13 +147,27 @@ def _clean_md_cell(value: Any) -> str:
     return text if text else "—"
 
 
+def _compute_proof_digest(claims: list[Any]) -> str:
+    """Return a canonical SHA-256 hex digest for a proof ``claims`` list."""
+    canonical = json.dumps(claims, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _excerpt_in_answer(excerpt: str, answer_text: str) -> bool:
+    """Return True when ``excerpt`` occurs in ``answer_text`` ignoring case and extra whitespace."""
+    norm_excerpt = " ".join(excerpt.lower().split())
+    norm_answer = " ".join(answer_text.lower().split())
+    return bool(norm_excerpt) and norm_excerpt in norm_answer
+
+
 def _evaluate_expected_points(row: dict[str, Any]) -> Optional[list[dict[str, Any]]]:
     """Compute external per-point coverage diagnostics from metadata without calling any judge.
 
     Supports:
-    - ``metadata["expected_points"]``: list[str] of checklist labels.
-    - Optional ``metadata["expected_point_checks"]``: dict[label, {"excerpt", "claim", "verdict"}].
-    Never mutates scores or prompts (`BF-011` / `BF-013`).
+    - ``metadata["expected_points"]``: list[str] of checklist labels (heuristic token matching).
+    - Optional ``metadata["expected_point_checks"]``: dict[label, dict] with optional
+      ``excerpt``, ``claim``, ``claim_id``, ``verdict``, ``proof_id``, and ``proof_sha256``.
+    Never mutates scores or prompts (`BF-011` / `BF-013` / `BF-017` / `A23` / `A24`).
     """
     metadata = row.get("metadata")
     if not isinstance(metadata, dict):
@@ -170,6 +185,8 @@ def _evaluate_expected_points(row: dict[str, Any]) -> Optional[list[dict[str, An
     answer_lower = answer_text.lower()
     proof = _extract_proof_dict(row)
     claims = proof.get("claims", []) if isinstance(proof, dict) and isinstance(proof.get("claims"), list) else []
+    actual_proof_id = str(proof.get("proof_id") or "").strip() if isinstance(proof, dict) else ""
+    actual_proof_sha256 = _compute_proof_digest(claims) if isinstance(proof, dict) else ""
 
     valid_verdicts = ("SUPPORTED", "UNGROUNDED", "CONTRADICTED")
     results: list[dict[str, Any]] = []
@@ -177,20 +194,37 @@ def _evaluate_expected_points(row: dict[str, Any]) -> Optional[list[dict[str, An
         explicit = checks.get(point)
         proof_status_override: Optional[str] = None
         if isinstance(explicit, dict):
+            is_heuristic = False
             raw_excerpt = explicit.get("excerpt")
             raw_claim = explicit.get("claim")
             raw_claim_id = explicit.get("claim_id")
+            raw_proof_id = explicit.get("proof_id")
+            raw_proof_sha256 = explicit.get("proof_sha256")
             excerpt = str(raw_excerpt).strip() if isinstance(raw_excerpt, str) and raw_excerpt.strip() else None
             claim_text = str(raw_claim).strip() if isinstance(raw_claim, str) and raw_claim.strip() else None
             claim_id = str(raw_claim_id).strip() if raw_claim_id is not None and str(raw_claim_id).strip() else None
+            expected_proof_id = (
+                str(raw_proof_id).strip() if raw_proof_id is not None and str(raw_proof_id).strip() else None
+            )
+            expected_proof_sha256 = (
+                str(raw_proof_sha256).strip().lower()
+                if raw_proof_sha256 is not None and str(raw_proof_sha256).strip()
+                else None
+            )
             explicit_verdict = str(explicit.get("verdict") or "").strip().upper()
             verdict = explicit_verdict
             in_answer = excerpt is not None
             in_proof = claim_text is not None or claim_id is not None
 
-            if in_answer and in_proof:
-                # Resolve referenced claim against faithfulness_proof["claims"]:
-                # prefer exact claim_id match, otherwise require a unique text match.
+            # Optional proof binding: reject stale annotations tied to a different proof snapshot.
+            if expected_proof_id is not None and expected_proof_id != actual_proof_id:
+                proof_status_override = "stale_proof_ref"
+            elif expected_proof_sha256 is not None and expected_proof_sha256 != actual_proof_sha256:
+                proof_status_override = "stale_proof_ref"
+
+            if proof_status_override is None and in_proof:
+                # Always resolve referenced proof claims even when excerpt is None (A23).
+                # Prefer exact claim_id match, otherwise require a unique case-insensitive text match.
                 if claim_id is not None:
                     matches = [
                         c for c in claims
@@ -212,13 +246,38 @@ def _evaluate_expected_points(row: dict[str, Any]) -> Optional[list[dict[str, An
                     proof_status_override = "ambiguous_proof_claim"
                 else:
                     matched = matches[0]
-                    if claim_text is None and matched.get("claim"):
-                        claim_text = str(matched.get("claim")).strip()
-                    if not verdict:
-                        verdict = str(matched.get("verdict") or "").strip().upper()
-                    if verdict not in valid_verdicts:
-                        proof_status_override = "invalid_verdict"
+                    matched_text = str(matched.get("claim") or "").strip()
+                    proof_verdict = str(matched.get("verdict") or "").strip().upper()
+                    if (
+                        claim_id is not None
+                        and claim_text is not None
+                        and matched_text
+                        and claim_text.lower() != matched_text.lower()
+                    ):
+                        proof_status_override = "claim_text_mismatch"
+                        claim_text = f"{claim_text} (proof: {matched_text})"
+                    else:
+                        if claim_text is None and matched_text:
+                            claim_text = matched_text
+                        if explicit_verdict:
+                            if explicit_verdict not in valid_verdicts:
+                                proof_status_override = "invalid_verdict"
+                            elif proof_verdict in valid_verdicts and explicit_verdict != proof_verdict:
+                                proof_status_override = "verdict_conflict"
+                            elif proof_verdict not in valid_verdicts:
+                                proof_status_override = "invalid_verdict"
+                            else:
+                                verdict = proof_verdict
+                        else:
+                            verdict = proof_verdict
+                            if verdict not in valid_verdicts:
+                                proof_status_override = "invalid_verdict"
+
+            if proof_status_override is None and in_answer and excerpt is not None:
+                if not _excerpt_in_answer(excerpt, answer_text):
+                    proof_status_override = "stale_excerpt"
         else:
+            is_heuristic = True
             point_tokens = [
                 tok
                 for tok in re.findall(r"\b[a-z0-9]+\b", point.lower())
@@ -263,6 +322,7 @@ def _evaluate_expected_points(row: dict[str, Any]) -> Optional[list[dict[str, An
                 "status": status,
                 "excerpt": excerpt,
                 "claim": claim_text,
+                "heuristic": is_heuristic,
             }
         )
     return results
@@ -697,6 +757,13 @@ class MarkdownReporter(BaseReporter):
                         f"| {_clean_md_cell(item['claim'])} |"
                     )
                 lines.append("")
+                if any(item.get("heuristic") for item in ep_rows):
+                    lines.append(
+                        "> ⚠️ **Heuristic matching:** Labels-only `expected_points` uses token matching "
+                        "and can misclassify short IDs or paraphrases; supply `metadata.expected_point_checks` "
+                        "for reliable per-point coverage."
+                    )
+                    lines.append("")
 
             if metric_names:
                 lines.append("**Scores:**")
