@@ -303,7 +303,7 @@ Run on each bump (`v0.3.7`, `v0.3.8`, `v0.3.9`, `v0.4.0`), matching [TASKS.md](T
 3. Run focused + full `.venv` `pytest`, `pyright`, `bandit`, and `ruff`.
 4. Rebuild `dist/` wheel + sdist and audit bundle + `.sha256`; remove superseded bundles/dists.
 5. Verify clean working tree, tag version, commit, and push to `origin/main`.
-6. Dispatch `publish.yml` (`target=testpypi`) and `testpypi-smoke.yml` as needed; record live run URLs here.
+6. **Only after explicit user approval**, dispatch `publish.yml` (`target=testpypi`) and `testpypi-smoke.yml`; record live run URLs here. Never auto-publish on a version bump.
 
 ---
 
