@@ -3,7 +3,18 @@
 All notable changes to `kalibrag` are documented here. The project follows
 semantic versioning, with pre-1.0 behavior changes called out explicitly.
 
-## 0.4.4 (2026-12-25, TestPyPI beta)
+## 0.4.5 (2026-12-25, unreleased local on `dev/v0.4.5`)
+
+> Note: `0.4.4` was yanked on TestPyPI so public installs remain on `0.4.3` until `0.4.5` is approved for publish. `0.4.5` carries both the `0.4.4` fixes below and the `0.4.5` DX/fixture additions.
+
+- **Zero-key demo with flagged contradiction & abstention (`BF-015`, `examples/rag_example/`, `tests/fixtures/golden_judge_responses.json`, `tests/test_rag_example_recorded.py`):** Expanded from 3 all-faithful rows to 5 rows (3 faithful + 1 contradicted clearance-return row `0.0` + 1 honest abstention `1.0`, `evidence_quote: null`), yielding `faithfulness: 0.800`, `context_precision: 0.800`, `answer_relevancy: 1.000`.
+- **Per-bucket `salvaged_from_truncated_json` breakdown (`BF-022`, `kalibrag/core/report.py`, `tests/test_v037_beta_feedback.py`):** Appended pass/fail outcome counts and optional metadata slice counts (`bucket`/`slice`/`arm`/`dataset`/`subset`/`category`) to the `Recovered proofs (truncated JSON)` summary line in `report.md`.
+- **Multi-hop & cross-language regression fixtures (`BF-019`, `BF-023`, `tests/test_metric_correctness.py`):** Added offline tests for 2-hop cross-chunk claim grounding (`BF-019`) and bidirectional EN↔HI paraphrase grounding + labels-only heuristic warning (`BF-023`).
+- **Adapter recipes (`BF-016`, `README.md`):** Added concise LangChain LCEL and LlamaIndex `callable` adapter recipes returning `(answer, contexts)`.
+- **Local `Qwen3.5-9B` default model check (`docs/qwen35-9b-250-results.json`):** Prompt `2.5.0` (8 cases, `llama.cpp b13559` CPU, `--reasoning off`, `temperature=0.0`): **`8/8`** checks & **`8/8`** exact intended verdicts in both `single_pass` (`8` calls, `12,541` total tokens) and `decoupled` (`16` calls, `7,905` total tokens).
+- **Docs & media sync:** Updated `README.md`, `docs/VALIDATION_PLAN.md`, `docs/BETA_FEEDBACK.md`, `docs/BETA_FEEDBACK_IMPLEMENTATION.md`, `docs/CODEBASE_MAP.md`, `docs/TASKS.md`, and regenerated `docs/assets/kalibrag-validation.svg` and `docs/assets/kalibrag-demo.gif`.
+
+## 0.4.4 (2026-12-25, yanked on TestPyPI — included in `0.4.5`)
 
 - **Expected-point coverage validation (`A23`, `A24`, `BF-017`, `kalibrag/core/report.py`, `tests/test_v038_expected_points.py`):**
   - Always resolve proof references when `claim` or `claim_id` is supplied, even when `excerpt` is `None` (`A23`: empty-proof ghost refs now report `missing_proof_claim` while real proof-only claims remain `hallucinated_in_proof`).

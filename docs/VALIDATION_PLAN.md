@@ -13,7 +13,10 @@ General verdict-boundary clarification in `_PROOF_FAITHFULNESS_PROMPT` (`PROOF_P
 - **`single_pass`:** **`8/8`** swaps marked `CONTRADICTED` (`faithfulness < 0.5`), **`8/8`** faithful controls at `1.0` (`48` calls, `38,276` tokens, `$0.0185`).
 - **`decoupled`:** **`8/8`** swaps marked `CONTRADICTED` (`faithfulness < 0.5`), **`8/8`** faithful controls at `1.0` (`64` calls, `43,065` tokens, `$0.0327`).
 - `_modal_review()` fired on only **`3/8`** swaps (`0` false fails).
-- **Local Qwen3 4B (`Qwen3-4B-Instruct-2507-Q4_K_M`, `llama.cpp b13559`, CPU, [`qwen-250-results.json`](qwen-250-results.json)):**
+- **Local Qwen3.5 9B (`Qwen3.5-9B-UD-Q4_K_XL`, `llama.cpp b13559`, CPU, `--reasoning off`, default local model going forward, [`qwen35-9b-250-results.json`](qwen35-9b-250-results.json)):**
+  - **`single_pass`:** **`8/8`** recorded checks / **`8/8`** exact intended verdicts (`modal_usage`: `6` calls, `9,407` tokens; `additional_usage`: `2` calls, `3,134` tokens).
+  - **`decoupled`:** **`8/8`** recorded checks / **`8/8`** exact intended verdicts (`modal_usage`: `12` calls, `5,931` tokens; `additional_usage`: `4` calls, `1,974` tokens).
+- **Local Qwen3 4B *(historical)* (`Qwen3-4B-Instruct-2507-Q4_K_M`, `llama.cpp b13559`, CPU, [`qwen-250-results.json`](qwen-250-results.json)):**
   - **`decoupled`:** **`8/8`** recorded checks / **`8/8`** exact intended verdicts (`modal_usage` for 6 modal cases: `12` calls, `5,505` tokens).
   - **`single_pass`:** **`7/8`** recorded checks / **`6/8`** exact intended verdicts (`modal_usage` for 6 modal cases: `6` calls, `9,133` tokens). Approval-bypass improved from `UNGROUNDED` (`2.4.0`) to `CONTRADICTED` (`2.5.0`), while `modal` (`may→will`) shifted verdict from `CONTRADICTED` to `UNGROUNDED` (score still `0.0`, passing the score threshold check but not exact-verdict agreement), and `new_strengthening` (`might→will`) remained `1.0`/`SUPPORTED`.
   - Keep `ADR-017` guidance (`decoupled` recommended for local 4B judges and accuracy-sensitive runs).
@@ -28,7 +31,8 @@ General verdict-boundary clarification in `_PROOF_FAITHFULNESS_PROMPT` (`PROOF_P
 | `0.4.1` | `33fa88b` | Local `.venv` Python 3.14.7 (`core/dev`) | `498 passed, 6 skipped` | [`v041-prompt250-unseen-results.json`](v041-prompt250-unseen-results.json) |
 | `0.4.2` | `f885338` | TestPyPI publish (`core/text-metrics/audit`) | `success` | [`50856542476`](https://github.com/devy52/kalibrag/actions/runs/50856542476) |
 | `0.4.3` | `b155ef9` | TestPyPI publish (`core/text-metrics/audit`) + 12-cell OS × Python 3.10–3.13 + real frameworks | `success` · `13/13` jobs | [publish `50866254962`](https://github.com/devy52/kalibrag/actions/runs/50866254962) · [smoke `50866773998`](https://github.com/devy52/kalibrag/actions/runs/50866773998) |
-| `0.4.4` | `d6d6e8a` | TestPyPI publish (`core/text-metrics/audit`) + 12-cell OS × Python 3.10–3.13 + real frameworks | `success` · `13/13` jobs | [publish `51793589600`](https://github.com/devy52/kalibrag/actions/runs/51793589600) · [smoke `51793897348`](https://github.com/devy52/kalibrag/actions/runs/51793897348) |
+| `0.4.4` | `d6d6e8a` | TestPyPI publish (`core/text-metrics/audit`) + 12-cell OS × Python 3.10–3.13 + real frameworks *(yanked on TestPyPI; carried into `0.4.5`)* | `success` · `13/13` jobs | [publish `51793589600`](https://github.com/devy52/kalibrag/actions/runs/51793589600) · [smoke `51793897348`](https://github.com/devy52/kalibrag/actions/runs/51793897348) |
+| `0.4.5` | local `dev/v0.4.5` | Local `.venv` Python 3.14.7 + `Qwen3.5-9B-UD-Q4_K_XL` prompt `2.5.0` (unpushed/unpublished) | local verification | [`qwen35-9b-250-results.json`](qwen35-9b-250-results.json) |
 
 ## Local `0.4.0` release preparation
 

@@ -4,8 +4,8 @@ The zero-key quickstart uses this instead of the synthetic ``dummy`` judge so
 it exercises the real RAG prompt/parse path — including the claim-proof JSON
 parser — without making a network call. The payloads live in
 ``tests/fixtures/golden_judge_responses.json`` under
-``recorded_rag_example``; they are recorded answers for the three examples in
-``dataset.jsonl``, not live model output.
+``recorded_rag_example``; they are recorded answers for the five examples in
+``dataset.jsonl`` (3 faithful, 1 contradicted, 1 abstention), not live model output.
 
 Run the example from the repository root:
 

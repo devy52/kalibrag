@@ -4,8 +4,8 @@
 
 ## Current State / Next Step
 
-- **Current state** — **`v0.4.4`** (`d6d6e8a`) is tagged, **live on TestPyPI** ([publish `51793589600`](https://github.com/devy52/kalibrag/actions/runs/51793589600)), and passed all **13/13** cross-OS × Python 3.10–3.13 + real-framework smoke jobs ([`51793897348`](https://github.com/devy52/kalibrag/actions/runs/51793897348); 3 `macos-latest` jobs hit 15m queue timeouts and passed on rerun). Fixed `A23`–`A25`, `BF-017`, `BF-018`, `BF-014`, `BF-020` and refreshed `README.md`, `kalibrag-validation.svg`, `kalibrag-demo.gif`, `CHANGELOG.md`, `CODEBASE_MAP.md`, `BETA_FEEDBACK.md`, `BETA_FEEDBACK_IMPLEMENTATION.md`, and `VALIDATION_PLAN.md`. Distribution policy: **TestPyPI-only while in beta**.
-- **Next change** — **`v0.4.5`**: DX & regression fixtures (`BF-015`, `BF-016`, `BF-019`, `BF-022`, `BF-023`).
+- **Current state** — **`v0.4.5`** implemented locally on `dev/v0.4.5` (carries yanked `v0.4.4` fixes + `BF-015`, `BF-016`, `BF-019`, `BF-022`, `BF-023`, and local `Qwen3.5-9B-UD-Q4_K_XL` prompt `2.5.0` check **`8/8`** exact in both modes). GitHub `origin/main` and TestPyPI remain on **`0.4.3`** (`0.4.4` yanked on TestPyPI). Default local model for future checks: **`d:\ModelWeights\Qwen3.5-9B-UD-Q4_K_XL.gguf`**. Distribution policy: **TestPyPI-only while in beta; never push/publish without explicit approval**.
+- **Next change** — User review of `dev/v0.4.5`, then either **Phase 9 (`v0.4.6`)** (`RAGChecker`/`RefChecker`/`BERTScore`/`TruLens`, Node 24 GH Actions bump, `BF-021`) or approved merge/publish of `v0.4.5`.
 - **Next phases ([BETA_FEEDBACK_IMPLEMENTATION.md](BETA_FEEDBACK_IMPLEMENTATION.md#next-phases-v044--v050))** — **`v0.4.5`**: DX & regression fixtures (`BF-015`, `BF-016`, `BF-019`, `BF-022`, `BF-023`). **Phase 9 (`v0.4.6`)**: dependency/integration checks (`RAGChecker`/`RefChecker`/`accelerate`/`transformers`, `BERTScore`/`TruLens`), Node 24 GH Actions bump, & per-stage judge latency (`BF-021`). **Phase 10 (`v0.5.0+`)**: `BF-007`, `BF-009`, `BF-010`.
 
 ---

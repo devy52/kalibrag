@@ -328,6 +328,52 @@ def _evaluate_expected_points(row: dict[str, Any]) -> Optional[list[dict[str, An
     return results
 
 
+_BUCKET_KEYS = ("bucket", "slice", "arm", "dataset", "subset", "category")
+
+
+def _format_recovered_breakdown(results: list[dict[str, Any]]) -> str:
+    """Summarize recovered-proof counts by faithfulness pass/fail and optional slice key (BF-022)."""
+    passed = 0
+    failed = 0
+    unscored = 0
+    recovered_flags = [_extract_recovered_proof_info(r) is not None for r in results]
+    for row, is_rec in zip(results, recovered_flags):
+        if not is_rec:
+            continue
+        scores = row.get("scores")
+        val = scores.get("faithfulness") if isinstance(scores, dict) else None
+        if isinstance(val, (int, float)) and not isinstance(val, bool):
+            if float(val) >= PASS_THRESHOLD:
+                passed += 1
+            else:
+                failed += 1
+        else:
+            unscored += 1
+
+    parts = [f"pass: {passed}, fail: {failed}" + (f", unscored: {unscored}" if unscored else "")]
+
+    bucket_key: Optional[str] = None
+    for key in _BUCKET_KEYS:
+        if any(isinstance(r.get("metadata"), dict) and key in r["metadata"] for r in results):
+            bucket_key = key
+            break
+
+    if bucket_key is not None:
+        totals: dict[str, int] = {}
+        recs: dict[str, int] = {}
+        for row, is_rec in zip(results, recovered_flags):
+            meta = row.get("metadata")
+            raw_label = meta.get(bucket_key) if isinstance(meta, dict) else None
+            label = str(raw_label).strip() if raw_label is not None and str(raw_label).strip() else "(unlabeled)"
+            totals[label] = totals.get(label, 0) + 1
+            if is_rec:
+                recs[label] = recs.get(label, 0) + 1
+        per_bucket = ", ".join(f"{k}={recs.get(k, 0)}/{totals[k]}" for k in sorted(totals))
+        parts.append(f"by {bucket_key}: {per_bucket}")
+
+    return "; ".join(parts)
+
+
 def _row_has_perfect_faithfulness_with_gap(row: dict[str, Any], ep_rows: Optional[list[dict[str, Any]]]) -> bool:
     if not ep_rows:
         return False
@@ -580,7 +626,8 @@ class MarkdownReporter(BaseReporter):
             lines.append(f"- **Errors:** {error_count} / {n}")
         recovered_count = sum(1 for r in results if _extract_recovered_proof_info(r) is not None)
         if recovered_count:
-            lines.append(f"- **Recovered proofs (truncated JSON):** {recovered_count} / {n}")
+            breakdown = _format_recovered_breakdown(results)
+            lines.append(f"- **Recovered proofs (truncated JSON):** {recovered_count} / {n} ({breakdown})")
         ep_by_row = [_evaluate_expected_points(r) for r in results]
         ep_gap_count = sum(
             1 for r, ep in zip(results, ep_by_row) if _row_has_perfect_faithfulness_with_gap(r, ep)

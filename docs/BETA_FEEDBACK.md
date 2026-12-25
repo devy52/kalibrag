@@ -24,15 +24,15 @@ Issues and feature requests collected from `v0.3.6` beta outreach threads for we
 | ~~`BF-012`~~ | ~~`fixed-local`~~ | ~~`P2`~~ | ~~`v0.3.7`~~ | ~~HF Discuss (`@nootxlm`)~~ | ~~Add 4-shape report/regression test matrix separating omitted point, judge-dropped claim, wrong verdict, and hallucinated extra claim (`G4`)~~ *(Phase 8 open: external `test_omission.py`)* | ~~`kalibrag/core/report.py`, `tests/test_v037_beta_feedback.py`~~ |
 | ~~`BF-013`~~ | ~~`fixed-local`~~ | ~~`P2`~~ | ~~`v0.3.8`~~ | ~~GitHub Issue [#2](https://github.com/devy52/kalibrag/issues/2) (`@shizhen-yi`)~~ | ~~Render optional per-point coverage table in `report.md` from `metadata.expected_points` + separate answer-excerpt/claim mapping (outside judge prompt)~~ *(Phase 8 open: external confirmation)* | ~~`kalibrag/core/report.py`, `tests/test_v038_expected_points.py`~~ |
 | ~~`BF-014`~~ | ~~`fixed-local`~~ | ~~`P2`~~ | ~~`v0.4.4`~~ | ~~Email (`@adamdotenv`)~~ | ~~Zero-key demo requires repo files (`examples/rag_example/config.yaml`) with no `git clone` step or bundled `kalibrag demo` command for pip-only users (`git clone` line in `v0.4.4`; CLI `kalibrag demo` optional later)~~ | ~~`README.md`, `kalibrag/cli.py`~~ |
-| `BF-015` | `open` | `P2` | `v0.4.5` | Email (`@adamdotenv`) | Zero-key demo has 3 all-correct trivia rows (`1.000` across); add 1 fabricated/unsupported answer and 1 abstention so first run shows a flagged claim | `examples/rag_example/`, `tests/fixtures/` |
-| `BF-016` | `open` | `P3` | `v0.4.5` | Email (`@adamdotenv`) | Add short `callable` adapter recipes in README for a LangChain LCEL chain and a LlamaIndex query engine returning `(answer, contexts)` | `README.md` |
+| ~~`BF-015`~~ | ~~`fixed-local`~~ | ~~`P2`~~ | ~~`v0.4.5`~~ | ~~Email (`@adamdotenv`)~~ | ~~Zero-key demo has 3 all-correct trivia rows (`1.000` across); add 1 fabricated/unsupported answer and 1 abstention so first run shows a flagged claim~~ | ~~`examples/rag_example/`, `tests/fixtures/`~~ |
+| ~~`BF-016`~~ | ~~`fixed-local`~~ | ~~`P3`~~ | ~~`v0.4.5`~~ | ~~Email (`@adamdotenv`)~~ | ~~Add short `callable` adapter recipes in README for a LangChain LCEL chain and a LlamaIndex query engine returning `(answer, contexts)`~~ | ~~`README.md`~~ |
 | ~~`BF-017`~~ | ~~`fixed-local`~~ | ~~`P1`~~ | ~~`v0.4.4`~~ | ~~HF Discuss ([`#194336/2`](https://discuss.huggingface.co/t/kalibrag-v0-4-3-beta-on-testpypi-prompt-2-5-0-decoupled-extraction-expected-points-fixes-from-v0-3-6-testing/194336/2) `@BeeRosaDavis`, [`#194336/3`](https://discuss.huggingface.co/t/kalibrag-v0-4-3-beta-on-testpypi-prompt-2-5-0-decoupled-extraction-expected-points-fixes-from-v0-3-6-testing/194336/3) `@nootxlm`)~~ | ~~Cross-check `expected_point_checks` claim text, excerpt (must exist in answer), proof ID binding, and proof verdict inheritance (extends `A23`/`A24`)~~ | ~~`kalibrag/core/report.py`, `tests/test_v038_expected_points.py`~~ |
 | ~~`BF-018`~~ | ~~`fixed-local`~~ | ~~`P2`~~ | ~~`v0.4.4`~~ | ~~HF Discuss ([`#193807/12`](https://discuss.huggingface.co/t/beta-testers-wanted-kalibrag-v0-3-6-testpypi-claim-level-rag-graphrag-evaluation-cross-framework-comparison/193807/12) `@nootxlm`)~~ | ~~Warn or document clearly that labels-only `expected_points` uses token matching (`6/15` short-ID / `5/15` sentence mismatches) and is unreliable without `expected_point_checks`~~ | ~~`kalibrag/core/report.py`, `README.md`~~ |
-| `BF-019` | `open` | `P3` | `v0.4.5` | LinkedIn (`Ashwin Sharan`) | Add multi-hop claim regression test where each half comes from a different chunk so no single chunk proves the full sentence | `tests/test_metric_correctness.py` |
+| ~~`BF-019`~~ | ~~`fixed-local`~~ | ~~`P3`~~ | ~~`v0.4.5`~~ | ~~LinkedIn (`Ashwin Sharan`)~~ | ~~Add multi-hop claim regression test where each half comes from a different chunk so no single chunk proves the full sentence~~ | ~~`tests/test_metric_correctness.py`~~ |
 | ~~`BF-020`~~ | ~~`fixed-local`~~ | ~~`P3`~~ | ~~`v0.4.4`~~ | ~~Reddit `r/Rag` ([`1yqpgyc`](https://www.reddit.com/r/Rag/comments/1yqpgyc/comment/19uhr9k2zn2ed/) `u/MasterShallotBig`)~~ | ~~Document exact judge model, `temperature`, and default framework settings used for `ragas` and `deepeval` in shadow benchmark table~~ | ~~`README.md`~~ |
 | `BF-021` | `open` | `P3` | `v0.4.6` | HF Discuss ([`#194336/6`](https://discuss.huggingface.co/t/kalibrag-v0-4-3-beta-on-testpypi-prompt-2-5-0-decoupled-extraction-expected-points-fixes-from-v0-3-6-testing/194336/6) `@TatevAI`) | Measure and report per-document judge evaluation wall-clock latency (Stage 1 extraction vs Stage 2 verification) alongside accuracy across document lengths | `kalibrag/core/judge_usage.py`, `kalibrag/core/report.py` |
-| `BF-022` | `open` | `P3` | `v0.4.5` | Reddit `r/Rag` ([`1yqpgyc`](https://www.reddit.com/r/Rag/comments/1yqpgyc/comment/19uk8hd8001cw/) `u/Last_Session7499`) | Break down `salvaged_from_truncated_json` recovered-row counts per bucket/slice (not just one aggregate count) | `kalibrag/core/report.py` |
-| `BF-023` | `open` | `P3` | `v0.4.5` | HF Discuss ([`#193807/13`](https://discuss.huggingface.co/t/beta-testers-wanted-kalibrag-v0-3-6-testpypi-claim-level-rag-graphrag-evaluation-cross-framework-comparison/193807/13) `@osholive`) | Add bidirectional English ↔ Hindi cross-language paraphrase fixture verifying coverage reflects retrieved passage grounding, not surface similarity | `tests/test_metric_correctness.py` |
+| ~~`BF-022`~~ | ~~`fixed-local`~~ | ~~`P3`~~ | ~~`v0.4.5`~~ | ~~Reddit `r/Rag` ([`1yqpgyc`](https://www.reddit.com/r/Rag/comments/1yqpgyc/comment/19uk8hd8001cw/) `u/Last_Session7499`)~~ | ~~Break down `salvaged_from_truncated_json` recovered-row counts per bucket/slice (not just one aggregate count)~~ | ~~`kalibrag/core/report.py`~~ |
+| ~~`BF-023`~~ | ~~`fixed-local`~~ | ~~`P3`~~ | ~~`v0.4.5`~~ | ~~HF Discuss ([`#193807/13`](https://discuss.huggingface.co/t/beta-testers-wanted-kalibrag-v0-3-6-testpypi-claim-level-rag-graphrag-evaluation-cross-framework-comparison/193807/13) `@osholive`)~~ | ~~Add bidirectional English ↔ Hindi cross-language paraphrase fixture verifying coverage reflects retrieved passage grounding, not surface similarity~~ | ~~`tests/test_metric_correctness.py`~~ |
 
 > **Deferred / open items tracked as next phases:** See [Next Phases (`v0.4.4` → `v0.5.0+`)](BETA_FEEDBACK_IMPLEMENTATION.md#next-phases-v044--v050) for `v0.4.4` (correctness & doc warnings: `A23`–`A25`, `BF-017`, `BF-018`, `BF-014` `git clone` line, `BF-020`), `v0.4.5` (first-run DX & regression fixtures: `BF-015`, `BF-016`, `BF-019`, `BF-022`, `BF-023`), `v0.4.6` (Phase 9 deps/integrations, Node 24 Actions, `BF-021`), and `v0.5.0+` (Phase 10: `BF-007`, `BF-009`, `BF-010`).
 
@@ -174,12 +174,12 @@ The review of `a9c050d` reproduced 29 failing cases across 21 findings. These ar
 - **Observed Behavior:** `README.md` tells pip/TestPyPI users to run `kalibrag run --config examples/rag_example/config.yaml --isolated`, but those files live in the repo and aren't shipped in the wheel, so pip-only users hit a missing-file error without cloning first.
 - **Requested Change:** Add a clear `git clone` step before the example command in `README.md`, or bundle the demo inside the wheel as `kalibrag demo`.
 
-### `BF-015` — Zero-Key Demo Should Show a Flagged Claim & Abstention
+### ~~`BF-015` — Zero-Key Demo Should Show a Flagged Claim & Abstention~~ *(completed locally in `v0.4.5`)*
 - **Source:** Email (`Adam`, `https://x.com/adamdotenv`, 2026-12-22, `devy522003@gmail.com`)
 - **Observed Behavior:** `examples/rag_example/dataset.jsonl` contains 3 all-correct trivia rows, so the first run prints `1.000` across every score and never demonstrates catching an unsupported claim.
 - **Requested Change:** Add one answer with a made-up/unsupported detail and one abstention to the zero-key recorded demo so the first `report.md` shows an `UNSUPPORTED`/`UNGROUNDED` verdict.
 
-### `BF-016` — LangChain LCEL & LlamaIndex `callable` Adapter Recipes in README
+### ~~`BF-016` — LangChain LCEL & LlamaIndex `callable` Adapter Recipes in README~~ *(completed locally in `v0.4.5`)*
 - **Source:** Email (`Adam`, `https://x.com/adamdotenv`, 2026-12-22, `devy522003@gmail.com`)
 - **Observed Behavior:** Outreach asks about adapter friction with LangChain and LlamaIndex, but `README.md` only shows generic `static`, `http`, and `callable` adapter descriptions without framework recipes.
 - **Requested Change:** Add short `callable` adapter snippets in `README.md` for a LangChain LCEL chain and a LlamaIndex query engine returning `(answer, contexts)`.
@@ -198,7 +198,7 @@ The review of `a9c050d` reproduced 29 failing cases across 21 findings. These ar
 - **Observed Behavior:** On `0.4.3`, `expected_point_checks` hit **`15/15` exact**. Labels-only token matching misclassified **`6/15`** (short IDs like `return-window`) and **`5/15`** (full sentences, e.g. `shipping-cost` missing `"paid by the customer"`).
 - **Requested Change:** Label/warn clearly in `report.md` and `README.md` that labels-only matching is heuristic and unreliable without `expected_point_checks`.
 
-### `BF-019` — Multi-Hop Cross-Chunk Claim Test Case
+### ~~`BF-019` — Multi-Hop Cross-Chunk Claim Test Case~~ *(completed locally in `v0.4.5`)*
 - **Source:** LinkedIn ([post](https://www.linkedin.com/feed/update/urn:li:activity:7540976260999557120/), `Ashwin Sharan`, 2026-12-22)
 - **Requested Change:** Add a regression test case for multi-hop claims where each half comes from a different retrieved chunk (so no single chunk proves the full sentence).
 
@@ -211,12 +211,12 @@ The review of `a9c050d` reproduced 29 failing cases across 21 findings. These ar
 - **Observed Behavior:** KalibRAG reports adapter `latency_ms` and judge token/USD usage (`judge_usage`), but does not break out total per-document judge evaluation wall-clock time across Stage 1 (extraction) vs Stage 2 (verification).
 - **Requested Change:** Track/report per-example judge wall-clock latency by stage so private RAG deployments can compare `decoupled` (`8/8`) vs `single_pass` (`6/8` exact) accuracy gains against latency as document length grows.
 
-### `BF-022` — Per-Bucket Breakdown of `salvaged_from_truncated_json` Rows
+### ~~`BF-022` — Per-Bucket Breakdown of `salvaged_from_truncated_json` Rows~~ *(completed locally in `v0.4.5`)*
 - **Source:** Reddit `r/Rag` ([`1yqpgyc`](https://www.reddit.com/r/Rag/comments/1yqpgyc/comment/19uk8hd8001cw/), `u/Last_Session7499`, 2026-12-23)
 - **Observed Behavior:** `report.md` flags recovered rows individually and prints one aggregate recovered-row count in the summary, but does not break that count down per bucket/slice (e.g., pass vs fail or per benchmark arm).
 - **Requested Change:** Show how many `salvaged_from_truncated_json` rows fell into each bucket/slice so small arms (like `FRAMES N=25`) aren't quietly skewed by 1–2 salvaged rows.
 
-### `BF-023` — Bidirectional Cross-Language Paraphrase Grounding Fixture (English ↔ Hindi)
+### ~~`BF-023` — Bidirectional Cross-Language Paraphrase Grounding Fixture (English ↔ Hindi)~~ *(completed locally in `v0.4.5`)*
 - **Source:** [HF Discuss #193807/13](https://discuss.huggingface.co/t/beta-testers-wanted-kalibrag-v0-3-6-testpypi-claim-level-rag-graphrag-evaluation-cross-framework-comparison/193807/13) (`@osholive`, 2026-12-25)
 - **Observed Behavior:** Labels-only `expected_points` token matching fails when the expected point is in English and the retrieved evidence is in Hindi (or vice versa), and cross-language grounding relies on the judge model rather than lexical overlap.
 - **Requested Change:** Add a bidirectional English ↔ Hindi paraphrase regression fixture verifying that coverage reporting reflects actual passage grounding, not surface similarity.

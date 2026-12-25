@@ -45,8 +45,8 @@ flowchart LR
 | **`v0.4.1`** | Phase 7 | Prompt `2.5.0` general verdict-boundary clarity ([ADR-018](DECISIONS.md#adr-018)) + disjoint 8-pair Fireworks holdout (`16/16` per mode) + local Qwen3 4B (`7/8` single-pass, `8/8` decoupled) | `BF-006` follow-up | `done` | `v0.4.1` git tag (`33fa88b`) · [Qwen 2.5.0](qwen-250-results.json) |
 | **`v0.4.2`** | Phase 8 | `@nootxlm` `#193807/10` log + 4-shape `MarkdownReporter` coverage test + `report.py` verdict fallback fix, `pip-audit`/`bandit` verification, TestPyPI-only beta docs | `BF-012` / `BF-013` | `done` | `v0.4.2` (`f885338`) · TestPyPI [`50856542476`](https://github.com/devy52/kalibrag/actions/runs/50856542476) |
 | **`v0.4.3`** | Audit fix | Fix false `covered` (`missing_proof_claim`, `ambiguous_proof_claim`, `invalid_verdict`, `claim_id`), runnable `prompt250_holdout.py`, README/SVG/GIF/docs sync, fresh TestPyPI smoke matrix | `BF-013` | `done` | `v0.4.3` (`b155ef9`) · TestPyPI [`50866254962`](https://github.com/devy52/kalibrag/actions/runs/50866254962) · 13/13 smoke [`50866773998`](https://github.com/devy52/kalibrag/actions/runs/50866773998) |
-| ~~**`v0.4.4`**~~ | ~~Correctness + docs~~ | ~~Open `0.4.3` audit fixes (`A23`–`A25`), `expected_point_checks` cross-validation (`BF-017`), labels-only heuristic warning (`BF-018`), `git clone` install line (`BF-014`), benchmark defaults note (`BF-020`)~~ | ~~`A23`–`A25`, `BF-014`, `BF-017`, `BF-018`, `BF-020`~~ | ~~`done`~~ | ~~`v0.4.4` (`d6d6e8a`) · TestPyPI [`51793589600`](https://github.com/devy52/kalibrag/actions/runs/51793589600) · 13/13 smoke [`51793897348`](https://github.com/devy52/kalibrag/actions/runs/51793897348)~~ |
-| **`v0.4.5`** | DX & fixtures | Zero-key demo negative/abstention rows (`BF-015`), LangChain/LlamaIndex recipes (`BF-016`), multi-hop & cross-language fixtures (`BF-019`, `BF-023`), per-bucket salvaged counts (`BF-022`) | `BF-015`, `BF-016`, `BF-019`, `BF-022`, `BF-023` | `pending` | — |
+| ~~**`v0.4.4`**~~ | ~~Correctness + docs~~ | ~~Open `0.4.3` audit fixes (`A23`–`A25`), `expected_point_checks` cross-validation (`BF-017`), labels-only heuristic warning (`BF-018`), `git clone` install line (`BF-014`), benchmark defaults note (`BF-020`)~~ | ~~`A23`–`A25`, `BF-014`, `BF-017`, `BF-018`, `BF-020`~~ | ~~`done`~~ | ~~`d6d6e8a` (yanked on TestPyPI; carried into `v0.4.5`)~~ |
+| ~~**`v0.4.5`**~~ | ~~DX & fixtures~~ | ~~Zero-key demo negative/abstention rows (`BF-015`), LangChain/LlamaIndex recipes (`BF-016`), multi-hop & cross-language fixtures (`BF-019`, `BF-023`), per-bucket salvaged counts (`BF-022`), `Qwen3.5-9B` prompt `2.5.0` check~~ | ~~`BF-015`, `BF-016`, `BF-019`, `BF-022`, `BF-023`~~ | ~~`done`~~ | ~~Local `dev/v0.4.5` (unpushed/unpublished)~~ |
 | **`v0.4.6`** | Phase 9 | Dependency/integration checks (`accelerate`/`transformers`/RAGChecker/RefChecker, `BERTScore`/`TruLens`), Node 24 GH Actions bump, & per-stage judge latency (`BF-021`) | Audit step 7, `BF-021` | `pending` | — |
 | **`v0.5.0+`** | Phase 10 | Deferred net-new metrics / low-urgency enhancements | `BF-007`, `BF-009`, `BF-010` | `deferred` | — |
 
@@ -70,15 +70,15 @@ flowchart LR
 | ~~`BF-012`~~ | ~~`P2`~~ | ~~`v0.3.7`~~ | ~~1.4~~ | ~~`kalibrag/core/report.py`, `tests/test_v037_beta_feedback.py`~~ | ~~4-shape (+ truncated Row 2a) offline matrix; full Row 2b visual separation completes with `BF-011`/`BF-013` in `v0.3.8`~~ *(Phase 8 open: external `test_omission.py`)* | ~~`done`~~ | ~~`fixed-local`~~ |
 | ~~`BF-013`~~ | ~~`P2`~~ | ~~`v0.3.8`~~ | ~~2.4~~ | ~~`kalibrag/core/report.py`, `tests/test_v038_expected_points.py`~~ | ~~Optional per-point coverage table in `report.md` (`omitted_from_answer` / `dropped_by_judge` / `failed_in_proof` / `hallucinated_in_proof` / `covered`)~~ *(Phase 8 open: external confirmation)* | ~~`done`~~ | ~~`fixed-local`~~ |
 | ~~`BF-014`~~ | ~~`P2`~~ | ~~`v0.4.4`~~ | ~~—~~ | ~~`README.md`, `kalibrag/cli.py`~~ | ~~Add `git clone` line before zero-key demo in `v0.4.4` (`kalibrag demo` CLI command optional later)~~ | ~~`done`~~ | ~~`fixed-local`~~ |
-| `BF-015` | `P2` | `v0.4.5` | — | `examples/rag_example/`, `tests/fixtures/` | Add fabricated/unsupported answer + abstention to zero-key demo | `pending` | `open` |
-| `BF-016` | `P3` | `v0.4.5` | — | `README.md` | Short LangChain LCEL & LlamaIndex `callable` adapter recipes | `pending` | `open` |
+| ~~`BF-015`~~ | ~~`P2`~~ | ~~`v0.4.5`~~ | ~~—~~ | ~~`examples/rag_example/`, `tests/fixtures/`~~ | ~~Add fabricated/unsupported answer + abstention to zero-key demo~~ | ~~`done`~~ | ~~`fixed-local`~~ |
+| ~~`BF-016`~~ | ~~`P3`~~ | ~~`v0.4.5`~~ | ~~—~~ | ~~`README.md`~~ | ~~Short LangChain LCEL & LlamaIndex `callable` adapter recipes~~ | ~~`done`~~ | ~~`fixed-local`~~ |
 | ~~`BF-017`~~ | ~~`P1`~~ | ~~`v0.4.4`~~ | ~~—~~ | ~~`kalibrag/core/report.py`, `tests/test_v038_expected_points.py`~~ | ~~Cross-check `expected_point_checks` text, excerpt, proof ID binding, & inherit proof verdict (`A23`/`A24`)~~ | ~~`done`~~ | ~~`fixed-local`~~ |
 | ~~`BF-018`~~ | ~~`P2`~~ | ~~`v0.4.4`~~ | ~~—~~ | ~~`kalibrag/core/report.py`, `README.md`~~ | ~~Explicit warning that labels-only `expected_points` uses heuristic token matching~~ | ~~`done`~~ | ~~`fixed-local`~~ |
-| `BF-019` | `P3` | `v0.4.5` | — | `tests/test_metric_correctness.py` | Multi-hop cross-chunk claim regression test | `pending` | `open` |
+| ~~`BF-019`~~ | ~~`P3`~~ | ~~`v0.4.5`~~ | ~~—~~ | ~~`tests/test_metric_correctness.py`~~ | ~~Multi-hop cross-chunk claim regression test~~ | ~~`done`~~ | ~~`fixed-local`~~ |
 | ~~`BF-020`~~ | ~~`P3`~~ | ~~`v0.4.4`~~ | ~~—~~ | ~~`README.md`~~ | ~~Clarify judge model, `temperature`, and framework defaults in shadow benchmark table~~ | ~~`done`~~ | ~~`fixed-local`~~ |
 | `BF-021` | `P3` | `v0.4.6` | Phase 9 | `kalibrag/core/judge_usage.py`, `kalibrag/core/report.py` | Per-document judge wall-clock latency by stage (extraction vs verification) | `pending` | `open` |
-| `BF-022` | `P3` | `v0.4.5` | — | `kalibrag/core/report.py` | Per-bucket breakdown of `salvaged_from_truncated_json` counts | `pending` | `open` |
-| `BF-023` | `P3` | `v0.4.5` | — | `tests/test_metric_correctness.py` | Bidirectional English ↔ Hindi cross-language paraphrase grounding fixture | `pending` | `open` |
+| ~~`BF-022`~~ | ~~`P3`~~ | ~~`v0.4.5`~~ | ~~—~~ | ~~`kalibrag/core/report.py`~~ | ~~Per-bucket breakdown of `salvaged_from_truncated_json` counts~~ | ~~`done`~~ | ~~`fixed-local`~~ |
+| ~~`BF-023`~~ | ~~`P3`~~ | ~~`v0.4.5`~~ | ~~—~~ | ~~`tests/test_metric_correctness.py`~~ | ~~Bidirectional English ↔ Hindi cross-language paraphrase grounding fixture~~ | ~~`done`~~ | ~~`fixed-local`~~ |
 
 ---
 
@@ -271,12 +271,13 @@ The [migration notes](../README.md#upgrading-from-039-to-the-local-040rc2-candid
 - ~~[x] **`BF-014` (`P2`)**: Add explicit `git clone` step before `examples/rag_example/config.yaml` in `README.md` *(optional `kalibrag demo` CLI command deferred unless needed)*.~~
 - ~~[x] **`BF-020` (`P3`)**: Clarify judge model, `temperature`, and framework defaults in `README.md` shadow benchmark table.~~
 
-### `v0.4.5` — First-Run DX & Regression Fixtures
-- [ ] **`BF-015` (`P2`)**: Add 1 fabricated/unsupported answer and 1 abstention to the zero-key demo (`examples/rag_example/`).
-- [ ] **`BF-016` (`P3`)**: Add short LangChain LCEL & LlamaIndex `callable` adapter recipes to `README.md`.
-- [ ] **`BF-019` (`P3`)**: Add multi-hop cross-chunk claim test in `tests/test_metric_correctness.py`.
-- [ ] **`BF-022` (`P3`)**: Add per-bucket breakdown of `salvaged_from_truncated_json` recovered rows in `report.md`.
-- [ ] **`BF-023` (`P3`)**: Add bidirectional English ↔ Hindi cross-language paraphrase grounding fixture in `tests/test_metric_correctness.py`.
+### ~~`v0.4.5` — First-Run DX & Regression Fixtures~~ *(done locally on `dev/v0.4.5`)*
+- ~~[x] **`BF-015` (`P2`)**: Add 1 fabricated/unsupported answer and 1 abstention to the zero-key demo (`examples/rag_example/`).~~
+- ~~[x] **`BF-016` (`P3`)**: Add short LangChain LCEL & LlamaIndex `callable` adapter recipes to `README.md`.~~
+- ~~[x] **`BF-019` (`P3`)**: Add multi-hop cross-chunk claim test in `tests/test_metric_correctness.py`.~~
+- ~~[x] **`BF-022` (`P3`)**: Add per-bucket breakdown of `salvaged_from_truncated_json` recovered rows in `report.md`.~~
+- ~~[x] **`BF-023` (`P3`)**: Add bidirectional English ↔ Hindi cross-language paraphrase grounding fixture in `tests/test_metric_correctness.py`.~~
+- ~~[x] Local **`Qwen3.5-9B-UD-Q4_K_XL`** prompt `2.5.0` check (`docs/qwen35-9b-250-results.json`: `8/8` checks & `8/8` exact verdicts in both modes).~~
 
 ### Phase 9 (`v0.4.6`) — Optional Integrations, Dependencies & Judge Latency Telemetry
 - [ ] Resolve or isolate `accelerate 0.31.0` / `transformers 4.57.6` / `RAGChecker 0.1.9` / `RefChecker` (`transformers<5`) dependency conflicts.

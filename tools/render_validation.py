@@ -55,6 +55,7 @@ def render() -> str:
     data_fw240 = json.loads((DOCS / "bf006-independent-16pair-results.json").read_text(encoding="utf-8"))
     data_qwen240 = json.loads((DOCS / "qwen-240-results.json").read_text(encoding="utf-8"))
     data_fw250 = json.loads((DOCS / "v041-prompt250-unseen-results.json").read_text(encoding="utf-8"))
+    data_qwen35_250 = json.loads((DOCS / "qwen35-9b-250-results.json").read_text(encoding="utf-8"))
     data_qwen250 = json.loads((DOCS / "qwen-250-results.json").read_text(encoding="utf-8"))
 
     groups_250 = [
@@ -63,6 +64,20 @@ def render() -> str:
             "DeepSeek Flash · 2.5.0",
             {
                 m: (sum(bool(r["passed"]) for r in data_fw250["modes"][m]["rows"]), len(data_fw250["modes"][m]["rows"]))
+                for m in ("single_pass", "decoupled")
+            },
+        ),
+        (
+            "Checks & exact",
+            "Local Qwen3.5 9B · 2.5.0",
+            {
+                m: (
+                    min(
+                        sum(bool(r["passed"]) for r in data_qwen35_250["modes"][m]["modal"] + data_qwen35_250["modes"][m]["additional"]),
+                        _qwen_exact_verdicts(data_qwen35_250["modes"][m])[0],
+                    ),
+                    len(data_qwen35_250["modes"][m]["modal"]) + len(data_qwen35_250["modes"][m]["additional"]),
+                )
                 for m in ("single_pass", "decoupled")
             },
         ),
@@ -115,7 +130,7 @@ def render() -> str:
         ("HaluEval QA", "DeepSeek Flash · 2.3.1", ("Fireworks", "halueval")),
     ]
 
-    width, height = 840, 680
+    width, height = 840, 725
     svg = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
         f'viewBox="0 0 {width} {height}" role="img" aria-labelledby="title desc">',
@@ -130,8 +145,8 @@ def render() -> str:
     def label(x: int, y: int, text: str, color: str = INK, size: int = 13) -> None:
         svg.append(f'<text x="{x}" y="{y}" font-size="{size}" fill="{color}">{html.escape(text)}</text>')
 
-    label(28, 33, "KALIBRAG 0.4.4  ·  LIVE CHECKS  /  PROMPT 2.5.0, 2.4.0 & 2.3.1", size=15)
-    label(28, 55, "Cases passing applicable checks (and exact verdicts for Qwen 2.5.0)", MUTED)
+    label(28, 33, "KALIBRAG 0.4.5  ·  LIVE CHECKS  /  PROMPT 2.5.0, 2.4.0 & 2.3.1", size=15)
+    label(28, 55, "Cases passing applicable checks (and exact verdicts for local Qwen 2.5.0)", MUTED)
     for i, (title, color) in enumerate([("Single pass", TEAL), ("Decoupled", AMBER)]):
         x = 548 + 145 * i
         svg.append(f'<rect x="{x}" y="22" width="11" height="11" rx="2" fill="{color}"/>')
@@ -139,10 +154,10 @@ def render() -> str:
 
     for i in range(5):
         x = 220 + 130 * i
-        svg.append(f'<path d="M{x} 76v542" stroke="#343940" stroke-dasharray="3 4"/>')
-        label(x - 10, 634, f"{i * 25}%", MUTED, 11)
+        svg.append(f'<path d="M{x} 76v587" stroke="#343940" stroke-dasharray="3 4"/>')
+        label(x - 10, 679, f"{i * 25}%", MUTED, 11)
 
-    label(28, 86, "PROMPT 2.5.0 (CURRENT — v0.4.1–v0.4.4)", TEAL, 11)
+    label(28, 86, "PROMPT 2.5.0 (CURRENT — v0.4.1–v0.4.5)", TEAL, 11)
     for row, (name, judge, counts) in enumerate(groups_250):
         y = 98 + row * 45
         label(28, y + 13, name, size=13)
@@ -154,10 +169,10 @@ def render() -> str:
             svg.append(f'<rect x="220" y="{top}" width="{bar_w}" height="12" rx="2" fill="{color}"/>')
             label(229 + bar_w, top + 11, f"{count}/{total}", color)
 
-    svg.append('<line x1="28" y1="242" x2="812" y2="242" stroke="#25292e" stroke-width="1"/>')
-    label(28, 260, "PROMPT 2.4.0 (v0.4.0 COMPARISON)", SUBTLE, 11)
+    svg.append('<line x1="28" y1="287" x2="812" y2="287" stroke="#25292e" stroke-width="1"/>')
+    label(28, 305, "PROMPT 2.4.0 (v0.4.0 COMPARISON)", SUBTLE, 11)
     for row, (name, judge, counts) in enumerate(groups_240):
-        y = 272 + row * 45
+        y = 317 + row * 45
         label(28, y + 13, name, size=13)
         label(28, y + 30, judge, MUTED, 11)
         for i, (mode, color) in enumerate([("single_pass", TEAL), ("decoupled", AMBER)]):
@@ -167,10 +182,10 @@ def render() -> str:
             svg.append(f'<rect x="220" y="{top}" width="{bar_w}" height="12" rx="2" fill="{color}"/>')
             label(229 + bar_w, top + 11, f"{count}/{total}", color)
 
-    svg.append('<line x1="28" y1="416" x2="812" y2="416" stroke="#25292e" stroke-width="1"/>')
-    label(28, 434, "PROMPT 2.3.1 (EARLIER RUNS — EVIDENCE & HALUEVAL NOT RERUN ON 2.5.0)", SUBTLE, 11)
+    svg.append('<line x1="28" y1="461" x2="812" y2="461" stroke="#25292e" stroke-width="1"/>')
+    label(28, 479, "PROMPT 2.3.1 (EARLIER RUNS — EVIDENCE & HALUEVAL NOT RERUN ON 2.5.0)", SUBTLE, 11)
     for row, (name, judge, (provider, suite)) in enumerate(groups_231):
-        y = 446 + row * 44
+        y = 491 + row * 44
         label(28, y + 13, name, size=13)
         label(28, y + 30, judge, MUTED, 11)
         for i, (mode, color) in enumerate([("single_pass", TEAL), ("decoupled", AMBER)]):
@@ -187,7 +202,7 @@ def render() -> str:
         ragas.append(f"{title} {sum(r['passed'] for r in cases)}/{len(cases)}")
     label(
         28,
-        662,
+        707,
         "Ragas on Fireworks (2.3.1)  ·  Smaller subsets  /  " + "  ·  ".join(ragas),
         MUTED,
         11,

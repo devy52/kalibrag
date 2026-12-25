@@ -5,21 +5,21 @@
 A reusable evaluation framework for RAG, agentic, and LLM systems. Write one
 adapter and one dataset per project instead of a new eval suite every time.
 
-From a source checkout (`git clone https://github.com/devy52/kalibrag.git && cd kalibrag` — pip/TestPyPI wheels do not bundle `examples/`), replay the three recorded examples without an API key. These scores verify the fixture and CLI.
+From a source checkout (`git clone https://github.com/devy52/kalibrag.git && cd kalibrag` — pip/TestPyPI wheels do not bundle `examples/`), replay the five recorded examples (3 faithful, 1 contradicted, 1 honest abstention) without an API key. These scores verify the fixture and CLI.
 
 ```console
 $ kalibrag run --config examples/rag_example/config.yaml --isolated
 Aggregate scores:
   latency_ms: 0.0ms
-  faithfulness: 1.000
-  context_precision: 1.000
+  faithfulness: 0.800
+  context_precision: 0.800
   answer_relevancy: 1.000
 Report written to report.md
 ```
 
 ## Contents
 
-- [Upgrading from 0.3.9 to 0.4.4](#upgrading-from-039-to-044)
+- [Upgrading from 0.3.9 to 0.4.5](#upgrading-from-039-to-045)
 - [Why](#why)
 - [Install](#install)
 - [Live checks](#live-checks)
@@ -43,7 +43,9 @@ Report written to report.md
 - [Contributing](#contributing)
 - [License](#license)
 
-## Upgrading from 0.3.9 to 0.4.4
+## Upgrading from 0.3.9 to 0.4.5
+
+- **`v0.4.5` (local, carries yanked `0.4.4` fixes):** Expands the zero-key demo to 5 rows (3 faithful + 1 contradicted + 1 abstention, `BF-015`), adds LangChain LCEL & LlamaIndex `callable` adapter recipes (`BF-016`), adds per-bucket & pass/fail breakdown for `salvaged_from_truncated_json` rows in `report.md` (`BF-022`), adds multi-hop (`BF-019`) and bidirectional EN↔HI (`BF-023`) regression fixtures, and verifies local **`Qwen3.5-9B-UD-Q4_K_XL`** (`8/8` checks & `8/8` exact verdicts in both `single_pass` and `decoupled` on prompt `2.5.0`). *(Note: `0.4.4` was yanked on TestPyPI so public installs stay on `0.4.3` until `0.4.5` is approved for publish.)*
 
 - **`v0.4.4` (`expected_point_checks` validation & docs):** Always resolves proof references even when `excerpt` is `None` (`A23`), flags `verdict_conflict`, `claim_text_mismatch`, `stale_excerpt`, and optional `proof_id`/`proof_sha256` mismatches (`stale_proof_ref`) instead of silently rendering `covered` (`A24`/`BF-017`), warns in `report.md` when labels-only `expected_points` heuristic matching is used (`BF-018`), returns exit `1` from `examples/prompt250_holdout.py` on any failed live row and includes it in sdist (`A25`), adds the `git clone` step for the zero-key demo (`BF-014`), and documents shared shadow-benchmark settings/truncation rates (`BF-020`).
 
@@ -74,17 +76,17 @@ python -m venv .venv
 # Windows PowerShell: .venv\Scripts\Activate.ps1
 # macOS/Linux:        source .venv/bin/activate
 python -m pip install "pydantic>=2,<3" "pyyaml>=6,<7" "litellm>=1,<2" "python-dotenv>=1,<2"
-python -m pip install --index-url https://test.pypi.org/simple/ --no-deps kalibrag==0.4.4
+python -m pip install --index-url https://test.pypi.org/simple/ --no-deps kalibrag==0.4.5
 # Or with uv:
-# uv pip install --default-index https://test.pypi.org/simple/ --no-deps kalibrag==0.4.4
+# uv pip install --default-index https://test.pypi.org/simple/ --no-deps kalibrag==0.4.5
 ```
 
 ### Local wheel / constrained Python 3.12 verification profile
 
-Install `0.4.4` from a checkout containing the locally built wheel. The Ragas and text extras are included in this verification profile for Python 3.12.
+Install `0.4.5` from a checkout containing the locally built wheel. The Ragas and text extras are included in this verification profile for Python 3.12.
 
 ```bash
-python -m pip install -c constraints.txt "dist/kalibrag-0.4.4-py3-none-any.whl[ragas,text-metrics]"
+python -m pip install -c constraints.txt "dist/kalibrag-0.4.5-py3-none-any.whl[ragas,text-metrics]"
 python -m pip check
 ```
 
@@ -104,17 +106,18 @@ For additional Ragas-backed RAG metrics on top of the built-in ones, see
 
 ## Live checks
 
-![Pass counts for KalibRAG 0.4.4 prompt 2.5.0, 2.4.0, and 2.3.1 live checks](docs/assets/kalibrag-validation.svg)
+![Pass counts for KalibRAG 0.4.5 prompt 2.5.0, 2.4.0, and 2.3.1 live checks](docs/assets/kalibrag-validation.svg)
 
-### Current — Prompt `2.5.0` (`v0.4.1`–`v0.4.4`)
+### Current — Prompt `2.5.0` (`v0.4.1`–`v0.4.5`)
 
 | Judge and suite | `single_pass` | `decoupled` | Record |
 |---|---:|---:|---|
 | Fireworks DeepSeek v4p1 Flash · Disjoint 8-pair holdout | 16/16 | 16/16 | [JSON](docs/v041-prompt250-unseen-results.json) · [script](examples/prompt250_holdout.py) |
-| Local Qwen3 4B · Checks passed (`modal` + deadline/approval) | 7/8 | 8/8 | [JSON](docs/qwen-250-results.json) |
-| Local Qwen3 4B · Exact intended verdicts | 6/8 | 8/8 | [JSON](docs/qwen-250-results.json) |
+| Local Qwen3.5 9B (`Q4_K_XL`) · Checks & exact verdicts | **8/8** | **8/8** | [JSON](docs/qwen35-9b-250-results.json) |
+| Local Qwen3 4B · Checks passed (`modal` + deadline/approval) *(historical)* | 7/8 | 8/8 | [JSON](docs/qwen-250-results.json) |
+| Local Qwen3 4B · Exact intended verdicts *(historical)* | 6/8 | 8/8 | [JSON](docs/qwen-250-results.json) |
 
-On local Qwen3 4B (`2.5.0`), `single_pass` fixed the manager-approval bypass verdict (`UNGROUNDED` → `CONTRADICTED`), still missed `new_strengthening` (`might→will`: `1.0` / `SUPPORTED`), and returned `UNGROUNDED` (score `0.0`) on `modal` (`may→will`) where `CONTRADICTED` was expected. Per [ADR-017](docs/DECISIONS.md#adr-017), `single_pass` stays the default for cost/latency and `decoupled` is recommended for local 4B judges and accuracy-sensitive runs. For cross-framework comparison, see the [shadow benchmarks below](#shadow-benchmarks) (measured on `0.4.0rc2`, prompt `2.4.0`).
+On local `Qwen3.5-9B-UD-Q4_K_XL` (`2.5.0`, `--reasoning off`), both `single_pass` and `decoupled` passed **`8/8`** checks and **`8/8`** exact intended verdicts (`decoupled` used `7,905` total tokens across 16 calls vs `12,541` tokens across 8 calls for `single_pass`). On the smaller historical `Qwen3 4B` (`2.5.0`), `single_pass` fixed the manager-approval bypass verdict (`UNGROUNDED` → `CONTRADICTED`), still missed `new_strengthening` (`might→will`: `1.0` / `SUPPORTED`), and returned `UNGROUNDED` (score `0.0`) on `modal` (`may→will`) where `CONTRADICTED` was expected. Per [ADR-017](docs/DECISIONS.md#adr-017), `single_pass` stays the default for cost/latency and `decoupled` is recommended for small local judges (e.g. 4B) and accuracy-sensitive runs. For cross-framework comparison, see the [shadow benchmarks below](#shadow-benchmarks) (measured on `0.4.0rc2`, prompt `2.4.0`).
 
 ### Earlier Prompt Comparisons (`2.4.0` & `2.3.1`)
 
@@ -182,7 +185,7 @@ Each step says exactly what file to create and what goes in it.
 
 ### 1. Install kalibrag into your project's environment
 
-While in beta, `kalibrag` is distributed on **TestPyPI** only — follow the exact beta install steps in [Install](#install) above (`kalibrag==0.4.4` with `--no-deps` after installing runtime dependencies from PyPI), or install from a local source checkout:
+While in beta, `kalibrag` is distributed on **TestPyPI** only — follow the exact beta install steps in [Install](#install) above (`kalibrag==0.4.5` with `--no-deps` after installing runtime dependencies from PyPI), or install from a local source checkout:
 
 ```bash
 pip install -e /path/to/kalibrag
@@ -253,6 +256,23 @@ class MyAdapter(BaseAdapter):
 logs, a batch you ran manually) — skip writing an adapter entirely. Put the
 output in each dataset example's `metadata.precomputed_output` and use the
 built-in `static` adapter (see [Dataset format](#dataset-format)).
+
+**LangChain LCEL chain (`callable` adapter recipe):**
+```python
+def run_lcel(question: str):
+    docs = retriever.invoke(question)
+    contexts = [d.page_content for d in docs]
+    answer = rag_chain.invoke({"question": question, "context": "\n\n".join(contexts)})
+    return answer, contexts
+```
+
+**LlamaIndex query engine (`callable` adapter recipe):**
+```python
+def run_llamaindex(question: str):
+    resp = query_engine.query(question)
+    return str(resp), [node.get_content() for node in resp.source_nodes]
+```
+Point `config.yaml` at either function with `adapter: callable` and `adapter_config: {fn: "my_adapter:run_lcel"}` (or `my_adapter:run_llamaindex`).
 
 ### 4. Write a config file
 
@@ -983,9 +1003,9 @@ There is no frozen 1.x compatibility promise yet.
 
 ## Status
 
-**`kalibrag` is in beta — published to [TestPyPI](https://test.pypi.org/project/kalibrag/) only** (production PyPI deferred until exiting beta).
-`v0.4.4` fixes `A23`–`A25` and `BF-017` (`expected_point_checks` always resolves proof references even with `excerpt: null`, catches `verdict_conflict`, `claim_text_mismatch`, `stale_excerpt`, and optional `proof_id`/`proof_sha256` `stale_proof_ref`, and `prompt250_holdout.py` exits `1` on failures and ships in sdist), adds the `BF-018` labels-only heuristic warning in `report.md`/`README.md`, adds the `BF-014` `git clone` note for the zero-key demo, and clarifies shadow-benchmark judge settings/truncation error rates (`BF-020`).
-Prompt `2.5.0` ([`ADR-018`](docs/DECISIONS.md#adr-018)): Fireworks holdout **`16/16`** per mode ([JSON](docs/v041-prompt250-unseen-results.json)); local Qwen3 4B ([JSON](docs/qwen-250-results.json)) **`7/8`** recorded checks / **`6/8`** exact intended verdicts (`single_pass`) vs **`8/8`** / **`8/8`** (`decoupled`).
+**`kalibrag` is in beta — published to [TestPyPI](https://test.pypi.org/project/kalibrag/) only** (production PyPI deferred until exiting beta; latest public TestPyPI release is `0.4.3`, `0.4.4` yanked, `0.4.5` local-only pending approval).
+`v0.4.5` builds on the local `0.4.4` fixes (`A23`–`A25`, `BF-014`, `BF-017`, `BF-018`, `BF-020`) with a 5-row zero-key demo including a flagged contradiction and honest abstention (`BF-015`), LangChain LCEL & LlamaIndex `callable` recipes (`BF-016`), per-bucket & pass/fail `salvaged_from_truncated_json` breakdown in `report.md` (`BF-022`), multi-hop (`BF-019`) and bidirectional EN↔HI (`BF-023`) regression fixtures, and local **`Qwen3.5-9B-UD-Q4_K_XL`** prompt `2.5.0` verification (**`8/8`** exact in both modes).
+Prompt `2.5.0` ([`ADR-018`](docs/DECISIONS.md#adr-018)): Fireworks holdout **`16/16`** per mode ([JSON](docs/v041-prompt250-unseen-results.json)); local `Qwen3.5-9B` ([JSON](docs/qwen35-9b-250-results.json)) **`8/8`** checks & **`8/8`** exact verdicts in both modes; historical local `Qwen3 4B` ([JSON](docs/qwen-250-results.json)) **`7/8`** / **`6/8`** (`single_pass`) vs **`8/8`** / **`8/8`** (`decoupled`).
 Per [`ADR-017`](docs/DECISIONS.md#adr-017), `single_pass` remains default for cost/latency and `decoupled` is recommended for local 4B judges and accuracy-sensitive runs.
 See [VALIDATION_PLAN.md](docs/VALIDATION_PLAN.md#release-evidence-matrix) for versioned CI/TestPyPI/smoke matrix provenance. Next phases (`v0.4.5+` / `v0.5.0+`) are tracked in [BETA_FEEDBACK_IMPLEMENTATION.md](docs/BETA_FEEDBACK_IMPLEMENTATION.md#next-phases-v044--v050).
 
