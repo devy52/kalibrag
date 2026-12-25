@@ -68,7 +68,7 @@ DEFAULT_BATCH_WORKERS = 4
 _TRUNCATED_ARRAY_HEAD_RE = re.compile(r'^\{\s*"(truths|claims|verdicts)"\s*:\s*\[')
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 _OPEN_THINK_RE = re.compile(r"<think>", re.IGNORECASE)
-_FENCED_BLOCK_RE = re.compile(r"```(?:[a-zA-Z0-9_-]+)?\s*(.*?)\s*```", re.DOTALL)
+_FENCED_BLOCK_RE = re.compile(r"```(?:[a-zA-Z0-9_-]+)?\s*(.*?)```", re.DOTALL)
 _FENCED_JSON_RE = re.compile(r"```(?:json)?\s*([\{\[].*?[\}\]])\s*```", re.DOTALL | re.IGNORECASE)
 
 

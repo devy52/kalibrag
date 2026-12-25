@@ -52,7 +52,7 @@ _SENSITIVE_FINGERPRINT_KEYS = frozenset(
     }
 )
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
-_CLOSED_FENCE_RE = re.compile(r"^```(?:[a-zA-Z0-9_-]+)?\s*(.*?)\s*```$", re.DOTALL)
+_CLOSED_FENCE_RE = re.compile(r"^```(?:[a-zA-Z0-9_-]+)?\s*(.*?)```$", re.DOTALL)
 
 DEFAULT_MAX_TOKENS = 8192
 THINKING_ESCALATION_MAX_TOKENS = 16384
@@ -96,7 +96,7 @@ class LiteLLMJudge(BaseJudgeBackend):
     """
 
     _SCORE_PATTERN = re.compile(
-        r'(?i)["\']?score["\']?\s*(?:is\s*)?[:=]?\s*(-?(?:\d+(?:\.\d*)?|\.\d+))\b'
+        r'(?i)["\']?score["\']?(?:\s+is\s+|\s*[:=]\s*|\s+)(-?(?:\d+(?:\.\d*)?|\.\d+))\b'
     )
     _BARE_NUMBER_PATTERN = re.compile(r"^-?(?:\d+(?:\.\d*)?|\.\d+)$")
 

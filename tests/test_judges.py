@@ -11,7 +11,9 @@ from kalibrag.judges.litellm_judge import LiteLLMJudge
 
 def test_dummy_judge_is_deterministic():
     judge = DummyJudgeBackend()
-    assert judge.score("same prompt") == judge.score("same prompt")
+    first = judge.score("same prompt")
+    second = judge.score("same prompt")
+    assert first == second
 
 
 def test_dummy_judge_varies_by_prompt():
