@@ -80,6 +80,7 @@ class EvaluationResult:
         self.cache_stats = raw_result.cache_stats
         self.judge_usage: Optional[Dict[str, Any]] = getattr(raw_result, "judge_usage", None)
         self.judge_latency: Optional[Dict[str, Any]] = getattr(raw_result, "judge_latency", None)
+        self.repeat_summary: Optional[Dict[str, Any]] = getattr(raw_result, "repeat_summary", None)
         self.ensemble_agreement: Optional[Dict[str, Any]] = getattr(
             raw_result, "ensemble_agreement", None
         )
@@ -106,6 +107,8 @@ class EvaluationResult:
             payload["judge_usage"] = self.judge_usage
         if self.judge_latency is not None:
             payload["judge_latency"] = self.judge_latency
+        if self.repeat_summary is not None:
+            payload["repeat_summary"] = self.repeat_summary
         if self.ensemble_agreement is not None:
             payload["ensemble_agreement"] = self.ensemble_agreement
         return payload
@@ -179,6 +182,7 @@ def _build_eval_config(
     save_run: bool = False,
     runs_dir: str = ".kalibrag/runs",
     thresholds: Optional[List[Any]] = None,
+    repeats: int = 1,
 ) -> EvalConfig:
     return EvalConfig(
         track=track,
@@ -195,6 +199,7 @@ def _build_eval_config(
         save_run=save_run,
         runs_dir=runs_dir,
         max_concurrency=concurrency,
+        repeats=repeats,
         faithfulness_mode=faithfulness_mode,
         hallucination_penalty=hallucination_penalty,
         requests_per_minute=requests_per_minute,
@@ -234,6 +239,7 @@ def evaluate(
     run_id: Optional[str] = None,
     runs_dir: str = ".kalibrag/runs",
     thresholds: Optional[List[Any]] = None,
+    repeats: int = 1,
 ) -> EvaluationResult:
     """Evaluates a dataset synchronously across one or more tracks with zero friction."""
     examples = to_eval_examples(data)
@@ -262,6 +268,7 @@ def evaluate(
         save_run=save_run,
         runs_dir=runs_dir,
         thresholds=thresholds,
+        repeats=repeats,
     )
     runner = Runner(config)
     result = runner.run()
@@ -296,6 +303,7 @@ async def aevaluate(
     run_id: Optional[str] = None,
     runs_dir: str = ".kalibrag/runs",
     thresholds: Optional[List[Any]] = None,
+    repeats: int = 1,
 ) -> EvaluationResult:
     """Evaluates a dataset asynchronously via `Runner.arun()` with bounded concurrency and rate limiting."""
     examples = to_eval_examples(data)
@@ -324,6 +332,7 @@ async def aevaluate(
         save_run=save_run,
         runs_dir=runs_dir,
         thresholds=thresholds,
+        repeats=repeats,
     )
     runner = Runner(config)
     result = await runner.arun()

@@ -329,3 +329,27 @@
 - **Verification:** Disjoint unseen 8-pair (16-example) Fireworks `deepseek-v4p1-flash` holdout (`docs/v041-prompt250-unseen-results.json`, `temperature=0.0`, uncached): `single_pass` **`16/16`** (`8/8` swaps `CONTRADICTED`, `8/8` faithful `1.0`, `48` calls, `$0.0185`) and `decoupled` **`16/16`** (`8/8` swaps `CONTRADICTED`, `8/8` faithful `1.0`, `64` calls, `$0.0327`), with `_modal_review()` firing on only `3/8` swaps.
 - **Limits:** No local loopback LLM server was available on this host during `v0.4.1`, so local Qwen3 4B re-verification on prompt `2.5.0` remains explicitly pending. Keep `ADR-017` guidance (`decoupled` recommended for local 4B / accuracy-sensitive runs) until local 4B verifies `2.5.0`.
   - *Follow-up (2026-12-21, `089f33f`):* Local Qwen3 4B rerun completed ([`qwen-250-results.json`](qwen-250-results.json)): `decoupled` **`8/8`** checks / **`8/8`** exact intended verdicts; `single_pass` **`7/8`** checks / **`6/8`** exact intended verdicts (`condition` fixed to `CONTRADICTED`; `modal` shifted to `UNGROUNDED` at score `0.0`; `new_strengthening` still missed). Keep `ADR-017` guidance.
+
+## ADR-019: Opt-In Multi-Run Variance Measurement & Noise-Band Regression Filtering (`BF-007`)
+
+- **Date:** 2026-12-26
+- **Status:** `accepted`
+- **Context:** Evaluators using non-deterministic SUTs or `temperature > 0` judges can observe small score fluctuations across runs that trigger noisy regression alerts in `kalibrag diff` / `compare`. At `temperature=0.0`, beta testing confirmed `0` run-to-run variance, so forcing repeated runs by default would multiply judge token spend and latency unnecessarily.
+- **Options considered:**
+  1. **Always run `N=3` repeats per example:** Measures variance automatically, but triples cost and latency for every user including deterministic CI runs.
+  2. **Fixed `--noise-tolerance` band only:** Cheap and simple, but cannot reflect empirical per-example instability when variance differs across metrics or datasets.
+  3. **Opt-in `repeats: int = 1` + empirical pooled-std / explicit `noise_tolerance` + optional paired-bootstrap significance:** Preserves zero overhead at default `repeats=1`, measures real variance uncached when opted in, suppresses sub-noise unit deltas as `"within_noise"` while keeping error/NaN gates fail-closed, and reuses existing `paired_bootstrap_test()`.
+- **Trade-off matrix:**
+
+| Criterion | Option 1 (Always `N=3`) | Option 2 (Fixed Band Only) | Option 3 (Opt-in `repeats` + Band + Bootstrap) |
+| :--- | :--- | :--- | :--- |
+| Default cost & latency | 3× worse | Best (`1×`) | **Best (`1×` at default `repeats=1`)** |
+| Empirical noise awareness | Good | None | **Good (pooled sample `std` + optional bootstrap CI)** |
+| Fail-closed safety | Same | Risk if set too wide | **Strong (`example_error` & finite→`NaN` never suppressed)** |
+| Backwards compatibility | Breaks runtime budget | Additive | **Additive (`detect_regressions()` unchanged at defaults)** |
+
+- **Decision:** Adopt **Option 3**. Add `repeats: int = 1` (`EvalConfig`, `evaluate()`, `aevaluate()`, CLI `--repeats`) bypassing judge cache when `repeats > 1`, storing `repeat_stats` per row (`excluded` from auto-ID hashing) and `repeat_summary` on results/`RunStore`. Add `classify_regressions()` (returning `regressions` and `within_noise`) and `summarize_metric_significance()` (reusing `paired_bootstrap_test`) with `--noise-tolerance` and `--bootstrap` flags on `kalibrag diff` and `kalibrag compare`.
+- **Consequences:**
+  - Deterministic `repeats=1` evaluations incur zero extra calls or schema bloat.
+  - Teams running stochastic pipelines or `temperature > 0` judges can distinguish real regressions from `"within_noise"` fluctuations without masking new crashes or `NaN` scores.
+  - Existing `detect_regressions()` callers remain fully compatible.

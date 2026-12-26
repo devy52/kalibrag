@@ -207,7 +207,8 @@ class EvalExample(BaseModel):
             stable_metadata = {
                 k: v for k, v in self.metadata.items()
                 if k not in {"precomputed_output", "cost", "latency_ms", "prompt_tokens",
-                             "completion_tokens", "judge_usage", "judge_latency", "context_metadata"}
+                             "completion_tokens", "judge_usage", "judge_latency",
+                             "repeat_stats", "context_metadata"}
             }
             canonical = json.dumps(
                 {"input": self.input, "metadata": stable_metadata},

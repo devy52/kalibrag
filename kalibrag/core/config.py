@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 from typing import Any, Literal, Optional, Union
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class ThresholdConfig(BaseModel):
@@ -146,6 +146,10 @@ class EvalConfig(BaseModel):
     # waiting on a network call.
     max_concurrency: int = 1
 
+    # Opt-in repeated trials per example for variance estimation (BF-007).
+    # Values > 1 bypass the judge cache so each pass measures real dispersion.
+    repeats: int = 1
+
     # Per-example failure handling: "record" isolates adapter/evaluator errors
     # per row so one flaky example never aborts a multi-hundred-item run;
     # "raise" fails fast on the first example error.
@@ -167,6 +171,13 @@ class EvalConfig(BaseModel):
 
     thresholds: list[ThresholdConfig] = Field(default_factory=list)
 
+    @field_validator("repeats", mode="before")
+    @classmethod
+    def _reject_bool_repeats(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError(f"repeats must be an integer >= 1, got {value!r}")
+        return value
+
     @model_validator(mode="after")
     def _apply_isolation(self) -> "EvalConfig":
         if not self.track:
@@ -184,6 +195,8 @@ class EvalConfig(BaseModel):
             raise ValueError(
                 f"max_concurrency must be >= 1, got {self.max_concurrency!r}"
             )
+        if isinstance(self.repeats, bool) or self.repeats < 1:
+            raise ValueError(f"repeats must be >= 1, got {self.repeats!r}")
         if not math.isfinite(self.hallucination_penalty) or not (
             0.0 <= self.hallucination_penalty <= 1.0
         ):

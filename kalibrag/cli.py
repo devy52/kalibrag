@@ -21,7 +21,12 @@ from kalibrag.core.cache import FileCache
 from kalibrag.core.config import EvalConfig
 from kalibrag.core.dataset import load_dataset
 from kalibrag.core.registry import registry
-from kalibrag.core.regression import _HIGHER_IS_WORSE_RELATIVE, _bare_metric, detect_regressions
+from kalibrag.core.regression import (
+    _HIGHER_IS_WORSE_RELATIVE,
+    _bare_metric,
+    classify_regressions,
+    summarize_metric_significance,
+)
 from kalibrag.core.report import _format_metric_value, build_run_info, render_report
 from kalibrag.core.run_store import RunStore
 from kalibrag.core.runner import EvalResult, Runner, validate_metrics_for_tracks
@@ -77,6 +82,8 @@ def _run_from_config(config_path: str, args: argparse.Namespace | None = None) -
                 config.save_run = False
             if getattr(args, "concurrency", None) is not None:
                 config.max_concurrency = args.concurrency
+            if getattr(args, "repeats", None) is not None:
+                config.repeats = int(args.repeats)
             if getattr(args, "faithfulness_mode", None):
                 config.faithfulness_mode = args.faithfulness_mode
             if getattr(args, "hallucination_penalty", None) is not None:
@@ -104,11 +111,25 @@ def _run_from_config(config_path: str, args: argparse.Namespace | None = None) -
 _build_run_info = build_run_info
 
 
-def _compare_rows(rows_a: list[dict], rows_b: list[dict], threshold: float) -> None:
+def _compare_rows(
+    rows_a: list[dict],
+    rows_b: list[dict],
+    threshold: float,
+    *,
+    noise_tolerance: float | None = None,
+    bootstrap: bool = False,
+) -> None:
     try:
-        findings = detect_regressions(rows_a, rows_b, threshold=threshold)
+        classified = classify_regressions(
+            rows_a,
+            rows_b,
+            threshold=threshold,
+            noise_tolerance=noise_tolerance,
+        )
     except ValueError as exc:
         raise ConfigError(str(exc)) from exc
+    findings = classified["regressions"]
+    suppressed = classified["within_noise"]
     a, b = ({row.get("id") or row["input"]: row for row in rows} for rows in (rows_a, rows_b))
     common = a.keys() & b.keys()
     missing = sum(len(a[key]["scores"].keys() - b[key]["scores"].keys()) for key in common)
@@ -116,6 +137,23 @@ def _compare_rows(rows_a: list[dict], rows_b: list[dict], threshold: float) -> N
           f"candidate only: {len(b)-len(common)}, missing metric values: {missing}")
     if common:
         _print_regressions(findings, threshold)
+        if suppressed:
+            print(f"\n{len(suppressed)} delta(s) suppressed as within_noise.")
+        if bootstrap:
+            sig = summarize_metric_significance(
+                rows_a, rows_b, noise_tolerance=noise_tolerance
+            )
+            if sig:
+                print("\nPaired bootstrap significance (B - A, 95% CI):")
+                for metric, info in sig.items():
+                    if info["ci_low"] is None or info["ci_high"] is None:
+                        print(f"  [{metric}] delta={info['delta']} (insufficient data)")
+                    else:
+                        print(
+                            f"  [{metric}] delta={info['delta']:+.4f} "
+                            f"[{info['ci_low']:+.4f}, {info['ci_high']:+.4f}] "
+                            f"p={info['p_value']:.4f} ({info['status']})"
+                        )
     else:
         print("No matching examples. Check IDs before interpreting this comparison.")
 
@@ -313,7 +351,13 @@ def cmd_compare(args: argparse.Namespace) -> int:
     for m in metrics:
         print(_format_comparison_row(m, agg_a, agg_b))
 
-    _compare_rows(result_a.per_example, result_b.per_example, args.regression_threshold)
+    _compare_rows(
+        result_a.per_example,
+        result_b.per_example,
+        args.regression_threshold,
+        noise_tolerance=getattr(args, "noise_tolerance", None),
+        bootstrap=bool(getattr(args, "bootstrap", False)),
+    )
     err_a = result_a.error_gate_failure()
     err_b = result_b.error_gate_failure()
     if err_a or err_b:
@@ -340,7 +384,13 @@ def cmd_diff(args: argparse.Namespace) -> int:
     for m in metrics:
         print(_format_comparison_row(m, agg_a, agg_b))
 
-    _compare_rows(run_a["per_example"], run_b["per_example"], args.regression_threshold)
+    _compare_rows(
+        run_a["per_example"],
+        run_b["per_example"],
+        args.regression_threshold,
+        noise_tolerance=getattr(args, "noise_tolerance", None),
+        bootstrap=bool(getattr(args, "bootstrap", False)),
+    )
     return 0
 
 
@@ -445,6 +495,7 @@ def _add_run_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--isolated", action="store_true", dest="isolated", help="Run in complete isolation: disables both caching and run persistence")
     parser.add_argument("--no-cache", action="store_true", dest="no_cache", help="Disable judge-call caching for this run")
     parser.add_argument("--concurrency", type=int, default=None, help="Override max_concurrency from config")
+    parser.add_argument("--repeats", type=int, default=None, help="Number of uncached repeat trials per example for variance estimation")
     parser.add_argument("--async", action="store_true", dest="use_async", help="Use native asyncio execution engine (Runner.arun)")
     parser.add_argument("--faithfulness-mode", choices=["strict", "proportional", "penalized"], default=None, dest="faithfulness_mode", help="Override faithfulness scoring/decision mode")
     parser.add_argument("--hallucination-penalty", type=float, default=None, dest="hallucination_penalty", help="Override hallucination penalty alpha in [0.0, 1.0] for penalized mode")
@@ -493,6 +544,8 @@ def main() -> None:
     p_compare.add_argument("--config-a", required=False, default=None, dest="config_a")
     p_compare.add_argument("--config-b", required=False, default=None, dest="config_b")
     p_compare.add_argument("--regression-threshold", type=float, default=0.1, dest="regression_threshold")
+    p_compare.add_argument("--noise-tolerance", type=float, default=None, dest="noise_tolerance", help="Suppress unit-metric deltas within this noise band as within_noise")
+    p_compare.add_argument("--bootstrap", action="store_true", help="Print paired bootstrap 95%% CI and p-values (B - A)")
     p_compare.add_argument("--dataset", default=None, help="JSONL dataset path for cross-framework comparison")
     p_compare.add_argument("--frameworks", default=None, help="Comma-separated frameworks (e.g. kalibrag,zero_shot,deepeval,ragas)")
     p_compare.add_argument("--judge-model", default="gpt-4o-mini", dest="judge_model")
@@ -507,6 +560,8 @@ def main() -> None:
     p_diff.add_argument("run_b", help="Run ID to compare against the baseline (B)")
     p_diff.add_argument("--runs-dir", default=".kalibrag/runs", dest="runs_dir")
     p_diff.add_argument("--regression-threshold", type=float, default=0.1, dest="regression_threshold")
+    p_diff.add_argument("--noise-tolerance", type=float, default=None, dest="noise_tolerance", help="Suppress unit-metric deltas within this noise band as within_noise")
+    p_diff.add_argument("--bootstrap", action="store_true", help="Print paired bootstrap 95%% CI and p-values (B - A)")
     p_diff.set_defaults(func=cmd_diff)
 
     p_runs = sub.add_parser("runs", help="Manage saved runs")

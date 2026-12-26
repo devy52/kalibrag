@@ -123,6 +123,7 @@ class RunStore:
             "cache_stats": result.cache_stats,
             "judge_usage": result.judge_usage,
             "judge_latency": getattr(result, "judge_latency", None),
+            "repeat_summary": getattr(result, "repeat_summary", None),
             "ensemble_agreement": result.ensemble_agreement,
             "per_example": result.per_example,
         }
