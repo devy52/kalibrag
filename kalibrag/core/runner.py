@@ -23,6 +23,7 @@ from kalibrag.core.config import EvalConfig
 from kalibrag.core.dataset import EvalExample, load_dataset
 from kalibrag.core.judge_usage import (
     capture_judge_usage,
+    combine_judge_latency,
     combine_judge_usage,
     estimate_fallback_token_cost as _estimate_fallback_token_cost,
 )
@@ -37,6 +38,7 @@ class EvalResult:
         cache_stats: Optional[dict[str, int]] = None,
         ensemble_agreement: Optional[dict[str, Any]] = None,
         judge_usage: Optional[dict[str, Any]] = None,
+        judge_latency: Optional[dict[str, Any]] = None,
     ) -> None:
         self.config = config
         self.per_example = per_example
@@ -45,6 +47,13 @@ class EvalResult:
         self.judge_usage = judge_usage if judge_usage is not None else combine_judge_usage(
             [
                 row.get("metadata", {}).get("judge_usage", {})
+                for row in per_example
+                if isinstance(row.get("metadata"), dict)
+            ]
+        )
+        self.judge_latency = judge_latency if judge_latency is not None else combine_judge_latency(
+            [
+                row.get("metadata", {}).get("judge_latency")
                 for row in per_example
                 if isinstance(row.get("metadata"), dict)
             ]
@@ -447,6 +456,9 @@ class Runner:
             judge_usage = usage_collector.summary()
             if judge_usage["calls"]:
                 row["metadata"]["judge_usage"] = judge_usage
+            judge_latency = usage_collector.latency_summary()
+            if judge_latency is not None:
+                row["metadata"]["judge_latency"] = judge_latency
             return row
 
         if self.config.max_concurrency > 1:
@@ -523,6 +535,9 @@ class Runner:
                 judge_usage = usage_collector.summary()
                 if judge_usage["calls"]:
                     row["metadata"]["judge_usage"] = judge_usage
+                judge_latency = usage_collector.latency_summary()
+                if judge_latency is not None:
+                    row["metadata"]["judge_latency"] = judge_latency
                 return row
 
         tasks = [asyncio.create_task(process_one_async(ex)) for ex in examples]

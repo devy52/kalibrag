@@ -79,6 +79,7 @@ class EvaluationResult:
         self.error_rate: float = float(getattr(raw_result, "error_rate", 0.0))
         self.cache_stats = raw_result.cache_stats
         self.judge_usage: Optional[Dict[str, Any]] = getattr(raw_result, "judge_usage", None)
+        self.judge_latency: Optional[Dict[str, Any]] = getattr(raw_result, "judge_latency", None)
         self.ensemble_agreement: Optional[Dict[str, Any]] = getattr(
             raw_result, "ensemble_agreement", None
         )
@@ -103,6 +104,8 @@ class EvaluationResult:
             payload["run_id"] = self.run_id
         if self.judge_usage is not None:
             payload["judge_usage"] = self.judge_usage
+        if self.judge_latency is not None:
+            payload["judge_latency"] = self.judge_latency
         if self.ensemble_agreement is not None:
             payload["ensemble_agreement"] = self.ensemble_agreement
         return payload

@@ -172,6 +172,20 @@ def cmd_run(args: argparse.Namespace) -> int:
         if usage.get("cost_usd") is not None:
             incomplete = f"; {usage['unpriced_calls']} unpriced call(s)" if usage["unpriced_calls"] else ""
             print(f"Judge cost (estimated): ${usage['cost_usd']:.6f}{incomplete}")
+    lat = getattr(result, "judge_latency", None)
+    if lat:
+        print(
+            f"Judge latency (live, uncached): total {lat['total_ms']:.1f}ms across "
+            f"{lat['docs']} doc(s) / {lat['calls']} call(s) "
+            f"(mean {lat['mean_ms']:.1f}ms, p50 {lat['p50_ms']:.1f}ms, p95 {lat['p95_ms']:.1f}ms)"
+        )
+        stages = lat.get("stages") or {}
+        if stages:
+            stage_str = ", ".join(
+                f"{name}: mean {info['mean_ms']:.1f}ms / p95 {info['p95_ms']:.1f}ms"
+                for name, info in sorted(stages.items())
+            )
+            print(f"  Judge stage latency: {stage_str}")
     if result.cache_stats:
         h, m = result.cache_stats["hits"], result.cache_stats["misses"]
         print(f"Cache: {h} hit{'s' if h != 1 else ''}, {m} miss{'es' if m != 1 else ''}")

@@ -122,6 +122,7 @@ class RunStore:
             "error_rate": result.error_rate,
             "cache_stats": result.cache_stats,
             "judge_usage": result.judge_usage,
+            "judge_latency": getattr(result, "judge_latency", None),
             "ensemble_agreement": result.ensemble_agreement,
             "per_example": result.per_example,
         }

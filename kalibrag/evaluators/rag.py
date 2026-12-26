@@ -18,6 +18,7 @@ from typing import Any, Optional, Sequence
 
 from kalibrag.contracts.evaluator import BaseEvaluator
 from kalibrag.contracts.judge_backend import BaseJudgeBackend
+from kalibrag.core.judge_usage import judge_stage_scope
 
 
 PROOF_PROMPT_VERSION = "2.5.0"
@@ -1130,21 +1131,25 @@ class RagEvaluator(BaseEvaluator):
                     question=example_input,
                     answer=output,
                 )
-                _, extract_proof = self.judge.score_with_proof(extract_prompt)
+                with judge_stage_scope("extraction"):
+                    _, extract_proof = self.judge.score_with_proof(extract_prompt)
                 locked_claims = _locked_claims(extract_proof)
                 if locked_claims:
                     verify_prompt = _verification_prompt(example_input, context_text, locked_claims)
-                    faithfulness, proof = self.judge.score_with_proof(verify_prompt)
+                    with judge_stage_scope("verification"):
+                        faithfulness, proof = self.judge.score_with_proof(verify_prompt)
                     _validate_verification(locked_claims, proof)
                     proof["extraction_mode"] = "decoupled"
                 else:
                     faithfulness_prompt = _single_pass_prompt(example_input, context_text, output)
-                    faithfulness, proof = self.judge.score_with_proof(faithfulness_prompt)
+                    with judge_stage_scope("faithfulness_fallback"):
+                        faithfulness, proof = self.judge.score_with_proof(faithfulness_prompt)
                     if isinstance(proof, dict):
                         proof["extraction_fallback"] = "single_pass"
             else:
                 faithfulness_prompt = _single_pass_prompt(example_input, context_text, output)
-                faithfulness, proof = self.judge.score_with_proof(faithfulness_prompt)
+                with judge_stage_scope("faithfulness"):
+                    faithfulness, proof = self.judge.score_with_proof(faithfulness_prompt)
             contradiction_rate, ungrounded_rate, resolved_faithfulness = (
                 self._postprocess_faithfulness(
                     output,
@@ -1161,19 +1166,21 @@ class RagEvaluator(BaseEvaluator):
             if empty_context:
                 scores["context_precision"] = 0.0
             else:
-                scores["context_precision"] = self.judge.score(
-                    _CONTEXT_PRECISION_PROMPT.format(question=example_input, context=context_text)
-                )
+                with judge_stage_scope("context_precision"):
+                    scores["context_precision"] = self.judge.score(
+                        _CONTEXT_PRECISION_PROMPT.format(question=example_input, context=context_text)
+                    )
 
         if "context_recall" in self.metrics and reference:
             if empty_context:
                 scores["context_recall"] = 0.0
             else:
-                scores["context_recall"] = self.judge.score(
-                    _CONTEXT_RECALL_PROMPT.format(
-                        question=example_input, reference=reference, context=context_text
+                with judge_stage_scope("context_recall"):
+                    scores["context_recall"] = self.judge.score(
+                        _CONTEXT_RECALL_PROMPT.format(
+                            question=example_input, reference=reference, context=context_text
+                        )
                     )
-                )
 
         if "answer_relevancy" in self.metrics:
             if empty_output:
@@ -1181,19 +1188,21 @@ class RagEvaluator(BaseEvaluator):
             elif abstained_empty:
                 scores["answer_relevancy"] = 1.0
             else:
-                scores["answer_relevancy"] = self.judge.score(
-                    _ANSWER_RELEVANCY_PROMPT.format(question=example_input, answer=output)
-                )
+                with judge_stage_scope("answer_relevancy"):
+                    scores["answer_relevancy"] = self.judge.score(
+                        _ANSWER_RELEVANCY_PROMPT.format(question=example_input, answer=output)
+                    )
 
         if "answer_correctness" in self.metrics and reference:
             if empty_output:
                 scores["answer_correctness"] = 0.0
             else:
-                scores["answer_correctness"] = self.judge.score(
-                    _ANSWER_CORRECTNESS_PROMPT.format(
-                        question=example_input, reference=reference, answer=output
+                with judge_stage_scope("answer_correctness"):
+                    scores["answer_correctness"] = self.judge.score(
+                        _ANSWER_CORRECTNESS_PROMPT.format(
+                            question=example_input, reference=reference, answer=output
+                        )
                     )
-                )
 
         self._populate_rag_diagnostics(
             metadata, scores, contradiction_rate, ungrounded_rate, resolved_faithfulness
@@ -1228,21 +1237,25 @@ class RagEvaluator(BaseEvaluator):
                     question=example_input,
                     answer=output,
                 )
-                _, extract_proof = await self.judge.ascore_with_proof(extract_prompt)
+                with judge_stage_scope("extraction"):
+                    _, extract_proof = await self.judge.ascore_with_proof(extract_prompt)
                 locked_claims = _locked_claims(extract_proof)
                 if locked_claims:
                     verify_prompt = _verification_prompt(example_input, context_text, locked_claims)
-                    faithfulness, proof = await self.judge.ascore_with_proof(verify_prompt)
+                    with judge_stage_scope("verification"):
+                        faithfulness, proof = await self.judge.ascore_with_proof(verify_prompt)
                     _validate_verification(locked_claims, proof)
                     proof["extraction_mode"] = "decoupled"
                 else:
                     faithfulness_prompt = _single_pass_prompt(example_input, context_text, output)
-                    faithfulness, proof = await self.judge.ascore_with_proof(faithfulness_prompt)
+                    with judge_stage_scope("faithfulness_fallback"):
+                        faithfulness, proof = await self.judge.ascore_with_proof(faithfulness_prompt)
                     if isinstance(proof, dict):
                         proof["extraction_fallback"] = "single_pass"
             else:
                 faithfulness_prompt = _single_pass_prompt(example_input, context_text, output)
-                faithfulness, proof = await self.judge.ascore_with_proof(faithfulness_prompt)
+                with judge_stage_scope("faithfulness"):
+                    faithfulness, proof = await self.judge.ascore_with_proof(faithfulness_prompt)
             contradiction_rate, ungrounded_rate, resolved_faithfulness = (
                 self._postprocess_faithfulness(
                     output,
@@ -1259,19 +1272,21 @@ class RagEvaluator(BaseEvaluator):
             if empty_context:
                 scores["context_precision"] = 0.0
             else:
-                scores["context_precision"] = await self.judge.ascore(
-                    _CONTEXT_PRECISION_PROMPT.format(question=example_input, context=context_text)
-                )
+                with judge_stage_scope("context_precision"):
+                    scores["context_precision"] = await self.judge.ascore(
+                        _CONTEXT_PRECISION_PROMPT.format(question=example_input, context=context_text)
+                    )
 
         if "context_recall" in self.metrics and reference:
             if empty_context:
                 scores["context_recall"] = 0.0
             else:
-                scores["context_recall"] = await self.judge.ascore(
-                    _CONTEXT_RECALL_PROMPT.format(
-                        question=example_input, reference=reference, context=context_text
+                with judge_stage_scope("context_recall"):
+                    scores["context_recall"] = await self.judge.ascore(
+                        _CONTEXT_RECALL_PROMPT.format(
+                            question=example_input, reference=reference, context=context_text
+                        )
                     )
-                )
 
         if "answer_relevancy" in self.metrics:
             if empty_output:
@@ -1279,19 +1294,21 @@ class RagEvaluator(BaseEvaluator):
             elif abstained_empty:
                 scores["answer_relevancy"] = 1.0
             else:
-                scores["answer_relevancy"] = await self.judge.ascore(
-                    _ANSWER_RELEVANCY_PROMPT.format(question=example_input, answer=output)
-                )
+                with judge_stage_scope("answer_relevancy"):
+                    scores["answer_relevancy"] = await self.judge.ascore(
+                        _ANSWER_RELEVANCY_PROMPT.format(question=example_input, answer=output)
+                    )
 
         if "answer_correctness" in self.metrics and reference:
             if empty_output:
                 scores["answer_correctness"] = 0.0
             else:
-                scores["answer_correctness"] = await self.judge.ascore(
-                    _ANSWER_CORRECTNESS_PROMPT.format(
-                        question=example_input, reference=reference, answer=output
+                with judge_stage_scope("answer_correctness"):
+                    scores["answer_correctness"] = await self.judge.ascore(
+                        _ANSWER_CORRECTNESS_PROMPT.format(
+                            question=example_input, reference=reference, answer=output
+                        )
                     )
-                )
 
         self._populate_rag_diagnostics(
             metadata, scores, contradiction_rate, ungrounded_rate, resolved_faithfulness

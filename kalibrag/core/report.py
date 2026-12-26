@@ -443,6 +443,53 @@ def _format_judge_usage(run_info: Optional[dict[str, Any]]) -> Optional[str]:
     return text
 
 
+def _format_judge_latency(run_info: Optional[dict[str, Any]]) -> Optional[str]:
+    """Format aggregate per-stage live judge wall-clock latency."""
+    if not run_info:
+        return None
+    lat = run_info.get("judge_latency")
+    if not isinstance(lat, dict) or int(lat.get("calls", 0)) <= 0:
+        return None
+    text = (
+        f"total {float(lat['total_ms']):.1f}ms across {int(lat['docs'])} doc(s) / "
+        f"{int(lat['calls'])} call(s) "
+        f"(mean {float(lat['mean_ms']):.1f}ms, p50 {float(lat['p50_ms']):.1f}ms, "
+        f"p95 {float(lat['p95_ms']):.1f}ms)"
+    )
+    stages = lat.get("stages")
+    if isinstance(stages, dict) and stages:
+        parts = [
+            f"{name}: mean {float(info['mean_ms']):.1f}ms / p95 {float(info['p95_ms']):.1f}ms "
+            f"({int(info['calls'])} call(s))"
+            for name, info in sorted(stages.items())
+            if isinstance(info, dict) and int(info.get("calls", 0)) > 0
+        ]
+        if parts:
+            text += " — " + ", ".join(parts)
+    return text
+
+
+def _format_row_judge_latency(row: dict[str, Any]) -> Optional[str]:
+    """Format per-document judge latency broken down by stage."""
+    meta = row.get("metadata")
+    if not isinstance(meta, dict):
+        return None
+    lat = meta.get("judge_latency")
+    if not isinstance(lat, dict) or int(lat.get("calls", 0)) <= 0:
+        return None
+    text = f"{float(lat['total_ms']):.1f}ms total ({int(lat['calls'])} call(s))"
+    stages = lat.get("stages")
+    if isinstance(stages, dict) and stages:
+        parts = [
+            f"{name}: {float(info['total_ms']):.1f}ms"
+            for name, info in sorted(stages.items())
+            if isinstance(info, dict) and int(info.get("calls", 0)) > 0
+        ]
+        if parts:
+            text += " — " + ", ".join(parts)
+    return text
+
+
 class JSONReporter(BaseReporter):
     def render(
         self,
@@ -475,6 +522,7 @@ th {{ background: #161b26; position: sticky; top: 0; }}
 <h1>kalibrag report</h1>
 <div class="count">{n} examples · {n_metrics} metric(s)</div>
 <div class="count">{judge_usage_html}</div>
+<div class="count">{judge_latency_html}</div>
 <div class="summary">{summary_html}</div>
 <table>
 <tr><th>Input</th><th>Output</th>{metric_headers}</tr>
@@ -566,6 +614,10 @@ class HTMLReporter(BaseReporter):
         judge_usage_html = (
             f"Live judge usage (uncached): {escape(judge_usage)}" if judge_usage else ""
         )
+        judge_latency = _format_judge_latency(run_info)
+        judge_latency_html = (
+            f"Live judge latency (uncached): {escape(judge_latency)}" if judge_latency else ""
+        )
         html = _HTML_TEMPLATE.format(
             n=len(results),
             n_metrics=len(metric_names),
@@ -573,6 +625,7 @@ class HTMLReporter(BaseReporter):
             metric_headers=metric_headers,
             rows_html="\n".join(rows_html_parts),
             judge_usage_html=judge_usage_html,
+            judge_latency_html=judge_latency_html,
         )
         if error_count or recovered_count:
             extra_parts: list[str] = []
@@ -663,6 +716,9 @@ class MarkdownReporter(BaseReporter):
         judge_usage = _format_judge_usage(run_info)
         if judge_usage:
             lines.append(f"- **Live judge usage (uncached):** {judge_usage}")
+        judge_latency = _format_judge_latency(run_info)
+        if judge_latency:
+            lines.append(f"- **Live judge latency (uncached):** {judge_latency}")
         lines.append("")
 
         if judge_backend == "dummy":
@@ -801,6 +857,11 @@ class MarkdownReporter(BaseReporter):
                 lines.append(_fence(r["error"]))
                 lines.append("")
 
+            row_judge_latency = _format_row_judge_latency(r)
+            if row_judge_latency:
+                lines.append(f"**Judge latency:** {row_judge_latency}")
+                lines.append("")
+
             recovered_claims = _extract_recovered_proof_info(r)
             if recovered_claims is not None:
                 lines.append(
@@ -902,6 +963,7 @@ def build_run_info(config: "EvalConfig", result: "EvalResult") -> dict[str, Any]
         "error_rate": result.error_rate,
         "error_gate_failure": result.error_gate_failure(),
         "judge_usage": result.judge_usage,
+        "judge_latency": getattr(result, "judge_latency", None),
     }
     if config.effective_models:
         run_info["ensemble_models"] = config.effective_models

@@ -340,8 +340,10 @@ class LiteLLMJudge(BaseJudgeBackend):
         stepped_down_max_tokens = False
         for _ in range(4):
             try:
+                t0 = time.perf_counter()
                 response = litellm.completion(model=self.model, messages=messages, **call_kwargs)
-                self._record_response_usage(response)
+                latency_ms = (time.perf_counter() - t0) * 1000.0
+                self._record_response_usage(response, latency_ms=latency_ms)
                 try:
                     return self._extract_content(response)
                 except ValueError:
@@ -405,8 +407,10 @@ class LiteLLMJudge(BaseJudgeBackend):
         stepped_down_max_tokens = False
         for _ in range(4):
             try:
+                t0 = time.perf_counter()
                 response = await litellm.acompletion(model=self.model, messages=messages, **call_kwargs)
-                self._record_response_usage(response)
+                latency_ms = (time.perf_counter() - t0) * 1000.0
+                self._record_response_usage(response, latency_ms=latency_ms)
                 try:
                     return self._extract_content(response)
                 except ValueError:
@@ -508,7 +512,7 @@ class LiteLLMJudge(BaseJudgeBackend):
                 )
         return False
 
-    def _record_response_usage(self, response: Any) -> None:
+    def _record_response_usage(self, response: Any, latency_ms: Optional[float] = None) -> None:
         """Capture provider-reported usage before content parsing, including bad payloads.
 
         Pricing is best-effort: unknown models remain unpriced instead of being
@@ -555,6 +559,7 @@ class LiteLLMJudge(BaseJudgeBackend):
                 completion_tokens=completion_tokens,
                 total_tokens=total_tokens,
                 cost_usd=cost_usd,
+                latency_ms=latency_ms,
             )
         except Exception:
             # Usage telemetry is additive and must never fail an evaluation.

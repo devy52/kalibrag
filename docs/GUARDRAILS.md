@@ -49,6 +49,8 @@ Use this filter when triaging GitHub Issues, Discussions, and PRs (see [`PRD.md`
   - Every version bump MUST update `README.md`, `CHANGELOG.md`, living docs, and regenerate version-labeled media (`docs/assets/kalibrag-demo.gif`, `docs/assets/kalibrag-validation.svg`, and any other affected media) in the same commit. `docs/assets/kalibrag-benchmark.svg` is regenerated only when the underlying shadow benchmarks are rerun so provenance stays truthful.
 - **Organic SemVer Versioning Rule:**
   - Use planned minor bumps (`0.5.0`, `0.6.0`, `0.7.0`, …) for scheduled feature/hardening milestones, and mint sequential patch versions (`0.4.6`, `0.4.7`, `0.5.1`, `0.5.2`, …) organically only when a milestone splits into smaller reviewable drops or requires post-release beta/bug fixes. Never skip patch numbers within a line, and never create filler `.8`/`.9` releases solely to count up to the next minor.
+- **Versioned Development Branch Rule:**
+  - When working on a versioned development branch (e.g., `dev/v0.4.5`) and advancing to a new target version (e.g., `0.4.6`), rename that local branch (`git branch -m dev/v0.4.5 dev/v0.4.6`) so the branch name always matches the active version.
 - **Out of Scope / Rejected (`NO`):**
   - Hosted web servers, REST APIs, database backends, dashboards, or browser/frontend UIs (`ADR-004`).
   - Required heavy dependencies in core install or eager optional imports (`ADR-002`).
