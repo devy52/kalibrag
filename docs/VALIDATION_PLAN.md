@@ -54,7 +54,8 @@ General verdict-boundary clarification in `_PROOF_FAITHFULNESS_PROMPT` (`PROOF_P
 | `0.4.2` | `f885338` | TestPyPI publish (`core/text-metrics/audit`) | `success` | [`50856542476`](https://github.com/devy52/kalibrag/actions/runs/50856542476) |
 | `0.4.3` | `b155ef9` | TestPyPI publish (`core/text-metrics/audit`) + 12-cell OS × Python 3.10–3.13 + real frameworks | `success` · `13/13` jobs | [publish `50866254962`](https://github.com/devy52/kalibrag/actions/runs/50866254962) · [smoke `50866773998`](https://github.com/devy52/kalibrag/actions/runs/50866773998) |
 | `0.4.4` | `d6d6e8a` | TestPyPI publish (`core/text-metrics/audit`) + 12-cell OS × Python 3.10–3.13 + real frameworks *(yanked on TestPyPI; carried into `0.4.5`)* | `success` · `13/13` jobs | [publish `51793589600`](https://github.com/devy52/kalibrag/actions/runs/51793589600) · [smoke `51793897348`](https://github.com/devy52/kalibrag/actions/runs/51793897348) |
-| `0.4.5` | local `dev/v0.4.5` | Local `.venv` Python 3.14.7 + `Qwen3.5-9B-UD-Q4_K_XL` prompt `2.5.0` (unpushed/unpublished) | local verification | [`qwen35-9b-250-results.json`](qwen35-9b-250-results.json) |
+| `0.4.5` | local `dev/v0.4.5` | Local `.venv` Python 3.14.7 + `Qwen3.5-9B-UD-Q4_K_XL` prompt `2.5.0` (carried into `0.4.6`) | `526 passed, 6 skipped` | [`qwen35-9b-250-results.json`](qwen35-9b-250-results.json) |
+| `0.4.6` | local `dev/v0.4.6` | Local `.venv` Python 3.14.7 + Python 3.12.14 `ragas 0.4.4` + `Qwen3.5-9B` stage latency (unpushed/unpublished) | `538 passed, 0 skipped` (3.12) | [Phase 9 verification](#v046-phase-9-verification-local-devv046) |
 
 ## Local `0.4.0` release preparation
 

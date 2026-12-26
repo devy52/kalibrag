@@ -3,6 +3,15 @@
 All notable changes to `kalibrag` are documented here. The project follows
 semantic versioning, with pre-1.0 behavior changes called out explicitly.
 
+## 0.4.6 (2026-12-26, unreleased local on `dev/v0.4.6`)
+
+> Note: Public TestPyPI remains on `0.4.3` (`0.4.4` yanked; `0.4.5` & `0.4.6` local-only on `dev/v0.4.6` pending release approval).
+
+- **Per-stage judge wall-clock latency (`BF-021`, `7602b51`):** Added `judge_stage_scope()` and additive `judge_latency` telemetry (kept separate from `judge_usage` keys and SUT `latency_ms`) across `judge_usage.py`, `litellm_judge.py`, `rag.py` (`extraction`/`verification`/`faithfulness_fallback`/`faithfulness`/`context_precision`/`context_recall`/`answer_relevancy`/`answer_correctness`), `runner.py`, `dataset.py` (excluded from auto-ID), `api.py`, `run_store.py`, `report.py` (`MarkdownReporter` summary + per-example, `HTMLReporter`), and `cli.py` (`cmd_run`). Live `Qwen3.5-9B-UD-Q4_K_XL` check (CPU, 2 docs): `single_pass` total `192,298.3ms` (`mean 96,149.2ms/doc`) vs. `decoupled` total `179,095.9ms` (`mean 89,548.0ms/doc`, `extraction` mean `20,053.0ms`, `verification` mean `69,495.0ms`).
+- **GitHub Actions Node 24 & Python `3.14` CI (`6ca2741`):** Upgraded `actions/checkout@v7`, `actions/setup-python@v7`, `actions/upload-artifact@v7`, `actions/download-artifact@v8`, and `actions/stale@v11` (all confirmed `using: node24`), added Python `3.14` to `ci.yml` and `testpypi-smoke.yml`, and added `"Programming Language :: Python :: 3.14"` to `pyproject.toml`.
+- **Phase 9 dependency, optional-profile & upgrade checks (`15c7b4a`):** Constrained Python `3.12.14` `.[dev,ragas,text-metrics]` passed `uv pip check` (`133` pkgs) and **`538 passed, 0 skipped`**; core `pip-audit -r requirements.txt` clean (`0` advisories); optional `pip-audit` surfaced 1 unfixed upstream transitive advisory (`ragas 0.4.4 -> pillow 13.0.0`, `CVE-2026-137940`, not invoked by `kalibrag`). Verified `ragchecker==0.1.9`/`refchecker==0.2.17` (`transformers<5`) conflicts with `bert-score==0.3.13` (`transformers==5.27.1`) while `trulens==2.17.2` resolves cleanly (dry-run only). Outside-checkout `0.4.3 → dev/v0.4.6` upgrade kept `RunStore` snapshots compatible and produced a clean one-time `FileCache` miss from Wave 2's canonical-JSON `cache_key` (`3b23e4e`).
+- **Guardrails & docs/media sync:** Added Organic SemVer Versioning Rule (`e8bd164`) and Versioned Development Branch Rule (`7602b51`) to `docs/GUARDRAILS.md` and `docs/ROADMAP_1_0.md`; updated `README.md`, living docs, `docs/assets/kalibrag-validation.svg`, and `docs/assets/kalibrag-demo.gif`.
+
 ## 0.4.5 (2026-12-25, unreleased local on `dev/v0.4.5`)
 
 > Note: `0.4.4` was yanked on TestPyPI so public installs remain on `0.4.3` until `0.4.5` is approved for publish. `0.4.5` carries both the `0.4.4` fixes below and the `0.4.5` DX/fixture additions.

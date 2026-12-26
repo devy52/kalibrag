@@ -19,7 +19,7 @@ Report written to report.md
 
 ## Contents
 
-- [Upgrading from 0.3.9 to 0.4.5](#upgrading-from-039-to-045)
+- [Upgrading from 0.3.9 to 0.4.6](#upgrading-from-039-to-046)
 - [Why](#why)
 - [Install](#install)
 - [Live checks](#live-checks)
@@ -43,9 +43,11 @@ Report written to report.md
 - [Contributing](#contributing)
 - [License](#license)
 
-## Upgrading from 0.3.9 to 0.4.5
+## Upgrading from 0.3.9 to 0.4.6
 
-- **`v0.4.5` (local, carries yanked `0.4.4` fixes):** Expands the zero-key demo to 5 rows (3 faithful + 1 contradicted + 1 abstention, `BF-015`), adds LangChain LCEL & LlamaIndex `callable` adapter recipes (`BF-016`), adds per-bucket & pass/fail breakdown for `salvaged_from_truncated_json` rows in `report.md` (`BF-022`), adds multi-hop (`BF-019`) and bidirectional EN↔HI (`BF-023`) regression fixtures, and verifies local **`Qwen3.5-9B-UD-Q4_K_XL`** (`8/8` checks & `8/8` exact verdicts in both `single_pass` and `decoupled` on prompt `2.5.0`). *(Note: `0.4.4` was yanked on TestPyPI so public installs stay on `0.4.3` until `0.4.5` is approved for publish.)*
+- **`v0.4.6` (local `dev/v0.4.6`, Phase 9):** Adds additive per-document and aggregate (`mean`/`p50`/`p95`) judge wall-clock latency by stage (`judge_latency` across `extraction`/`verification`/`faithfulness`/`context_precision`/`context_recall`/`answer_relevancy`/`answer_correctness`, isolated from `judge_usage` and SUT `latency_ms`; `BF-021`), upgrades GitHub Actions to Node 24 runtimes with Python `3.14` CI coverage, and records Phase 9 optional-profile & dependency checks (`538 passed, 0 skipped` on Python `3.12.14` with `ragas 0.4.4`; core `requirements.txt` `0` advisories; note one unfixed upstream transitive advisory `ragas 0.4.4 -> pillow 13.0.0` `CVE-2026-137940`, not invoked by `kalibrag`).
+  - **Cache-key migration note (`<= 0.4.3` → `0.4.5`/`0.4.6`):** Audit Wave 2 (`3b23e4e`) switched `FileCache` keys from pipe-delimited string concatenation to canonical JSON arrays to prevent collisions. Upgrading from `0.4.3` triggers a clean one-time cache miss (re-populating entries cleanly), while existing `RunStore` snapshots load and diff without changes.
+- **`v0.4.5` (local, carries yanked `0.4.4` fixes):** Expands the zero-key demo to 5 rows (3 faithful + 1 contradicted + 1 abstention, `BF-015`), adds LangChain LCEL & LlamaIndex `callable` adapter recipes (`BF-016`), adds per-bucket & pass/fail breakdown for `salvaged_from_truncated_json` rows in `report.md` (`BF-022`), adds multi-hop (`BF-019`) and bidirectional EN↔HI (`BF-023`) regression fixtures, and verifies local **`Qwen3.5-9B-UD-Q4_K_XL`** (`8/8` checks & `8/8` exact verdicts in both `single_pass` and `decoupled` on prompt `2.5.0`). *(Note: `0.4.4` was yanked on TestPyPI so public installs stay on `0.4.3` until `0.4.6` is approved for publish.)*
 
 - **`v0.4.4` (`expected_point_checks` validation & docs):** Always resolves proof references even when `excerpt` is `None` (`A23`), flags `verdict_conflict`, `claim_text_mismatch`, `stale_excerpt`, and optional `proof_id`/`proof_sha256` mismatches (`stale_proof_ref`) instead of silently rendering `covered` (`A24`/`BF-017`), warns in `report.md` when labels-only `expected_points` heuristic matching is used (`BF-018`), returns exit `1` from `examples/prompt250_holdout.py` on any failed live row and includes it in sdist (`A25`), adds the `git clone` step for the zero-key demo (`BF-014`), and documents shared shadow-benchmark settings/truncation rates (`BF-020`).
 
@@ -76,17 +78,17 @@ python -m venv .venv
 # Windows PowerShell: .venv\Scripts\Activate.ps1
 # macOS/Linux:        source .venv/bin/activate
 python -m pip install "pydantic>=2,<3" "pyyaml>=6,<7" "litellm>=1,<2" "python-dotenv>=1,<2"
-python -m pip install --index-url https://test.pypi.org/simple/ --no-deps kalibrag==0.4.5
+python -m pip install --index-url https://test.pypi.org/simple/ --no-deps kalibrag==0.4.6
 # Or with uv:
-# uv pip install --default-index https://test.pypi.org/simple/ --no-deps kalibrag==0.4.5
+# uv pip install --default-index https://test.pypi.org/simple/ --no-deps kalibrag==0.4.6
 ```
 
 ### Local wheel / constrained Python 3.12 verification profile
 
-Install `0.4.5` from a checkout containing the locally built wheel. The Ragas and text extras are included in this verification profile for Python 3.12.
+Install `0.4.6` from a checkout containing the locally built wheel. The Ragas and text extras are included in this verification profile for Python 3.12.
 
 ```bash
-python -m pip install -c constraints.txt "dist/kalibrag-0.4.5-py3-none-any.whl[ragas,text-metrics]"
+python -m pip install -c constraints.txt "dist/kalibrag-0.4.6-py3-none-any.whl[ragas,text-metrics]"
 python -m pip check
 ```
 
@@ -106,9 +108,9 @@ For additional Ragas-backed RAG metrics on top of the built-in ones, see
 
 ## Live checks
 
-![Pass counts for KalibRAG 0.4.5 prompt 2.5.0, 2.4.0, and 2.3.1 live checks](docs/assets/kalibrag-validation.svg)
+![Pass counts for KalibRAG 0.4.6 prompt 2.5.0, 2.4.0, and 2.3.1 live checks](docs/assets/kalibrag-validation.svg)
 
-### Current — Prompt `2.5.0` (`v0.4.1`–`v0.4.5`)
+### Current — Prompt `2.5.0` (`v0.4.1`–`v0.4.6`)
 
 | Judge and suite | `single_pass` | `decoupled` | Record |
 |---|---:|---:|---|
@@ -185,7 +187,7 @@ Each step says exactly what file to create and what goes in it.
 
 ### 1. Install kalibrag into your project's environment
 
-While in beta, `kalibrag` is distributed on **TestPyPI** only — follow the exact beta install steps in [Install](#install) above (`kalibrag==0.4.5` with `--no-deps` after installing runtime dependencies from PyPI), or install from a local source checkout:
+While in beta, `kalibrag` is distributed on **TestPyPI** only — follow the exact beta install steps in [Install](#install) above (`kalibrag==0.4.6` with `--no-deps` after installing runtime dependencies from PyPI), or install from a local source checkout:
 
 ```bash
 pip install -e /path/to/kalibrag
@@ -1003,11 +1005,11 @@ There is no frozen 1.x compatibility promise yet.
 
 ## Status
 
-**`kalibrag` is in beta — published to [TestPyPI](https://test.pypi.org/project/kalibrag/) only** (production PyPI deferred until exiting beta; latest public TestPyPI release is `0.4.3`, `0.4.4` yanked, `0.4.5` local-only pending approval).
-`v0.4.5` builds on the local `0.4.4` fixes (`A23`–`A25`, `BF-014`, `BF-017`, `BF-018`, `BF-020`) with a 5-row zero-key demo including a flagged contradiction and honest abstention (`BF-015`), LangChain LCEL & LlamaIndex `callable` recipes (`BF-016`), per-bucket & pass/fail `salvaged_from_truncated_json` breakdown in `report.md` (`BF-022`), multi-hop (`BF-019`) and bidirectional EN↔HI (`BF-023`) regression fixtures, and local **`Qwen3.5-9B-UD-Q4_K_XL`** prompt `2.5.0` verification (**`8/8`** exact in both modes).
+**`kalibrag` is in beta — published to [TestPyPI](https://test.pypi.org/project/kalibrag/) only** (production PyPI deferred until exiting beta; latest public TestPyPI release is `0.4.3`, `0.4.4` yanked, `0.4.5`/`0.4.6` local-only on `dev/v0.4.6` pending approval).
+`v0.4.6` (Phase 9) adds per-stage judge wall-clock latency (`judge_latency`, `BF-021`), Node 24 GitHub Actions + Python `3.14` CI matrix, and verified Phase 9 optional-profile/upgrade checks on top of `v0.4.5` (`BF-015`, `BF-016`, `BF-019`, `BF-022`, `BF-023`, `Qwen3.5-9B`, 7 SonarCloud fixes, and 4-wave audit repairs) and the carried `v0.4.4` fixes (`A23`–`A25`, `BF-014`, `BF-017`, `BF-018`, `BF-020`).
 Prompt `2.5.0` ([`ADR-018`](docs/DECISIONS.md#adr-018)): Fireworks holdout **`16/16`** per mode ([JSON](docs/v041-prompt250-unseen-results.json)); local `Qwen3.5-9B` ([JSON](docs/qwen35-9b-250-results.json)) **`8/8`** checks & **`8/8`** exact verdicts in both modes; historical local `Qwen3 4B` ([JSON](docs/qwen-250-results.json)) **`7/8`** / **`6/8`** (`single_pass`) vs **`8/8`** / **`8/8`** (`decoupled`).
 Per [`ADR-017`](docs/DECISIONS.md#adr-017), `single_pass` remains default for cost/latency and `decoupled` is recommended for local 4B judges and accuracy-sensitive runs.
-See [VALIDATION_PLAN.md](docs/VALIDATION_PLAN.md#release-evidence-matrix) for versioned CI/TestPyPI/smoke matrix provenance. Next phases (`v0.4.5+` / `v0.5.0+`) are tracked in [BETA_FEEDBACK_IMPLEMENTATION.md](docs/BETA_FEEDBACK_IMPLEMENTATION.md#next-phases-v044--v050).
+See [VALIDATION_PLAN.md](docs/VALIDATION_PLAN.md#release-evidence-matrix) for versioned CI/TestPyPI/smoke matrix provenance. Next phases (`v0.5.0` → `v1.0.0`) are tracked in [ROADMAP_1_0.md](docs/ROADMAP_1_0.md) and [BETA_FEEDBACK_IMPLEMENTATION.md](docs/BETA_FEEDBACK_IMPLEMENTATION.md#next-phases-v044--v050).
 
 KalibRAG includes six evaluation tracks (`rag`, `graph`,
 `retrieval`, `text_similarity`, `generic`, plus optional `ragas`), three

@@ -47,7 +47,7 @@ flowchart LR
 | **`v0.4.3`** | Audit fix | Fix false `covered` (`missing_proof_claim`, `ambiguous_proof_claim`, `invalid_verdict`, `claim_id`), runnable `prompt250_holdout.py`, README/SVG/GIF/docs sync, fresh TestPyPI smoke matrix | `BF-013` | `done` | `v0.4.3` (`b155ef9`) · TestPyPI [`50866254962`](https://github.com/devy52/kalibrag/actions/runs/50866254962) · 13/13 smoke [`50866773998`](https://github.com/devy52/kalibrag/actions/runs/50866773998) |
 | ~~**`v0.4.4`**~~ | ~~Correctness + docs~~ | ~~Open `0.4.3` audit fixes (`A23`–`A25`), `expected_point_checks` cross-validation (`BF-017`), labels-only heuristic warning (`BF-018`), `git clone` install line (`BF-014`), benchmark defaults note (`BF-020`)~~ | ~~`A23`–`A25`, `BF-014`, `BF-017`, `BF-018`, `BF-020`~~ | ~~`done`~~ | ~~`d6d6e8a` (yanked on TestPyPI; carried into `v0.4.5`)~~ |
 | ~~**`v0.4.5`**~~ | ~~DX & fixtures~~ | ~~Zero-key demo negative/abstention rows (`BF-015`), LangChain/LlamaIndex recipes (`BF-016`), multi-hop & cross-language fixtures (`BF-019`, `BF-023`), per-bucket salvaged counts (`BF-022`), `Qwen3.5-9B` prompt `2.5.0` check~~ | ~~`BF-015`, `BF-016`, `BF-019`, `BF-022`, `BF-023`~~ | ~~`done`~~ | ~~Local `dev/v0.4.5` (unpushed/unpublished)~~ |
-| **`v0.4.6`** | Phase 9 | Dependency/integration checks (`accelerate`/`transformers`/RAGChecker/RefChecker, `BERTScore`/`TruLens`), Node 24 GH Actions bump, & per-stage judge latency (`BF-021`) | Audit step 7, `BF-021` | `pending` | — |
+| ~~**`v0.4.6`**~~ | ~~Phase 9~~ | ~~Dependency/integration checks (`accelerate`/`transformers`/RAGChecker/RefChecker, `BERTScore`/`TruLens`), Node 24 GH Actions bump + Python `3.14`, upgrade check, & per-stage judge latency (`BF-021`)~~ | ~~Audit step 7, `BF-021`~~ | ~~`done`~~ | ~~Local `dev/v0.4.6` (unpushed/unpublished)~~ |
 | **`v0.5.0+`** | Phase 10 | Deferred net-new metrics / low-urgency enhancements | `BF-007`, `BF-009`, `BF-010` | `deferred` | — |
 
 ---
@@ -76,7 +76,7 @@ flowchart LR
 | ~~`BF-018`~~ | ~~`P2`~~ | ~~`v0.4.4`~~ | ~~—~~ | ~~`kalibrag/core/report.py`, `README.md`~~ | ~~Explicit warning that labels-only `expected_points` uses heuristic token matching~~ | ~~`done`~~ | ~~`fixed-local`~~ |
 | ~~`BF-019`~~ | ~~`P3`~~ | ~~`v0.4.5`~~ | ~~—~~ | ~~`tests/test_metric_correctness.py`~~ | ~~Multi-hop cross-chunk claim regression test~~ | ~~`done`~~ | ~~`fixed-local`~~ |
 | ~~`BF-020`~~ | ~~`P3`~~ | ~~`v0.4.4`~~ | ~~—~~ | ~~`README.md`~~ | ~~Clarify judge model, `temperature`, and framework defaults in shadow benchmark table~~ | ~~`done`~~ | ~~`fixed-local`~~ |
-| `BF-021` | `P3` | `v0.4.6` | Phase 9 | `kalibrag/core/judge_usage.py`, `kalibrag/core/report.py` | Per-document judge wall-clock latency by stage (extraction vs verification) | `pending` | `open` |
+| ~~`BF-021`~~ | ~~`P3`~~ | ~~`v0.4.6`~~ | ~~Phase 9~~ | ~~`kalibrag/core/judge_usage.py`, `kalibrag/core/report.py`~~ | ~~Per-document & aggregate judge wall-clock latency by stage (`tests/test_v046_phase9.py` + live `Qwen3.5-9B` check)~~ | ~~`done`~~ | ~~`fixed-local`~~ |
 | ~~`BF-022`~~ | ~~`P3`~~ | ~~`v0.4.5`~~ | ~~—~~ | ~~`kalibrag/core/report.py`~~ | ~~Per-bucket breakdown of `salvaged_from_truncated_json` counts~~ | ~~`done`~~ | ~~`fixed-local`~~ |
 | ~~`BF-023`~~ | ~~`P3`~~ | ~~`v0.4.5`~~ | ~~—~~ | ~~`tests/test_metric_correctness.py`~~ | ~~Bidirectional English ↔ Hindi cross-language paraphrase grounding fixture~~ | ~~`done`~~ | ~~`fixed-local`~~ |
 
@@ -279,11 +279,11 @@ The [migration notes](../README.md#upgrading-from-039-to-the-local-040rc2-candid
 - ~~[x] **`BF-023` (`P3`)**: Add bidirectional English ↔ Hindi cross-language paraphrase grounding fixture in `tests/test_metric_correctness.py`.~~
 - ~~[x] Local **`Qwen3.5-9B-UD-Q4_K_XL`** prompt `2.5.0` check (`docs/qwen35-9b-250-results.json`: `8/8` checks & `8/8` exact verdicts in both modes).~~
 
-### Phase 9 (`v0.4.6`) — Optional Integrations, Dependencies & Judge Latency Telemetry
-- [ ] Resolve or isolate `accelerate 0.31.0` / `transformers 4.57.6` / `RAGChecker 0.1.9` / `RefChecker` (`transformers<5`) dependency conflicts.
-- [ ] Run live `BERTScore`, `TruLens`, and external comparison smoke checks where model downloads/keys are available; document any skipped integrations.
-- [ ] Verify clean outside-checkout upgrade matrix across optional extras and bump GH Actions Node 24 versions.
-- [ ] **`BF-021` (`P3`)**: Track and report per-document judge wall-clock latency by stage (extraction vs verification) in `report.md` (pairs with `@TatevAI` `1K/8K/32K` sweep).
+### ~~Phase 9 (`v0.4.6`) — Optional Integrations, Dependencies & Judge Latency Telemetry~~ *(done locally on `dev/v0.4.6`)*
+- ~~[x] Resolve or isolate `accelerate 0.31.0` / `transformers 4.57.6` / `RAGChecker 0.1.9` / `RefChecker` (`transformers<5`) dependency conflicts (`requirements-benchmarks.txt` updated; dry-run confirmed conflict with `bert-score==0.3.13` / `transformers==5.27.1`).~~
+- ~~[x] Verify `BERTScore` and `TruLens` dependency resolution (`uv` dry-run only; no multi-GB weights or live TruLens API runs) and Python `3.12.14` `.[dev,ragas,text-metrics]` (`538 passed, 0 skipped`; unfixed upstream `ragas 0.4.4 -> pillow 13.0.0` `CVE-2026-137940` noted; core `requirements.txt` clean).~~
+- ~~[x] Verify clean outside-checkout upgrade (`0.4.3 → local dev/v0.4.6` wheel: `RunStore` compatible, clean one-time `FileCache` miss from Wave 2 `cache_key`) and bump GH Actions to Node 24 + Python `3.14` CI matrix.~~
+- ~~[x] **`BF-021` (`P3`)**: Track and report per-document and aggregate (`mean`/`p50`/`p95`) judge wall-clock latency by stage (`extraction` vs `verification` etc.) in `report.md`, `HTMLReporter`, `JSONReporter`, `RunStore`, SDK, and CLI (live `Qwen3.5-9B` check recorded in [VALIDATION_PLAN.md](VALIDATION_PLAN.md)).~~
 
 ### Phase 10 (`v0.5.0+`) — Deferred Post-`v0.4.0` Metrics Backlog
 

@@ -22,7 +22,7 @@ kalibrag/
 │       ├── stale-needs-repro.yml       # Auto-warns (7d) and closes (14d) issues labeled `needs-repro`
 │       └── testpypi-smoke.yml          # Cross-OS (Ubuntu/Windows/macOS x Python 3.10–3.13) & real-framework TestPyPI smoke matrix
 ├── SECURITY.md                         # Private vulnerability disclosure policy & public issue redaction rules
-├── pyproject.toml                      # Package metadata (`kalibrag 0.4.5`), dependencies, `[audit]`/`[dev]`/`[ragas]`/`[text-metrics]` extras, pytest config
+├── pyproject.toml                      # Package metadata (`kalibrag 0.4.6`), dependencies, `[audit]`/`[dev]`/`[ragas]`/`[text-metrics]` extras, pytest config
 ├── constraints.txt                     # Python 3.12 dev, Ragas and text metric constraints
 ├── requirements-benchmarks.txt         # Separate comparison dependencies
 ├── MANIFEST.in                         # Sdist packaging manifest (tests, fixtures, example assets)
@@ -82,7 +82,7 @@ kalibrag/
 │       ├── ensemble_judge.py           # EnsembleJudge + Cohen's kappa & Krippendorff's alpha
 │       └── litellm_judge.py            # LiteLLMJudge (`temperature=0.0`, `8192 -> 16384` thinking escalation, JSON salvage, scoring modes)
 ├── docs/                               # Canonical Python library documentation suite (including living `BETA_FEEDBACK.md` triage log, `BETA_FEEDBACK_IMPLEMENTATION.md` phased plan, & `ROADMAP_1_0.md` GA roadmap)
-└── tests/                              # Unit, integration, metric-correctness, operational-resilience, telemetry-threshold, & release suites (`test_audit_repairs.py`, `test_v034_hardening.py`, `test_v035_beta_readiness.py`, `test_v036_telemetry_thresholds.py`, `test_v036_reposage_feedback.py`, `test_v037_beta_feedback.py`, `test_v038_expected_points.py`, `test_integration_reliability.py`, `test_metric_correctness.py`, `test_operational_resilience.py`)
+└── tests/                              # Unit, integration, metric-correctness, operational-resilience, telemetry-threshold, & release suites (`test_audit_repairs.py`, `test_v034_hardening.py`, `test_v035_beta_readiness.py`, `test_v036_telemetry_thresholds.py`, `test_v036_reposage_feedback.py`, `test_v037_beta_feedback.py`, `test_v038_expected_points.py`, `test_v045_audit_repairs.py`, `test_v046_phase9.py`, `test_integration_reliability.py`, `test_metric_correctness.py`, `test_operational_resilience.py`)
 ```
 
 ## Live verification

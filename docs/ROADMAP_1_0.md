@@ -38,7 +38,7 @@ flowchart LR
 | Version | Stage | Primary Theme | Scope / Linked IDs | Index Target | Release Gate |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **`v0.4.5`** | Beta *(local done)* | Audit closure & first-run DX/fixtures | Yanked `0.4.4` fixes (`A23`–`A25`, `BF-014`, `BF-017`, `BF-018`, `BF-020`), `BF-015`, `BF-016`, `BF-019`, `BF-022`, `BF-023`, `Qwen3.5-9B`, 7 SonarCloud fixes, 4-wave audit (`28` bugs) | TestPyPI | Approved merge/tag, CI + SonarCloud green, `13/13` TestPyPI smoke |
-| **`v0.4.6`** | Beta *(Phase 9)* | Optional integrations, CI Node 24 & stage latency | `BF-021`, Audit Step 7 (`RAGChecker`/`RefChecker`/`BERTScore`/`TruLens`), Node 24 GH Actions, upgrade smoke check | TestPyPI | `0` Node 20 warnings, `0` `pip-audit` advisories, `BF-021` verified, `13/13+` smoke |
+| **`v0.4.6`** | Beta *(local done)* | Optional integrations, CI Node 24 & stage latency | `BF-021`, Audit Step 7 (`RAGChecker`/`RefChecker`/`BERTScore`/`TruLens` dry-runs), Node 24 GH Actions + Python `3.14`, upgrade smoke check | TestPyPI | Approved merge/tag, CI + SonarCloud green (`ragas -> pillow` CVE noted), `13/13+` smoke |
 | **`v0.5.0`** | Pre-1.0 Minor *(Phase 10)* | Variance diffing, temporal & bridge-hop metrics | `BF-007`, `BF-009`, `BF-010` | TestPyPI | ADRs logged, unseen holdouts green, zero `prompt250_holdout.py` regressions |
 | **`v0.6.0`** | Pre-1.0 Minor | Zero-clone demo & final breaking-cleanup window | `kalibrag demo` (`BF-014`), standalone `build_normalized_context` guard, config/schema audit | TestPyPI | `kalibrag demo` green on 3 OSes, `v0.4.x` `RunStore` migration tests pass |
 | **`v0.7.0`** | Pre-1.0 Minor | Full `1.0`-grade empirical benchmark refresh | Rerun `RAGBench`/`RGB`/`FRAMES` + calibration matrix (`Qwen3.5-9B` vs cloud), SVG refresh | TestPyPI | Every README table/SVG traces 1:1 to committed `0.7.0` JSON and regenerates cleanly |
@@ -67,7 +67,7 @@ flowchart LR
 
 ---
 
-### `v0.4.6` — Phase 9: Optional Integrations, Dependencies, CI Modernization & Per-Stage Latency (`BF-021`)
+### `v0.4.6` — Phase 9: Optional Integrations, Dependencies, CI Modernization & Per-Stage Latency (`BF-021`) *(completed locally on `dev/v0.4.6`)*
 
 - **Target modules:** `pyproject.toml`, `constraints.txt`, `requirements-benchmarks.txt`, `.github/workflows/{ci,publish,testpypi-smoke,stale-needs-repro}.yml`, `kalibrag/core/judge_usage.py`, `kalibrag/evaluators/rag.py`, `kalibrag/core/report.py`, `kalibrag/evaluators/baseline_harnesses.py`, `kalibrag/evaluators/text_similarity.py`.
 - **Deliverables:**
