@@ -24,6 +24,8 @@
 | **Error / Hallucination Rates** | `hallucination_rate`, `contradiction_rate`, `ungrounded_rate` | **Lower is better** (`[0.0, 1.0]`). Increases above threshold flag regressions. |
 | **Target System Latency & Cost** | `latency_ms`, `cost` | **Lower is better**. Measures the evaluated SUT only. |
 | **Judge Accounting (`judge_usage`)** | `calls`, `prompt_tokens`, `completion_tokens`, `total_tokens`, `cost_usd`, `unpriced_calls` | **Accounting metadata**. Tracked separately from SUT `cost`. |
+| **Judge Stage Latency (`judge_latency`)** | `calls`, `docs`, `total_ms`, `mean_ms`, `p50_ms`, `p95_ms`, `stages` | **Accounting metadata**. Live wall-clock judge timing by stage (`BF-021`), isolated from SUT `latency_ms`. |
+| **Repeat Variance (`repeat_stats` / `repeat_summary`)** | `repeats`, `mean`, `std`, `min`, `max`, `values`, `mean_std`, `max_std` | **Variance metadata**. Populated only when `repeats > 1` (`BF-007`). |
 
 ## Audit clarifications
 
@@ -31,3 +33,4 @@
 - `context_metadata` is positional and must accompany replacement passages. `relevant_chunks` is ground truth and survives replacement.
 - A labeled retrieval miss contributes a zero to the aggregate denominator. An unlabeled example contributes no ranking score.
 - `example_error` in a regression list denotes a new execution failure. The CLI separately counts unpaired rows and lost metric values.
+- `rag_diagnostics.contradiction_breakdown` (`BF-009`, `ADR-020`) is an advisory post-hoc split of `CONTRADICTED` claims into `stale_context_conflict` vs. `direct_fabrication_or_conflict` (with `stale_contradiction_rate` and `direct_contradiction_rate`) derived from optional temporal `context_metadata` and `reference_date`. It does not alter primary `CONTRADICTED` verdicts or `contradiction_rate`.

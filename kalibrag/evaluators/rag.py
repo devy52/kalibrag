@@ -11,6 +11,7 @@ Architecture Fit:
 from __future__ import annotations
 
 import contextvars
+from datetime import date, datetime
 import hashlib
 import json
 import re
@@ -284,6 +285,164 @@ def _extract_filtered_graph_facts(
         if not _SUPPORTING_CONTEXT_TRIPLE_RE.search(str(gf))
     ]
     return _format_graph_facts(filtered_facts) if filtered_facts else []
+
+
+_STALE_STATUS_VALUES = frozenset({"superseded", "expired", "deprecated", "archived", "obsolete"})
+_TEMPORAL_STOPWORDS = frozenset(
+    {
+        "the", "a", "an", "is", "are", "was", "were", "be", "to", "of",
+        "in", "on", "for", "by", "at", "with", "from", "that", "this",
+        "it", "as", "or", "and", "not",
+    }
+)
+_EXPIRY_DATE_KEYS = ("valid_until", "expires_at", "effective_until", "end_date")
+_EFFECTIVE_DATE_KEYS = ("as_of", "effective_date", "valid_from", "updated_at", "published_at", "date")
+
+
+def _parse_iso_date(value: Any) -> Optional[date]:
+    """Parse a date/datetime or ``YYYY-MM-DD`` prefix string into ``datetime.date``."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str):
+        raw = value.strip()
+        if len(raw) >= 10:
+            try:
+                return date.fromisoformat(raw[:10])
+            except ValueError:
+                return None
+    return None
+
+
+def _chunk_temporal_info(meta: Any, reference_date: Optional[date]) -> tuple[bool, Optional[date]]:
+    """Return ``(is_explicitly_stale, effective_date)`` for one chunk's metadata dict."""
+    if not isinstance(meta, dict):
+        return False, None
+    status = str(meta.get("status") or "").strip().lower()
+    explicit_stale = (
+        meta.get("is_superseded") is True
+        or bool(str(meta.get("superseded_by") or "").strip())
+        or status in _STALE_STATUS_VALUES
+    )
+    if not explicit_stale and reference_date is not None:
+        for key in _EXPIRY_DATE_KEYS:
+            exp_date = _parse_iso_date(meta.get(key))
+            if exp_date is not None and exp_date < reference_date:
+                explicit_stale = True
+                break
+    eff_date: Optional[date] = None
+    for key in _EFFECTIVE_DATE_KEYS:
+        parsed = _parse_iso_date(meta.get(key))
+        if parsed is not None:
+            eff_date = parsed
+            break
+    return explicit_stale, eff_date
+
+
+def _content_tokens(text: str) -> set[str]:
+    """Extract lowercase alphanumeric content tokens excluding common stopwords."""
+    return {
+        tok
+        for tok in re.findall(r"[a-z0-9]+(?:\.[0-9]+)?", text.lower())
+        if tok not in _TEMPORAL_STOPWORDS
+    }
+
+
+def classify_contradiction_claims(
+    claims: Sequence[dict[str, Any]],
+    context: Optional[list[str]],
+    metadata: Optional[dict[str, Any]],
+) -> Optional[dict[str, Any]]:
+    """Split ``CONTRADICTED`` claims into stale-context vs. direct conflicts (BF-009).
+
+    Returns ``None`` when no claim carries verdict ``CONTRADICTED``. Does not alter
+    primary verdicts or ``contradiction_rate``.
+    """
+    contradicted = [
+        c
+        for c in claims
+        if isinstance(c, dict) and str(c.get("verdict") or "").strip().upper() == "CONTRADICTED"
+    ]
+    if not contradicted:
+        return None
+
+    chunks = [str(c) for c in (context or []) if str(c).strip()]
+    meta_dict = metadata if isinstance(metadata, dict) else {}
+    raw_ctx_meta = meta_dict.get("context_metadata")
+    ctx_meta = raw_ctx_meta if isinstance(raw_ctx_meta, list) else []
+
+    reference_date: Optional[date] = None
+    for key in ("reference_date", "query_date", "as_of"):
+        parsed = _parse_iso_date(meta_dict.get(key))
+        if parsed is not None:
+            reference_date = parsed
+            break
+
+    temporal_info = [
+        _chunk_temporal_info(ctx_meta[i] if i < len(ctx_meta) else None, reference_date)
+        for i in range(len(chunks))
+    ]
+    eff_dates = [d for _, d in temporal_info if d is not None]
+    newest_date = max(eff_dates) if len(set(eff_dates)) >= 2 else None
+
+    explicit_stale_flags = [flag for flag, _ in temporal_info]
+    is_stale = [
+        explicit or (newest_date is not None and eff is not None and eff < newest_date)
+        for explicit, eff in temporal_info
+    ]
+    stale_indices = [i for i, stale in enumerate(is_stale) if stale]
+    active_indices = [i for i, stale in enumerate(is_stale) if not stale]
+
+    norm_chunks = [" ".join(ch.lower().split()) for ch in chunks]
+    active_toks: set[str] = set()
+    for j in active_indices:
+        active_toks.update(_content_tokens(chunks[j]))
+    stale_toks: set[str] = set()
+    for j in stale_indices:
+        stale_toks.update(_content_tokens(chunks[j]))
+
+    stale_cnt = 0
+    direct_cnt = 0
+    per_claim: list[dict[str, Any]] = []
+    for c in contradicted:
+        claim_text = str(c.get("claim") or "")
+        quote_norm = " ".join(str(c.get("evidence_quote") or "").lower().split())
+        matched_idx: Optional[int] = None
+        if quote_norm:
+            for idx, ch_norm in enumerate(norm_chunks):
+                if quote_norm in ch_norm:
+                    matched_idx = idx
+                    break
+
+        if matched_idx is not None and explicit_stale_flags[matched_idx]:
+            category = "stale_context_conflict"
+            reason = "cited_stale_or_expired_chunk"
+            stale_cnt += 1
+        elif stale_indices and ((_content_tokens(claim_text) - active_toks) & stale_toks):
+            category = "stale_context_conflict"
+            reason = "answer_aligned_with_superseded_chunk"
+            stale_cnt += 1
+        else:
+            category = "direct_fabrication_or_conflict"
+            reason = "direct_conflict"
+            direct_cnt += 1
+
+        per_claim.append(
+            {
+                "claim": claim_text,
+                "category": category,
+                "reason": reason,
+            }
+        )
+
+    return {
+        "stale_context_conflict": stale_cnt,
+        "direct_fabrication_or_conflict": direct_cnt,
+        "claims": per_claim,
+    }
 
 
 def build_normalized_context(
@@ -1054,6 +1213,7 @@ class RagEvaluator(BaseEvaluator):
         contradiction_rate: Optional[float],
         ungrounded_rate: Optional[float],
         resolved_faithfulness: Optional[float],
+        context: Optional[list[str]] = None,
     ) -> None:
         """Attach structured RAGChecker-style failure diagnosis onto metadata."""
         if metadata is None or not isinstance(metadata, dict):
@@ -1065,7 +1225,7 @@ class RagEvaluator(BaseEvaluator):
             contradiction_rate=contradiction_rate,
             ungrounded_rate=ungrounded_rate,
         )
-        metadata["rag_diagnostics"] = {
+        diagnostics: dict[str, Any] = {
             "failure_mode": failure_mode,
             "contradiction_rate": contradiction_rate,
             "ungrounded_rate": ungrounded_rate,
@@ -1073,6 +1233,23 @@ class RagEvaluator(BaseEvaluator):
             "context_precision": scores.get("context_precision"),
             "context_recall": scores.get("context_recall"),
         }
+        proof = metadata.get("faithfulness_proof")
+        if isinstance(proof, dict) and isinstance(proof.get("claims"), list):
+            breakdown = classify_contradiction_claims(proof["claims"], context, metadata)
+            if breakdown is not None:
+                total_claims = int(proof.get("total_claims") or len(proof["claims"]))
+                diagnostics["contradiction_breakdown"] = breakdown
+                diagnostics["stale_contradiction_rate"] = (
+                    round(breakdown["stale_context_conflict"] / total_claims, 4)
+                    if total_claims > 0
+                    else 0.0
+                )
+                diagnostics["direct_contradiction_rate"] = (
+                    round(breakdown["direct_fabrication_or_conflict"] / total_claims, 4)
+                    if total_claims > 0
+                    else 0.0
+                )
+        metadata["rag_diagnostics"] = diagnostics
 
     @staticmethod
     def _is_empty_output(output: Any) -> bool:
@@ -1205,7 +1382,12 @@ class RagEvaluator(BaseEvaluator):
                     )
 
         self._populate_rag_diagnostics(
-            metadata, scores, contradiction_rate, ungrounded_rate, resolved_faithfulness
+            metadata,
+            scores,
+            contradiction_rate,
+            ungrounded_rate,
+            resolved_faithfulness,
+            context=context,
         )
         return scores
 
@@ -1311,6 +1493,11 @@ class RagEvaluator(BaseEvaluator):
                     )
 
         self._populate_rag_diagnostics(
-            metadata, scores, contradiction_rate, ungrounded_rate, resolved_faithfulness
+            metadata,
+            scores,
+            contradiction_rate,
+            ungrounded_rate,
+            resolved_faithfulness,
+            context=context,
         )
         return scores

@@ -719,6 +719,19 @@ class MarkdownReporter(BaseReporter):
         judge_latency = _format_judge_latency(run_info)
         if judge_latency:
             lines.append(f"- **Live judge latency (uncached):** {judge_latency}")
+        stale_total = 0
+        direct_total = 0
+        for r in results:
+            diag = (r.get("metadata") or {}).get("rag_diagnostics") if isinstance(r.get("metadata"), dict) else None
+            cb = diag.get("contradiction_breakdown") if isinstance(diag, dict) else None
+            if isinstance(cb, dict):
+                stale_total += int(cb.get("stale_context_conflict", 0))
+                direct_total += int(cb.get("direct_fabrication_or_conflict", 0))
+        if stale_total > 0:
+            lines.append(
+                f"- **Temporal contradiction breakdown:** {stale_total} stale-context conflict(s), "
+                f"{direct_total} direct fabrication/conflict(s)"
+            )
         lines.append("")
 
         if judge_backend == "dummy":
@@ -860,6 +873,16 @@ class MarkdownReporter(BaseReporter):
             row_judge_latency = _format_row_judge_latency(r)
             if row_judge_latency:
                 lines.append(f"**Judge latency:** {row_judge_latency}")
+                lines.append("")
+
+            row_diag = (r.get("metadata") or {}).get("rag_diagnostics") if isinstance(r.get("metadata"), dict) else None
+            row_cb = row_diag.get("contradiction_breakdown") if isinstance(row_diag, dict) else None
+            if isinstance(row_cb, dict) and int(row_cb.get("stale_context_conflict", 0)) > 0:
+                lines.append(
+                    f"> 🕒 **Temporal conflict breakdown:** "
+                    f"{int(row_cb['stale_context_conflict'])} stale-context conflict(s), "
+                    f"{int(row_cb.get('direct_fabrication_or_conflict', 0))} direct fabrication/conflict(s)"
+                )
                 lines.append("")
 
             recovered_claims = _extract_recovered_proof_info(r)

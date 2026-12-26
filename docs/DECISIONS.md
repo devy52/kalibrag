@@ -353,3 +353,27 @@
   - Deterministic `repeats=1` evaluations incur zero extra calls or schema bloat.
   - Teams running stochastic pipelines or `temperature > 0` judges can distinguish real regressions from `"within_noise"` fluctuations without masking new crashes or `NaN` scores.
   - Existing `detect_regressions()` callers remain fully compatible.
+
+## ADR-020: Advisory Temporal Contradiction Breakdown (`BF-009`)
+
+- **Date:** 2026-12-26
+- **Status:** `accepted`
+- **Context:** In temporal / versioned-document RAG pipelines, a `CONTRADICTED` verdict can reflect either pure fabrication or a model quoting an older, superseded/expired chunk retrieved alongside a newer revision. Teams need to separate stale-context conflicts from direct fabrications without invalidating `PROOF_PROMPT_VERSION = "2.5.0"` caches, changing primary `CONTRADICTED` verdicts, or breaking existing `contradiction_rate` gates.
+- **Options considered:**
+  1. **Prompt-level verdict split (add `STALE_CONTRADICTED` verdict):** Adds prompt complexity, risks small-model verdict drift, and forces a `PROOF_PROMPT_VERSION` bump and cache invalidation.
+  2. **Post-hoc deterministic breakdown from `context_metadata` + optional `reference_date`:** Zero prompt edits, zero extra judge calls, preserves `CONTRADICTED` and `contradiction_rate`, and degrades cleanly to `direct_fabrication_or_conflict` when no temporal metadata is supplied.
+  3. **New top-level judge metric:** Doubles token cost for a diagnostic only relevant when temporal metadata exists.
+- **Trade-off matrix:**
+
+| Criterion | Option 1 (Prompt Split) | Option 2 (Post-hoc Metadata Diagnostic) | Option 3 (New Judge Metric) |
+| :--- | :--- | :--- | :--- |
+| Cache / prompt stability | Breaks (`PROOF_PROMPT_VERSION` bump) | **Preserved (`2.5.0` unchanged)** | Preserved |
+| Extra judge cost | Same | **Zero** | High (`+1` call/row) |
+| Small-model reliability | Risk of verdict confusion | **Deterministic (stdlib `datetime.date`)** | Moderate |
+| Backwards compatibility | Breaks verdict consumers | **100% additive (`rag_diagnostics`)** | Additive |
+
+- **Decision:** Adopt **Option 2**. Keep `PROOF_PROMPT_VERSION = "2.5.0"`, primary `CONTRADICTED` verdicts, and `contradiction_rate` unchanged. Add `classify_contradiction_claims()` in `kalibrag/evaluators/rag.py` driven by optional `context_metadata` keys (`is_superseded`, `superseded_by`, `status`, `valid_until`/`expires_at`/`effective_until`/`end_date`, `as_of`/`effective_date`/`valid_from`/`updated_at`/`published_at`/`date`) and optional `metadata["reference_date"]`/`query_date`/`as_of`. Populate `rag_diagnostics["contradiction_breakdown"]`, `stale_contradiction_rate`, and `direct_contradiction_rate`, and render a temporal breakdown summary/callout in `MarkdownReporter` only when stale conflicts occur.
+- **Consequences:**
+  - Pipelines without temporal metadata see zero behavior change and zero false positives.
+  - Pipelines carrying temporal chunk metadata get auditable separation between superseded-context retrieval failures and direct fabrications at zero judge cost.
+  - Heuristic lexical attribution (`answer_aligned_with_superseded_chunk`) is advisory diagnostic metadata, not a release gate.

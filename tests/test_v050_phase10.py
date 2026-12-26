@@ -260,3 +260,133 @@ def test_summarize_metric_significance_and_cli_diff_compare(tmp_path, capsys) ->
     cmp_out = capsys.readouterr().out
     assert "suppressed as within_noise" in cmp_out
     assert "Paired bootstrap significance" in cmp_out
+
+
+# ---------------------------------------------------------------------------
+# BF-009 — Temporal / superseded-context contradiction breakdown (ADR-020)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+def test_bf009_temporal_vs_direct_contradiction_breakdown(tmp_path, use_async: bool) -> None:
+    from kalibrag.contracts.judge_backend import BaseJudgeBackend
+    from kalibrag.core.report import MarkdownReporter
+    from kalibrag.evaluators.rag import RagEvaluator, classify_contradiction_claims
+
+    class _StubJudge(BaseJudgeBackend):
+        def __init__(self, claim: str, verdict: str, quote: str | None) -> None:
+            self._claim = claim
+            self._verdict = verdict
+            self._quote = quote
+
+        def score(self, prompt: str) -> float:
+            return 0.0
+
+        def score_with_proof(self, prompt: str):
+            return 0.0, {
+                "claims": [
+                    {
+                        "claim": self._claim,
+                        "verdict": self._verdict,
+                        "evidence_quote": self._quote,
+                    }
+                ]
+            }
+
+    chunks = [
+        "Refund window is 14 days for standard orders.",
+        "Refund window is 30 days for standard orders.",
+    ]
+    base_meta = {
+        "context_metadata": [
+            {"as_of": "2024-01-01"},
+            {"as_of": "2026-01-01"},
+        ]
+    }
+
+    # 1. Answer echoes superseded 14-day policy -> stale_context_conflict
+    from typing import Any
+
+    stale_meta: dict[str, Any] = {**base_meta}
+    ev_stale = RagEvaluator(
+        judge=_StubJudge("Refund window is 14 days.", "CONTRADICTED", "Refund window is 30 days for standard orders."),
+        metrics=["faithfulness", "contradiction_rate"],
+    )
+    scores_stale = (
+        asyncio.run(ev_stale.aevaluate("Refund window?", "Refund window is 14 days.", None, chunks, stale_meta))
+        if use_async
+        else ev_stale.evaluate("Refund window?", "Refund window is 14 days.", None, chunks, stale_meta)
+    )
+    assert scores_stale["contradiction_rate"] == 1.0
+    diag_stale = stale_meta["rag_diagnostics"]
+    assert diag_stale["stale_contradiction_rate"] == 1.0
+    assert diag_stale["direct_contradiction_rate"] == 0.0
+    assert diag_stale["contradiction_breakdown"]["stale_context_conflict"] == 1
+    assert diag_stale["contradiction_breakdown"]["direct_fabrication_or_conflict"] == 0
+    assert diag_stale["contradiction_breakdown"]["claims"][0]["reason"] == "answer_aligned_with_superseded_chunk"
+
+    # 2. Pure fabrication ("90 days") -> direct_fabrication_or_conflict
+    direct_meta: dict[str, Any] = {**base_meta}
+    ev_direct = RagEvaluator(
+        judge=_StubJudge("Refund window is 90 days.", "CONTRADICTED", "Refund window is 30 days for standard orders."),
+        metrics=["faithfulness", "contradiction_rate"],
+    )
+    scores_direct = (
+        asyncio.run(ev_direct.aevaluate("Refund window?", "Refund window is 90 days.", None, chunks, direct_meta))
+        if use_async
+        else ev_direct.evaluate("Refund window?", "Refund window is 90 days.", None, chunks, direct_meta)
+    )
+    assert scores_direct["contradiction_rate"] == 1.0
+    diag_direct = direct_meta["rag_diagnostics"]
+    assert diag_direct["stale_contradiction_rate"] == 0.0
+    assert diag_direct["direct_contradiction_rate"] == 1.0
+    assert diag_direct["contradiction_breakdown"]["direct_fabrication_or_conflict"] == 1
+
+    # 3. Expired chunk via valid_until < reference_date & explicit status/superseded_by
+    exp_cb = classify_contradiction_claims(
+        [{"claim": "Fee is waived.", "verdict": "CONTRADICTED", "evidence_quote": "Fee is waived under promo."}],
+        ["Fee is waived under promo.", "Fee is $25."],
+        {
+            "reference_date": "2026-06-01",
+            "context_metadata": [{"valid_until": "2025-12-31"}, {"status": "active"}],
+        },
+    )
+    assert exp_cb is not None and exp_cb["stale_context_conflict"] == 1
+    assert exp_cb["claims"][0]["reason"] == "cited_stale_or_expired_chunk"
+
+    sup_cb = classify_contradiction_claims(
+        [{"claim": "Old SLA is 5 days.", "verdict": "CONTRADICTED", "evidence_quote": "SLA is 5 days."}],
+        ["SLA is 5 days.", "SLA is 2 days."],
+        {"context_metadata": [{"status": "superseded", "superseded_by": "v2"}, {}]},
+    )
+    assert sup_cb is not None and sup_cb["stale_context_conflict"] == 1
+
+    # 4. No temporal metadata -> zero false positives
+    plain_cb = classify_contradiction_claims(
+        [{"claim": "Refund window is 14 days.", "verdict": "CONTRADICTED", "evidence_quote": "Refund window is 30 days."}],
+        chunks,
+        {},
+    )
+    assert plain_cb is not None
+    assert plain_cb["stale_context_conflict"] == 0
+    assert plain_cb["direct_fabrication_or_conflict"] == 1
+
+    # 5. MarkdownReporter emits temporal breakdown only when stale conflicts > 0
+    rows_with_stale = [
+        {"input": "Refund?", "output": "14 days", "scores": scores_stale, "metadata": stale_meta},
+        {"input": "Refund?", "output": "90 days", "scores": scores_direct, "metadata": direct_meta},
+    ]
+    md_stale = tmp_path / "temporal.md"
+    MarkdownReporter().render(rows_with_stale, str(md_stale), run_info={"track": "rag"})
+    text_stale = md_stale.read_text(encoding="utf-8")
+    assert "Temporal contradiction breakdown:" in text_stale
+    assert "1 stale-context conflict(s), 1 direct fabrication/conflict(s)" in text_stale
+    assert "Temporal conflict breakdown:" in text_stale
+
+    md_direct = tmp_path / "direct_only.md"
+    MarkdownReporter().render(
+        [{"input": "Refund?", "output": "90 days", "scores": scores_direct, "metadata": direct_meta}],
+        str(md_direct),
+        run_info={"track": "rag"},
+    )
+    assert "Temporal contradiction breakdown:" not in md_direct.read_text(encoding="utf-8")
