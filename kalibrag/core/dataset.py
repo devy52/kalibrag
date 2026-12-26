@@ -12,12 +12,18 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from pathlib import Path
 from typing import Any, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
 from kalibrag.core.context import normalize_context
+
+
+def _is_missing(value: Any) -> bool:
+    """Return True for None or floating-point NaN (common in Pandas DataFrames)."""
+    return value is None or (isinstance(value, float) and math.isnan(value))
 
 
 class EvalExample(BaseModel):
@@ -58,14 +64,19 @@ class EvalExample(BaseModel):
     def _coerce_fields(cls, data: Any) -> Any:
         if isinstance(data, dict):
             data = dict(data)
-            if data.get("metadata") is None:
+            if _is_missing(data.get("metadata")):
                 data["metadata"] = {}
+
+            # Normalize blank/NaN id to None so _fill_id generates a unique hash ID.
+            raw_id = data.get("id")
+            if _is_missing(raw_id) or (isinstance(raw_id, str) and not raw_id.strip()):
+                data["id"] = None
 
             # 1. Universal input aliases
             input_aliases = ["question", "query", "prompt", "user_input", "instruction", "text"]
-            if "input" not in data or data["input"] is None:
+            if "input" not in data or _is_missing(data["input"]):
                 for alias in input_aliases:
-                    if alias in data and data[alias] is not None:
+                    if alias in data and not _is_missing(data[alias]):
                         data["input"] = str(data.pop(alias))
                         break
             elif not isinstance(data["input"], str):
@@ -81,12 +92,13 @@ class EvalExample(BaseModel):
                 "target",
                 "gold_reference",
             ]
-            if "reference" not in data or data["reference"] is None:
+            if "reference" not in data or _is_missing(data["reference"]):
+                data["reference"] = None
                 for alias in ref_aliases:
-                    if alias in data and data[alias] is not None:
+                    if alias in data and not _is_missing(data[alias]):
                         data["reference"] = str(data.pop(alias))
                         break
-            elif data.get("reference") is not None and not isinstance(data["reference"], str):
+            elif not _is_missing(data.get("reference")) and not isinstance(data["reference"], str):
                 data["reference"] = str(data["reference"])
 
             # 3. Universal context aliases
@@ -99,14 +111,15 @@ class EvalExample(BaseModel):
                 "knowledge",
                 "chunks",
             ]
-            if "context" not in data or data["context"] is None:
+            if "context" not in data or _is_missing(data["context"]):
+                data["context"] = None
                 for alias in ctx_aliases:
-                    if alias in data and data[alias] is not None:
+                    if alias in data and not _is_missing(data[alias]):
                         data["context"] = data.pop(alias)
                         break
 
             # Coerce context into list[str] while preserving per-document metadata separately.
-            if "context" in data and data["context"] is not None:
+            if "context" in data and not _is_missing(data["context"]):
                 norm_ctx, context_meta = normalize_context(data["context"])
                 if norm_ctx is not None:
                     data["context"] = norm_ctx
@@ -127,7 +140,7 @@ class EvalExample(BaseModel):
                 "precomputed_output",
             ]
             for alias in out_aliases:
-                if alias in data and data[alias] is not None:
+                if alias in data and not _is_missing(data[alias]):
                     out_val = str(data.pop(alias))
                     meta = dict(data.get("metadata") or {})
                     meta.setdefault("precomputed_output", out_val)
@@ -143,7 +156,7 @@ class EvalExample(BaseModel):
             )
             coerced_label_set = False
             for alias in explicit_label_aliases:
-                if alias in data and data[alias] is not None:
+                if alias in data and not _is_missing(data[alias]):
                     raw_lbl = data.pop(alias)
                     norm_lbl = cls._coerce_binary_label(raw_lbl)
                     if norm_lbl is None:
@@ -155,14 +168,19 @@ class EvalExample(BaseModel):
                     data["metadata"] = meta
                     coerced_label_set = True
                     break
+                elif alias in data and _is_missing(data[alias]):
+                    data.pop(alias)
 
-            if not coerced_label_set and "label" in data and data["label"] is not None:
-                norm_lbl = cls._coerce_binary_label(data["label"])
-                if norm_lbl is not None:
+            if not coerced_label_set and "label" in data:
+                if _is_missing(data["label"]):
                     data.pop("label")
-                    meta = dict(data.get("metadata") or {})
-                    meta["ground_truth_label"] = norm_lbl
-                    data["metadata"] = meta
+                else:
+                    norm_lbl = cls._coerce_binary_label(data["label"])
+                    if norm_lbl is not None:
+                        data.pop("label")
+                        meta = dict(data.get("metadata") or {})
+                        meta["ground_truth_label"] = norm_lbl
+                        data["metadata"] = meta
 
             # 6. Any other extra attributes go to metadata
             known_keys = {"id", "input", "reference", "context", "metadata"}
@@ -213,20 +231,21 @@ def to_eval_examples(data: Any) -> list[EvalExample]:
         return data
 
     data_any: Any = data
-    # 1. Pandas DataFrame (duck typing)
+    # 1. Pandas DataFrame (duck typing) — keep validation errors visible instead of masking them.
     if hasattr(data_any, "to_dict") and callable(getattr(data_any, "to_dict")):
+        records = None
         try:
             records = data_any.to_dict(orient="records")
+        except TypeError:
+            records = None
+        if isinstance(records, list):
             return [EvalExample(**r) for r in records]
-        except Exception:
-            pass
 
     # 2. HuggingFace Dataset (duck typing)
     if hasattr(data_any, "to_list") and callable(getattr(data_any, "to_list")):
-        try:
-            return [EvalExample(**r) for r in data_any.to_list()]
-        except Exception:
-            pass
+        records = data_any.to_list()
+        if isinstance(records, list):
+            return [EvalExample(**r) for r in records]
 
     # 3. Single dict
     if isinstance(data, dict):
@@ -299,13 +318,45 @@ def to_eval_examples(data: Any) -> list[EvalExample]:
                     reader = csv.DictReader(f, delimiter=delimiter)
                     for row in reader:
                         r_dict: dict[str, Any] = dict(row)
+                        for opt_key in (
+                            "id",
+                            "reference",
+                            "reference_answer",
+                            "ground_truth",
+                            "expected_output",
+                            "gold_answer",
+                            "right_answer",
+                            "target",
+                            "gold_reference",
+                            "gold_label",
+                            "ground_truth_label",
+                            "human_faithful",
+                            "is_faithful",
+                            "label",
+                        ):
+                            if opt_key in r_dict and isinstance(r_dict[opt_key], str) and not r_dict[opt_key].strip():
+                                r_dict[opt_key] = None
                         if "context" in r_dict and isinstance(r_dict["context"], str):
-                            r_dict["context"] = [r_dict["context"]]
+                            stripped_ctx = r_dict["context"].strip()
+                            if not stripped_ctx:
+                                r_dict["context"] = None
+                            elif stripped_ctx.startswith("["):
+                                try:
+                                    parsed_ctx = json.loads(stripped_ctx)
+                                    r_dict["context"] = parsed_ctx if isinstance(parsed_ctx, list) else [r_dict["context"]]
+                                except json.JSONDecodeError:
+                                    r_dict["context"] = [r_dict["context"]]
+                            else:
+                                r_dict["context"] = [r_dict["context"]]
                         if "metadata" in r_dict and isinstance(r_dict["metadata"], str):
-                            try:
-                                r_dict["metadata"] = json.loads(r_dict["metadata"])
-                            except Exception:
-                                r_dict["metadata"] = {"raw": r_dict["metadata"]}
+                            stripped_meta = r_dict["metadata"].strip()
+                            if not stripped_meta:
+                                r_dict["metadata"] = {}
+                            else:
+                                try:
+                                    r_dict["metadata"] = json.loads(stripped_meta)
+                                except Exception:
+                                    r_dict["metadata"] = {"raw": r_dict["metadata"]}
                         examples.append(EvalExample(**r_dict))
                 if not examples:
                     raise ValueError(f"{data} contained no examples")

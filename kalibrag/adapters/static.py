@@ -30,4 +30,5 @@ class StaticAdapter(BaseAdapter):
                 "StaticAdapter requires metadata['precomputed_output'] on every "
                 "example. Use your own BaseAdapter subclass to call a live system."
             )
-        return metadata["precomputed_output"]
+        value = metadata["precomputed_output"]
+        return "" if value is None else str(value)

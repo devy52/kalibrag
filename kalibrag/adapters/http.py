@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import time
 import urllib.parse
 import urllib.request
@@ -68,10 +69,20 @@ class HttpAdapter(BaseAdapter):
             raise ValueError(f"HttpAdapter requires an http:// or https:// URL; got scheme {scheme!r}.")
         cleaned_output_keys = _normalize_key_arg(output_key, "output_key")
         cleaned_context_keys = _normalize_key_arg(context_key, "context_key")
+        if isinstance(timeout, bool):
+            raise ValueError(f"HttpAdapter timeout must be a positive finite number; got bool {timeout!r}.")
+        try:
+            timeout_val = float(timeout)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"HttpAdapter timeout must be a positive finite number; got {timeout!r}.") from exc
+        if not math.isfinite(timeout_val) or timeout_val <= 0:
+            raise ValueError(f"HttpAdapter timeout must be a positive finite number; got {timeout!r}.")
         self.url = cleaned_url
         self.method = method.upper().strip()
-        self.headers = {"Content-Type": "application/json", **(headers or {})}
-        self.timeout = float(timeout)
+        self._explicit_headers = dict(headers or {})
+        default_headers = {} if self.method in ("GET", "HEAD") else {"Content-Type": "application/json"}
+        self.headers = {**default_headers, **self._explicit_headers}
+        self.timeout = timeout_val
         self.input_key = input_key
         self.output_keys: tuple[str, ...] = cleaned_output_keys
         self.output_key: str = self.output_keys[0]
@@ -164,9 +175,18 @@ class HttpAdapter(BaseAdapter):
     def run(self, example_input: str, metadata: Optional[dict[str, Any]] = None) -> AdapterResponse:
         if urllib.parse.urlparse(self.url).scheme.lower() not in ("http", "https"):
             raise ValueError(f"HttpAdapter only permits http:// or https:// URLs; got {self.url!r}.")
-        payload = self._build_payload(example_input, metadata)
+        if self.method in ("GET", "HEAD"):
+            parsed = urllib.parse.urlparse(self.url)
+            existing = urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
+            params: dict[str, Any] = {**self.extra_payload, self.input_key: example_input}
+            merged_query = urllib.parse.urlencode([*existing, *[(k, str(v)) for k, v in params.items()]])
+            target_url = urllib.parse.urlunparse(parsed._replace(query=merged_query))
+            payload = None
+        else:
+            target_url = self.url
+            payload = self._build_payload(example_input, metadata)
         req = urllib.request.Request(
-            self.url,
+            target_url,
             data=payload,
             headers=self.headers,
             method=self.method,

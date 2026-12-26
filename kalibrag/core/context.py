@@ -144,15 +144,34 @@ def normalize_context(
     if raw_context is None:
         return None, []
     if isinstance(raw_context, str):
-        return [raw_context], []
+        return [raw_context], [{}]
 
     items: list[Any]
     if isinstance(raw_context, (list, tuple)):
         if len(raw_context) == 0:
             return [], []
         items = list(raw_context)
+    elif hasattr(raw_context, "tolist") and callable(getattr(raw_context, "tolist")):
+        converted = raw_context.tolist()
+        if isinstance(converted, list):
+            if len(converted) == 0:
+                return [], []
+            items = converted
+        else:
+            items = [converted]
     elif isinstance(raw_context, dict) or _is_duck_document(raw_context, extra_text_fields=extra_text_fields):
         items = [raw_context]
+    elif isinstance(raw_context, Sequence) and not isinstance(raw_context, (bytes, bytearray)):
+        if len(raw_context) == 0:
+            return [], []
+        items = list(raw_context)
+    elif not isinstance(raw_context, (bytes, bytearray, int, float, bool)):
+        try:
+            items = list(raw_context)
+        except TypeError:
+            return None, []
+        if len(items) == 0:
+            return [], []
     else:
         return None, []
 
