@@ -48,7 +48,7 @@ flowchart LR
 | ~~**`v0.4.4`**~~ | ~~Correctness + docs~~ | ~~Open `0.4.3` audit fixes (`A23`–`A25`), `expected_point_checks` cross-validation (`BF-017`), labels-only heuristic warning (`BF-018`), `git clone` install line (`BF-014`), benchmark defaults note (`BF-020`)~~ | ~~`A23`–`A25`, `BF-014`, `BF-017`, `BF-018`, `BF-020`~~ | ~~`done`~~ | ~~`d6d6e8a` (yanked on TestPyPI; carried into `v0.4.5`)~~ |
 | ~~**`v0.4.5`**~~ | ~~DX & fixtures~~ | ~~Zero-key demo negative/abstention rows (`BF-015`), LangChain/LlamaIndex recipes (`BF-016`), multi-hop & cross-language fixtures (`BF-019`, `BF-023`), per-bucket salvaged counts (`BF-022`), `Qwen3.5-9B` prompt `2.5.0` check~~ | ~~`BF-015`, `BF-016`, `BF-019`, `BF-022`, `BF-023`~~ | ~~`done`~~ | ~~Local `dev/v0.4.5` (unpushed/unpublished)~~ |
 | ~~**`v0.4.6`**~~ | ~~Phase 9~~ | ~~Dependency/integration checks (`accelerate`/`transformers`/RAGChecker/RefChecker, `BERTScore`/`TruLens`), Node 24 GH Actions bump + Python `3.14`, upgrade check, & per-stage judge latency (`BF-021`)~~ | ~~Audit step 7, `BF-021`~~ | ~~`done`~~ | ~~Local `dev/v0.4.6` (unpushed/unpublished)~~ |
-| **`v0.5.0+`** | Phase 10 | Deferred net-new metrics / low-urgency enhancements | `BF-007`, `BF-009`, `BF-010` | `deferred` | — |
+| ~~**`v0.5.0`**~~ | ~~Phase 10~~ | ~~Variance-aware diffing (`BF-007`), temporal contradiction breakdown (`BF-009`), & GraphRAG `bridge_hop_coverage` (`BF-010`)~~ | ~~`BF-007`, `BF-009`, `BF-010`~~ | ~~`done`~~ | ~~Local `dev/v0.5.0` (unpushed/unpublished)~~ |
 
 ---
 
@@ -62,10 +62,10 @@ flowchart LR
 | ~~`BF-004`~~ | ~~`P2`~~ | ~~`v0.3.7`~~ | ~~1.3~~ | ~~`kalibrag/evaluators/rag.py`~~ | ~~`tests/test_v037_beta_feedback.py` (paired conditional/dropped-condition diagnostic + decoupled mode)~~ | ~~`done`~~ | ~~`fixed-local`~~ |
 | ~~`BF-005`~~ | ~~`P2`~~ | ~~`v0.3.7`~~ | ~~1.3~~ | ~~`kalibrag/evaluators/rag.py`~~ | ~~`tests/test_v037_beta_feedback.py` (empty/unrelated abstention `evidence_quote: null`)~~ | ~~`done`~~ | ~~`fixed-local`~~ |
 | ~~`BF-006`~~ | ~~`P2`~~ | ~~`v0.3.7`~~ | ~~1.3~~ | ~~`kalibrag/evaluators/rag.py`, `tests/test_v037_beta_feedback.py`, `tests/test_prompt_integrity.py`~~ | ~~`extraction_mode="decoupled"` + prompt `2.4.0` + `_modal_review()` deadline swaps + independent 16-pair Fireworks run (`32/32` per mode, [JSON](bf006-independent-16pair-results.json))~~ *(Phase 7/8 open: `single_pass` 4B misses & external 16-pair file)* | ~~`done`~~ | ~~`fixed-local`~~ |
-| `BF-007` | `P2` | `v0.5.0+` | Phase 10 | `kalibrag/core/regression.py`, `kalibrag/cli.py` | Deferred (0 run-to-run variance observed at `temp=0`) | `deferred` | `open` |
+| ~~`BF-007`~~ | ~~`P2`~~ | ~~`v0.5.0`~~ | ~~Phase 10~~ | ~~`kalibrag/core/regression.py`, `kalibrag/cli.py`, `kalibrag/core/runner.py`~~ | ~~`tests/test_v050_phase10.py` (`ADR-019`, `repeats`, `classify_regressions`, `--bootstrap`)~~ | ~~`done`~~ | ~~`fixed-local`~~ |
 | ~~`BF-008`~~ | ~~`P3`~~ | ~~`v0.3.9`~~ | ~~4.2~~ | ~~`kalibrag/core/run_store.py`~~ | ~~`tests/test_run_store.py` (effective `temperature`/`judge_config` + secret redaction)~~ | ~~`done`~~ | ~~`fixed-local`~~ |
-| `BF-009` | `P3` | `v0.5.0+` | Phase 10 | `kalibrag/evaluators/rag.py` | Deferred (new temporal contradiction taxonomy) | `deferred` | `open` |
-| `BF-010` | `P3` | `v0.5.0+` | Phase 10 | `kalibrag/evaluators/graph.py` | Deferred (new GraphRAG bridge-hop coverage metric) | `deferred` | `open` |
+| ~~`BF-009`~~ | ~~`P3`~~ | ~~`v0.5.0`~~ | ~~Phase 10~~ | ~~`kalibrag/evaluators/rag.py`, `kalibrag/core/report.py`~~ | ~~`tests/test_v050_phase10.py` + live `Qwen3.5-9B` 3-case temporal holdout (`ADR-020`)~~ | ~~`done`~~ | ~~`fixed-local`~~ |
+| ~~`BF-010`~~ | ~~`P3`~~ | ~~`v0.5.0`~~ | ~~Phase 10~~ | ~~`kalibrag/evaluators/graph.py`, `kalibrag/__init__.py`~~ | ~~`tests/test_v050_phase10.py` (`ADR-021`, `compute_bridge_hop_coverage`)~~ | ~~`done`~~ | ~~`fixed-local`~~ |
 | ~~`BF-011`~~ | ~~`P2`~~ | ~~`v0.3.8`~~ | ~~2.4~~ | ~~`kalibrag/core/report.py`~~ | ~~`tests/test_v038_expected_points.py` (outside judge prompt & score invariant)~~ | ~~`done`~~ | ~~`fixed-local`~~ |
 | ~~`BF-012`~~ | ~~`P2`~~ | ~~`v0.3.7`~~ | ~~1.4~~ | ~~`kalibrag/core/report.py`, `tests/test_v037_beta_feedback.py`~~ | ~~4-shape (+ truncated Row 2a) offline matrix; full Row 2b visual separation completes with `BF-011`/`BF-013` in `v0.3.8`~~ *(Phase 8 open: external `test_omission.py`)* | ~~`done`~~ | ~~`fixed-local`~~ |
 | ~~`BF-013`~~ | ~~`P2`~~ | ~~`v0.3.8`~~ | ~~2.4~~ | ~~`kalibrag/core/report.py`, `tests/test_v038_expected_points.py`~~ | ~~Optional per-point coverage table in `report.md` (`omitted_from_answer` / `dropped_by_judge` / `failed_in_proof` / `hallucinated_in_proof` / `covered`)~~ *(Phase 8 open: external confirmation)* | ~~`done`~~ | ~~`fixed-local`~~ |
@@ -285,15 +285,15 @@ The [migration notes](../README.md#upgrading-from-039-to-the-local-040rc2-candid
 - ~~[x] Verify clean outside-checkout upgrade (`0.4.3 → local dev/v0.4.6` wheel: `RunStore` compatible, clean one-time `FileCache` miss from Wave 2 `cache_key`) and bump GH Actions to Node 24 + Python `3.14` CI matrix.~~
 - ~~[x] **`BF-021` (`P3`)**: Track and report per-document and aggregate (`mean`/`p50`/`p95`) judge wall-clock latency by stage (`extraction` vs `verification` etc.) in `report.md`, `HTMLReporter`, `JSONReporter`, `RunStore`, SDK, and CLI (live `Qwen3.5-9B` check recorded in [VALIDATION_PLAN.md](VALIDATION_PLAN.md)).~~
 
-### Phase 10 (`v0.5.0+`) — Deferred Post-`v0.4.0` Metrics Backlog
+### ~~Phase 10 (`v0.5.0`) — Deferred Post-`v0.4.0` Metrics Backlog~~ *(done locally on `dev/v0.5.0`)*
 
-> See [ROADMAP_1_0.md](ROADMAP_1_0.md) for the full `v0.4.5` → `v1.0.0` milestone breakdown, API freeze contract, and production PyPI exit gates.
+> See [ROADMAP_1_0.md](ROADMAP_1_0.md) for the full `v0.6.0` → `v1.0.0` milestone breakdown, API freeze contract, and production PyPI exit gates.
 
-| ID | Priority | Summary | Rationale for Deferral |
+| ID | Priority | Summary | Status / Commit |
 | :--- | :--- | :--- | :--- |
-| `BF-007` | `P2` | Multi-run judge variance / "within noise" band in `detect_regressions()` / `compare` | `@nickzoomer` confirmed 0 variance across 3 runs at `temperature=0`; does not block correctness hardening |
-| `BF-009` | `P3` | Split `contradiction_rate` into pure fabrication vs. stale/superseded temporal context | New metric taxonomy; postpone per `v0.4.0` scope discipline |
-| `BF-010` | `P3` | Separate GraphRAG entity-bridging hop coverage from direct lexical chunk recall | New `GraphEvaluator` metric; postpone per `v0.4.0` scope discipline |
+| ~~`BF-007`~~ | ~~`P2`~~ | ~~Multi-run judge variance / "within noise" band in `detect_regressions()` / `compare`~~ | ~~`fixed-local` (`e62ee50`, `ADR-019`)~~ |
+| ~~`BF-009`~~ | ~~`P3`~~ | ~~Split `contradiction_rate` into pure fabrication vs. stale/superseded temporal context~~ | ~~`fixed-local` (`64ab097`, `ADR-020`)~~ |
+| ~~`BF-010`~~ | ~~`P3`~~ | ~~Separate GraphRAG entity-bridging hop coverage from direct lexical chunk recall~~ | ~~`fixed-local` (`32a13c5`, `ADR-021`)~~ |
 
 ---
 

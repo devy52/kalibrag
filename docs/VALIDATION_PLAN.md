@@ -6,6 +6,16 @@
 
 This document defines the automated verification, critical edge-case coverage, cross-framework comparison diagnostics, and pre-publish packaging/security checks for `kalibrag`.
 
+## `v0.5.0` Phase 10 Verification *(local `dev/v0.5.0`)*
+
+- **`BF-007` — Variance-aware diffing (`e62ee50`, `ADR-019`):** Opt-in `repeats: int = 1` (cache-bypassing when `> 1`), `repeat_stats` / `repeat_summary` (persisted in `RunStore` & excluded from auto-ID), `classify_regressions()`, `summarize_metric_significance()` (`paired_bootstrap_test` as `B - A`), and CLI `--repeats`/`--noise-tolerance`/`--bootstrap` (`95%% CI`). Verified in `tests/test_v050_phase10.py` (`537 passed, 6 skipped`, `ruff`/`pyright`/`bandit` clean).
+- **`BF-009` — Temporal contradiction breakdown (`64ab097`, `ADR-020`):** Advisory `rag_diagnostics.contradiction_breakdown` (`stale_context_conflict` vs `direct_fabrication_or_conflict`) from optional `context_metadata` and `reference_date`; `PROOF_PROMPT_VERSION = "2.5.0"`, primary `CONTRADICTED` verdicts, and `contradiction_rate` unchanged.
+  - **Live local `Qwen3.5-9B-UD-Q4_K_XL` 3-case temporal holdout** (`decoupled`, `llama.cpp b13559` CPU, `--reasoning off`, `temperature=0.0`):
+    - `stale-policy` (`15 MB`, `249.2s`): `CONTRADICTED` (cited 2026 chunk) → `stale_context_conflict` (`answer_aligned_with_superseded_chunk`, `stale_rate=1.0`).
+    - `pure-fabrication` (`250 MB`, `156.8s`): `CONTRADICTED` (cited both chunks) → `direct_fabrication_or_conflict` (`direct_conflict`, `direct_rate=1.0`).
+    - `current-policy` (`50 MB`, `175.1s`): `CONTRADICTED` *(observed judge limitation: with unlabelled mixed-revision context, judge cited superseded 2024 `15 MB` chunk)* → `stale_context_conflict` (`cited_stale_or_expired_chunk`, `stale_rate=1.0`). Diagnostic accuracy `3/3`.
+- **`BF-010` — GraphRAG entity-bridging hop coverage (`32a13c5`, `ADR-021`):** Deterministic `compute_bridge_hop_coverage()` (exported in `kalibrag.__all__`) and `"bridge_hop_coverage"` in `GraphEvaluator.ALL_METRICS`. Verified broken bridge vs lexical endpoint overlap, partial 3-hop chain (`0.5` vs `multi_hop_path_coverage=0.0`), `0`-indexed int / dict edges, empty/1-hop omission, and sync/async parity.
+
 ## `v0.4.6` Phase 9 Verification *(local `dev/v0.4.6`)*
 
 - **Step 1 — `BF-021` live local `Qwen3.5-9B` stage-latency check** (`Qwen3.5-9B-UD-Q4_K_XL`, `llama.cpp b13559` CPU, `--reasoning off`, `temperature=0.0`, 2 docs, uncached):
@@ -55,7 +65,8 @@ General verdict-boundary clarification in `_PROOF_FAITHFULNESS_PROMPT` (`PROOF_P
 | `0.4.3` | `b155ef9` | TestPyPI publish (`core/text-metrics/audit`) + 12-cell OS × Python 3.10–3.13 + real frameworks | `success` · `13/13` jobs | [publish `50866254962`](https://github.com/devy52/kalibrag/actions/runs/50866254962) · [smoke `50866773998`](https://github.com/devy52/kalibrag/actions/runs/50866773998) |
 | `0.4.4` | `d6d6e8a` | TestPyPI publish (`core/text-metrics/audit`) + 12-cell OS × Python 3.10–3.13 + real frameworks *(yanked on TestPyPI; carried into `0.4.5`)* | `success` · `13/13` jobs | [publish `51793589600`](https://github.com/devy52/kalibrag/actions/runs/51793589600) · [smoke `51793897348`](https://github.com/devy52/kalibrag/actions/runs/51793897348) |
 | `0.4.5` | local `dev/v0.4.5` | Local `.venv` Python 3.14.7 + `Qwen3.5-9B-UD-Q4_K_XL` prompt `2.5.0` (carried into `0.4.6`) | `526 passed, 6 skipped` | [`qwen35-9b-250-results.json`](qwen35-9b-250-results.json) |
-| `0.4.6` | local `dev/v0.4.6` | Local `.venv` Python 3.14.7 + Python 3.12.14 `ragas 0.4.4` + `Qwen3.5-9B` stage latency (unpushed/unpublished) | `538 passed, 0 skipped` (3.12) | [Phase 9 verification](#v046-phase-9-verification-local-devv046) |
+| `0.4.6` | local `dev/v0.4.6` | Local `.venv` Python 3.14.7 + Python 3.12.14 `ragas 0.4.4` + `Qwen3.5-9B` stage latency (carried into `0.5.0`) | `538 passed, 0 skipped` (3.12) | [Phase 9 verification](#v046-phase-9-verification-local-devv046) |
+| `0.5.0` | local `dev/v0.5.0` | Local `.venv` Python 3.14.7 + `Qwen3.5-9B` 3-case temporal holdout (unpushed/unpublished) | `540 passed, 6 skipped` | [Phase 10 verification](#v050-phase-10-verification-local-devv050) |
 
 ## Local `0.4.0` release preparation
 

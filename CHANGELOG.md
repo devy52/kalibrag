@@ -3,6 +3,15 @@
 All notable changes to `kalibrag` are documented here. The project follows
 semantic versioning, with pre-1.0 behavior changes called out explicitly.
 
+## 0.5.0 (2026-12-26, unreleased local on `dev/v0.5.0`)
+
+> Note: Public TestPyPI remains on `0.4.3` (`0.4.4` yanked; `0.4.5`, `0.4.6`, and `0.5.0` local-only on `dev/v0.5.0` pending release approval). `PROOF_PROMPT_VERSION` remains `"2.5.0"`.
+
+- **Variance-aware regression diffing (`BF-007`, `e62ee50`, [`ADR-019`](docs/DECISIONS.md)):** Added opt-in `repeats: int = 1` (`EvalConfig`, `evaluate()`, `aevaluate()`, CLI `--repeats`; rejects `bool`/`< 1`; bypasses judge cache when `> 1`), `_aggregate_repeat_rows()` / `repeat_stats` (excluded from auto-ID), `EvalResult.repeat_summary` (persisted in `RunStore` and `EvaluationResult.to_dict()`), `classify_regressions()` (`regressions` vs. `within_noise`), `noise_tolerance`/`use_repeat_variance`/`variance_multiplier` on `detect_regressions()` (never suppresses `example_error` or finite→`NaN`), `summarize_metric_significance()` (reusing `paired_bootstrap_test()` as `B - A`), and CLI `--noise-tolerance` / `--bootstrap` (`95%% CI`) on `diff` and `compare`.
+- **Advisory temporal contradiction breakdown (`BF-009`, `64ab097`, [`ADR-020`](docs/DECISIONS.md)):** Added `classify_contradiction_claims()` in `kalibrag/evaluators/rag.py` splitting `CONTRADICTED` claims into `stale_context_conflict` vs. `direct_fabrication_or_conflict` (`stale_contradiction_rate`, `direct_contradiction_rate`) from optional temporal `context_metadata` and `reference_date`, surfaced in `rag_diagnostics` and `MarkdownReporter` (only when stale conflicts occur). Primary `CONTRADICTED` verdicts and `contradiction_rate` are unchanged. Live `Qwen3.5-9B` 3-case temporal holdout verified `3/3` diagnostic causes and noted that when mixed superseded + active chunks appear unlabelled in context, the judge can cite the superseded chunk against the current answer (`current-policy`).
+- **GraphRAG entity-bridging hop coverage (`BF-010`, `32a13c5`, [`ADR-021`](docs/DECISIONS.md)):** Added deterministic `compute_bridge_hop_coverage(retrieved_edges, gold_paths)` (exported in `kalibrag.__all__`) and `"bridge_hop_coverage"` in `GraphEvaluator.ALL_METRICS`, checking both undirected edges around every intermediate node `e_1..e_{k-1}` on paths with `len >= 3` (returning `None` / omitted otherwise).
+- **Docs & media sync:** Struck off `BF-007`, `BF-009`, `BF-010` in `docs/BETA_FEEDBACK.md` and `docs/BETA_FEEDBACK_IMPLEMENTATION.md`; updated `README.md`, `docs/ONTOLOGY.md`, `docs/TRD.md`, `docs/ROADMAP_1_0.md`, `docs/CODEBASE_MAP.md`, `docs/VALIDATION_PLAN.md`, `docs/TASKS.md`, and regenerated `docs/assets/kalibrag-validation.svg` and `docs/assets/kalibrag-demo.gif`.
+
 ## 0.4.6 (2026-12-26, unreleased local on `dev/v0.4.6`)
 
 > Note: Public TestPyPI remains on `0.4.3` (`0.4.4` yanked; `0.4.5` & `0.4.6` local-only on `dev/v0.4.6` pending release approval).
