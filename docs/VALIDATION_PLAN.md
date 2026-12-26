@@ -6,6 +6,28 @@
 
 This document defines the automated verification, critical edge-case coverage, cross-framework comparison diagnostics, and pre-publish packaging/security checks for `kalibrag`.
 
+## `v0.4.6` Phase 9 Verification *(local `dev/v0.4.6`)*
+
+- **Step 1 — `BF-021` live local `Qwen3.5-9B` stage-latency check** (`Qwen3.5-9B-UD-Q4_K_XL`, `llama.cpp b13559` CPU, `--reasoning off`, `temperature=0.0`, 2 docs, uncached):
+  - `single_pass`: `2` calls, `3,117` tokens, `faithfulness=0.5`, total `192,298.3ms`, mean `96,149.2ms/doc` (`p50=96,149.2ms`, `p95=98,210.3ms`), SUT `latency_ms=0.008ms`.
+  - `decoupled`: `4` calls, `2,081` tokens, `faithfulness=0.5`, total `179,095.9ms`, mean `89,548.0ms/doc` (`p50=89,548.0ms`, `p95=99,594.3ms`), `extraction` mean `20,053.0ms` / p95 `21,893.7ms`, `verification` mean `69,495.0ms` / p95 `77,700.6ms`, SUT `latency_ms=0.006ms`.
+  - Offline verification: `pytest -q` `532 passed, 6 skipped`, `ruff` clean, `pyright` `0` errors, `bandit` `0` Medium/High.
+- **Step 2 — GitHub Actions Node 24 & Python `3.14` (`6ca2741`):** Upgraded all 4 workflow files to verified `node24` tags (`actions/checkout@v7`, `actions/setup-python@v7`, `actions/upload-artifact@v7`, `actions/download-artifact@v8`, `actions/stale@v11`) and added Python `3.14` to `ci.yml` and `testpypi-smoke.yml`. Remote execution pending approved push/dispatch.
+- **Step 3A — Constrained Python `3.12.14` `.[dev,ragas,text-metrics]`:**
+  - `uv pip check`: `133` packages compatible.
+  - `pytest tests/ -q -rs`: **`538 passed, 0 skipped in 147.36s`**.
+  - Core `pip-audit -r requirements.txt`: **`No known vulnerabilities found`**.
+  - Optional `pip-audit` (frozen 132 non-editable pkgs): **`1` unfixed upstream transitive advisory** — `pillow==13.0.0` (pulled by `ragas==0.4.4`, `CVE-2026-137940` / `GHSA-rr9w-vmjp-9cg9`, `ImageMath` `INT32_MIN / -1` TIFF `SIGFPE`, `fix_versions=[]`; `13.0.0` is latest on PyPI). Not invoked by `kalibrag`; `.github/workflows/ci.yml` was not weakened with `--ignore-vuln`.
+- **Step 3B — Optional integration dry-run resolution (Python `3.12.14`, `uv` dry-run only — no multi-GB weights or live TruLens API runs):**
+  - `ragchecker` standalone: `121` pkgs (`ragchecker==0.1.9`, `refchecker==0.2.17`, `accelerate==0.31.0`, `transformers==4.57.6`, `torch==2.16.0`).
+  - `ragchecker` + `transformers>=5`: **unsatisfiable** (all `refchecker` versions pin `transformers>=4.41,<5.0`).
+  - `bert-score>=0.3` + core: `88` pkgs (`bert-score==0.3.13`, `transformers==5.27.1`, `torch==2.16.0`, `numpy==2.5.5`) — conflicts with `ragchecker`; keep `ragchecker` isolated.
+  - `trulens` + core + `ragas`: `216` pkgs (`trulens==2.17.2`, `trulens-eval==2.17.2`, `ragas==0.4.4`, `litellm==1.115.1`, `pydantic==2.14.4`).
+  - `trulens-eval` + core: `177` pkgs (`trulens-eval==2.17.2`, `litellm==1.115.1`, `pydantic==2.14.4`).
+- **Step 3C — Outside-checkout upgrade (`kalibrag==0.4.3` TestPyPI → local `dev/v0.4.6` wheel):**
+  - `RunStore.load('from-043')`, new run save, `kalibrag diff from-043 upgraded`, `validate`, `run --isolated`, and `assert --isolated` all passed (`exit 0`, zero regressions).
+  - `FileCache` recorded a clean **one-time miss** (`hits=0, misses=1`) on the `0.4.3` entry because Audit Wave 2 (`3b23e4e`) changed `cache_key` from pipe-delimited string concatenation to a canonical JSON array; repeat calls under the upgraded wheel hit cleanly (`hits=1, misses=0`).
+
 ## `v0.4.1` prompt `2.5.0` unseen holdout (Phase 7)
 
 General verdict-boundary clarification in `_PROOF_FAITHFULNESS_PROMPT` (`PROOF_PROMPT_VERSION = "2.5.0"`, [`ADR-018`](DECISIONS.md#adr-018)), evaluated uncached on Fireworks `deepseek-v4p1-flash` (`temperature=0.0`) over 8 disjoint unseen pairs (2 modality, 2 deadline, 2 condition/prerequisite, 2 scope/negation — [`v041-prompt250-unseen-results.json`](v041-prompt250-unseen-results.json), runnable script [`examples/prompt250_holdout.py`](../examples/prompt250_holdout.py)):
