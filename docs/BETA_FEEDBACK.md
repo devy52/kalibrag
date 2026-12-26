@@ -1,6 +1,6 @@
 # BETA_FEEDBACK.md — Weekly Beta Tester Issue Tracker
 
-> **Canonical Navigation**: [Root README](../README.md) | [Docs Hub](README.md) | [PRD](PRD.md) | [TRD](TRD.md) | [ARCHITECTURE](ARCHITECTURE.md) | [DESIGN](DESIGN.md) | [FLOWS](FLOWS.md) | [ONTOLOGY](ONTOLOGY.md) | [GUARDRAILS](GUARDRAILS.md) | [CODEBASE_MAP](CODEBASE_MAP.md) | [DECISIONS](DECISIONS.md) | [TASKS](TASKS.md) | [TESTS-INSTRUCTIONS](TESTS-INSTRUCTIONS.md) | [VALIDATION_PLAN](VALIDATION_PLAN.md) | [BETA_FEEDBACK](BETA_FEEDBACK.md) | [BETA_FEEDBACK_IMPLEMENTATION](BETA_FEEDBACK_IMPLEMENTATION.md)
+> **Canonical Navigation**: [Root README](../README.md) | [Docs Hub](README.md) | [PRD](PRD.md) | [TRD](TRD.md) | [ARCHITECTURE](ARCHITECTURE.md) | [DESIGN](DESIGN.md) | [FLOWS](FLOWS.md) | [ONTOLOGY](ONTOLOGY.md) | [GUARDRAILS](GUARDRAILS.md) | [CODEBASE_MAP](CODEBASE_MAP.md) | [DECISIONS](DECISIONS.md) | [TASKS](TASKS.md) | [TESTS-INSTRUCTIONS](TESTS-INSTRUCTIONS.md) | [VALIDATION_PLAN](VALIDATION_PLAN.md) | [BETA_FEEDBACK](BETA_FEEDBACK.md) | [BETA_FEEDBACK_IMPLEMENTATION](BETA_FEEDBACK_IMPLEMENTATION.md) | [ROADMAP_1_0](ROADMAP_1_0.md)
 
 ## Triage Summary
 
@@ -34,7 +34,7 @@ Issues and feature requests collected from `v0.3.6` beta outreach threads for we
 | ~~`BF-022`~~ | ~~`fixed-local`~~ | ~~`P3`~~ | ~~`v0.4.5`~~ | ~~Reddit `r/Rag` ([`1yqpgyc`](https://www.reddit.com/r/Rag/comments/1yqpgyc/comment/19uk8hd8001cw/) `u/Last_Session7499`)~~ | ~~Break down `salvaged_from_truncated_json` recovered-row counts per bucket/slice (not just one aggregate count)~~ | ~~`kalibrag/core/report.py`~~ |
 | ~~`BF-023`~~ | ~~`fixed-local`~~ | ~~`P3`~~ | ~~`v0.4.5`~~ | ~~HF Discuss ([`#193807/13`](https://discuss.huggingface.co/t/beta-testers-wanted-kalibrag-v0-3-6-testpypi-claim-level-rag-graphrag-evaluation-cross-framework-comparison/193807/13) `@osholive`)~~ | ~~Add bidirectional English ↔ Hindi cross-language paraphrase fixture verifying coverage reflects retrieved passage grounding, not surface similarity~~ | ~~`tests/test_metric_correctness.py`~~ |
 
-> **Deferred / open items tracked as next phases:** See [Next Phases (`v0.4.4` → `v0.5.0+`)](BETA_FEEDBACK_IMPLEMENTATION.md#next-phases-v044--v050) for `v0.4.4` (correctness & doc warnings: `A23`–`A25`, `BF-017`, `BF-018`, `BF-014` `git clone` line, `BF-020`), `v0.4.5` (first-run DX & regression fixtures: `BF-015`, `BF-016`, `BF-019`, `BF-022`, `BF-023`), `v0.4.6` (Phase 9 deps/integrations, Node 24 Actions, `BF-021`), and `v0.5.0+` (Phase 10: `BF-007`, `BF-009`, `BF-010`).
+> **Deferred / open items tracked as next phases:** See [Next Phases (`v0.4.4` → `v0.5.0+`)](BETA_FEEDBACK_IMPLEMENTATION.md#next-phases-v044--v050) and [ROADMAP_1_0.md](ROADMAP_1_0.md) for `v0.4.4` (correctness & doc warnings: `A23`–`A25`, `BF-017`, `BF-018`, `BF-014` `git clone` line, `BF-020`), `v0.4.5` (first-run DX & regression fixtures: `BF-015`, `BF-016`, `BF-019`, `BF-022`, `BF-023`), `v0.4.6` (Phase 9 deps/integrations, Node 24 Actions, `BF-021`), and `v0.5.0`–`v1.0.0` (Phase 10: `BF-007`, `BF-009`, `BF-010`, API freeze, and production PyPI launch).
 
 ---
 

@@ -1,6 +1,6 @@
 # BETA_FEEDBACK_IMPLEMENTATION.md — Phased Implementation Plan (`v0.3.6` → `v0.4.0`)
 
-> **Canonical Navigation**: [Root README](../README.md) | [Docs Hub](README.md) | [PRD](PRD.md) | [TRD](TRD.md) | [ARCHITECTURE](ARCHITECTURE.md) | [DESIGN](DESIGN.md) | [FLOWS](FLOWS.md) | [ONTOLOGY](ONTOLOGY.md) | [GUARDRAILS](GUARDRAILS.md) | [CODEBASE_MAP](CODEBASE_MAP.md) | [DECISIONS](DECISIONS.md) | [TASKS](TASKS.md) | [TESTS-INSTRUCTIONS](TESTS-INSTRUCTIONS.md) | [VALIDATION_PLAN](VALIDATION_PLAN.md) | [BETA_FEEDBACK](BETA_FEEDBACK.md) | [BETA_FEEDBACK_IMPLEMENTATION](BETA_FEEDBACK_IMPLEMENTATION.md)
+> **Canonical Navigation**: [Root README](../README.md) | [Docs Hub](README.md) | [PRD](PRD.md) | [TRD](TRD.md) | [ARCHITECTURE](ARCHITECTURE.md) | [DESIGN](DESIGN.md) | [FLOWS](FLOWS.md) | [ONTOLOGY](ONTOLOGY.md) | [GUARDRAILS](GUARDRAILS.md) | [CODEBASE_MAP](CODEBASE_MAP.md) | [DECISIONS](DECISIONS.md) | [TASKS](TASKS.md) | [TESTS-INSTRUCTIONS](TESTS-INSTRUCTIONS.md) | [VALIDATION_PLAN](VALIDATION_PLAN.md) | [BETA_FEEDBACK](BETA_FEEDBACK.md) | [BETA_FEEDBACK_IMPLEMENTATION](BETA_FEEDBACK_IMPLEMENTATION.md) | [ROADMAP_1_0](ROADMAP_1_0.md)
 
 ## Living Document Contract
 
@@ -286,6 +286,8 @@ The [migration notes](../README.md#upgrading-from-039-to-the-local-040rc2-candid
 - [ ] **`BF-021` (`P3`)**: Track and report per-document judge wall-clock latency by stage (extraction vs verification) in `report.md` (pairs with `@TatevAI` `1K/8K/32K` sweep).
 
 ### Phase 10 (`v0.5.0+`) — Deferred Post-`v0.4.0` Metrics Backlog
+
+> See [ROADMAP_1_0.md](ROADMAP_1_0.md) for the full `v0.4.5` → `v1.0.0` milestone breakdown, API freeze contract, and production PyPI exit gates.
 
 | ID | Priority | Summary | Rationale for Deferral |
 | :--- | :--- | :--- | :--- |
