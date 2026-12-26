@@ -377,3 +377,26 @@
   - Pipelines without temporal metadata see zero behavior change and zero false positives.
   - Pipelines carrying temporal chunk metadata get auditable separation between superseded-context retrieval failures and direct fabrications at zero judge cost.
   - Heuristic lexical attribution (`answer_aligned_with_superseded_chunk`) is advisory diagnostic metadata, not a release gate.
+
+## ADR-021: Deterministic GraphRAG Entity-Bridging Hop Coverage (`BF-010`)
+
+- **Date:** 2026-12-26
+- **Status:** `accepted`
+- **Context:** In multi-hop GraphRAG evaluations, `multi_hop_path_coverage` reports an all-or-nothing whole-path fraction (`0.0` if any single edge is missing), while `RetrievalEvaluator` chunk recall and `entity_coverage` only measure lexical endpoint presence. Users need a separate deterministic metric measuring whether intermediate bridge entities are structurally connected on both sides inside the retrieved subgraph.
+- **Options considered:**
+  1. **Overload `multi_hop_path_coverage` to return partial credit:** Breaks existing whole-path semantics and tests (`test_metric_correctness.py`).
+  2. **Check lexical bridge-entity mentions in answer text:** Conflates surface mention with structural subgraph connectivity.
+  3. **Add dedicated deterministic `bridge_hop_coverage` metric:** Preserves `multi_hop_path_coverage`, requires zero LLM calls, checks both undirected edges `(e_{i-1}, e_i)` and `(e_i, e_{i+1})` for every intermediate bridge entity `e_1..e_{k-1}` on paths with `len >= 3`, and omits cleanly when no multi-hop paths exist.
+- **Trade-off matrix:**
+
+| Criterion | Option 1 (Overload) | Option 2 (Lexical Mention) | Option 3 (Dedicated Structural Metric) |
+| :--- | :--- | :--- | :--- |
+| Backwards compatibility | Breaking | Additive | **Additive (`multi_hop_path_coverage` unchanged)** |
+| Structural fidelity | Partial | Weak (misses broken edges) | **High (requires both incident edges per bridge)** |
+| Cost & determinism | Free | Free | **Free & deterministic** |
+| Empty / 1-hop safety | Same | Risk of fake `0.0`/`1.0` | **Cleanly returns `None` (omitted)** |
+
+- **Decision:** Adopt **Option 3**. Add `compute_bridge_hop_coverage(retrieved_edges, gold_paths)` in `kalibrag/evaluators/graph.py`, expose `"bridge_hop_coverage"` in `GraphEvaluator.ALL_METRICS`, and export `compute_bridge_hop_coverage` in `kalibrag.__all__`.
+- **Consequences:**
+  - Multi-hop GraphRAG runs can distinguish partial bridging failures (e.g., `bridge_hop_coverage=0.5`, `multi_hop_path_coverage=0.0`) from lexical endpoint overlap without LLM cost.
+  - Datasets with only 1-hop paths or missing `gold_paths` omit `bridge_hop_coverage` instead of fabricating misleading scores.

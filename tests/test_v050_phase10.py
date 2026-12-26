@@ -390,3 +390,69 @@ def test_bf009_temporal_vs_direct_contradiction_breakdown(tmp_path, use_async: b
         run_info={"track": "rag"},
     )
     assert "Temporal contradiction breakdown:" not in md_direct.read_text(encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# BF-010 — GraphRAG entity-bridging hop coverage (ADR-021)
+# ---------------------------------------------------------------------------
+
+
+def test_bf010_bridge_hop_coverage_and_graph_evaluator_parity() -> None:
+    import kalibrag
+    from kalibrag.evaluators.graph import GraphEvaluator, compute_bridge_hop_coverage
+
+    assert kalibrag.compute_bridge_hop_coverage is compute_bridge_hop_coverage
+    assert "compute_bridge_hop_coverage" in kalibrag.__all__
+    assert "bridge_hop_coverage" in GraphEvaluator.ALL_METRICS
+
+    # 1. Endpoint entities mentioned lexically, but bridge hop is broken -> 0.0
+    ev = GraphEvaluator(
+        metrics=["entity_coverage", "multi_hop_path_coverage", "bridge_hop_coverage"]
+    )
+    broken_meta = {
+        "gold_entities": ["Alice", "Project Orion"],
+        "subgraph_edges": [("Alice", "LEADS", "Team Alpha")],
+        "gold_paths": [["Alice", "Team Alpha", "Project Orion"]],
+    }
+    broken_sync = ev.evaluate("Q?", "Alice works on Project Orion.", None, None, broken_meta)
+    broken_async = asyncio.run(
+        ev.aevaluate("Q?", "Alice works on Project Orion.", None, None, broken_meta)
+    )
+    assert broken_sync == broken_async
+    assert broken_sync["entity_coverage"] == 1.0
+    assert broken_sync["multi_hop_path_coverage"] == 0.0
+    assert broken_sync["bridge_hop_coverage"] == 0.0
+
+    # 2. Partial 3-hop chain: B bridged on both sides, C missing (C, D) -> 0.5 vs whole-path 0.0
+    partial_meta = {
+        "subgraph_edges": [("A", "r", "B"), ("B", "r", "C")],
+        "gold_paths": [["A", "B", "C", "D"]],
+    }
+    partial_scores = ev.evaluate("Q?", "A -> B -> C", None, None, partial_meta)
+    assert partial_scores["multi_hop_path_coverage"] == 0.0
+    assert partial_scores["bridge_hop_coverage"] == 0.5
+
+    # 3. Full connected paths with 0-indexed int IDs and dict {"from", "to"} edges -> 1.0
+    assert (
+        compute_bridge_hop_coverage(
+            retrieved_edges=[
+                {"from": 0, "to": 1},
+                {"from": 1, "to": 2},
+                {"from": 2, "to": 3},
+            ],
+            gold_paths=[[0, 1, 2], [1, 2, 3]],
+        )
+        == 1.0
+    )
+
+    # 4. Absent, empty, blank, or 1-hop-only gold_paths -> None / omitted
+    for empty_paths in (None, [], [["   "]], [["A", "B"]], [[""]]):
+        assert compute_bridge_hop_coverage([("A", "r", "B")], empty_paths) is None
+    omitted = ev.evaluate(
+        "Q?",
+        "A and B",
+        None,
+        None,
+        {"subgraph_edges": [("A", "r", "B")], "gold_paths": [["A", "B"]]},
+    )
+    assert "bridge_hop_coverage" not in omitted

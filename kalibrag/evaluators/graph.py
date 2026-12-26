@@ -466,6 +466,49 @@ def compute_multi_hop_path_coverage(
     return min(1.0, max(0.0, round(covered / len(valid_paths), 4)))
 
 
+def compute_bridge_hop_coverage(
+    retrieved_edges: Optional[Sequence[Any]] = None,
+    gold_paths: Optional[Sequence[Any]] = None,
+) -> Optional[float]:
+    """Compute fraction of intermediate bridge entities connected on both sides (BF-010).
+
+    Only evaluates multi-hop gold paths ``[e_0, e_1, ..., e_k]`` with ``len >= 3``
+    (``k >= 2``). Each intermediate entity ``e_i`` (``1 <= i < k``) counts as covered
+    when both ``(e_{i-1}, e_i)`` and ``(e_i, e_{i+1})`` appear in the undirected
+    retrieved subgraph. Returns ``None`` when no multi-hop paths exist.
+    """
+    if not gold_paths:
+        return None
+    multi_hop_paths: list[list[str]] = []
+    for path in gold_paths:
+        if not path:
+            continue
+        steps = [nid for step in path if (nid := _normalize_node_id(step))]
+        if len(steps) >= 3:
+            multi_hop_paths.append(steps)
+    if not multi_hop_paths:
+        return None
+
+    undirected_edges: set[tuple[str, str]] = set()
+    for edge in retrieved_edges or []:
+        pair = _extract_edge_pair(edge)
+        if pair is None:
+            continue
+        u, v = pair
+        undirected_edges.add((u, v))
+        undirected_edges.add((v, u))
+
+    total_bridges = 0
+    covered_bridges = 0
+    for path in multi_hop_paths:
+        for i in range(1, len(path) - 1):
+            total_bridges += 1
+            if (path[i - 1], path[i]) in undirected_edges and (path[i], path[i + 1]) in undirected_edges:
+                covered_bridges += 1
+
+    return min(1.0, max(0.0, round(covered_bridges / total_bridges, 4)))
+
+
 _CYPHER_CLAUSE_RE = re.compile(
     r"\b(?:MATCH|OPTIONAL\s+MATCH|CREATE|MERGE|UNWIND|DELETE|DETACH\s+DELETE)\b",
     re.IGNORECASE,
@@ -571,6 +614,7 @@ class GraphEvaluator(BaseEvaluator):
         "entity_coverage",
         "subgraph_connectivity",
         "multi_hop_path_coverage",
+        "bridge_hop_coverage",
         "cypher_validity",
     )
 
@@ -612,6 +656,11 @@ class GraphEvaluator(BaseEvaluator):
         "multi_hop_path_coverage": (
             "Fraction of gold multi-hop reasoning chains in metadata['gold_paths'] fully "
             "covered by retrieved subgraph edges (0.0 - 1.0). Omitted when absent."
+        ),
+        "bridge_hop_coverage": (
+            "Fraction of intermediate bridge entities in multi-hop metadata['gold_paths'] "
+            "(length >= 3) connected via retrieved subgraph edges to both adjacent hop "
+            "entities (0.0 - 1.0). Omitted when no multi-hop paths exist."
         ),
         "cypher_validity": (
             "Fraction of Cypher queries in metadata['cypher_queries'] / metadata['cypher'] "
@@ -760,6 +809,12 @@ class GraphEvaluator(BaseEvaluator):
             mpc = compute_multi_hop_path_coverage(retrieved_edges=sub_edges, gold_paths=gold_paths)
             if mpc is not None:
                 scores["multi_hop_path_coverage"] = mpc
+
+        if "bridge_hop_coverage" in self.metrics:
+            gold_paths = meta.get("gold_paths") or meta.get("multi_hop_paths")
+            bhc = compute_bridge_hop_coverage(retrieved_edges=sub_edges, gold_paths=gold_paths)
+            if bhc is not None:
+                scores["bridge_hop_coverage"] = bhc
 
         if "cypher_validity" in self.metrics:
             cypher_input = meta.get("cypher_queries") or meta.get("cypher")

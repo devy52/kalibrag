@@ -20,7 +20,7 @@
 
 | Category | Metrics | Direction |
 |---|---|---|
-| **Quality / Grounding Scores** | `faithfulness`, `answer_relevancy`, `answer_correctness`, `context_precision`, `context_recall`, `entity_coverage`, `relation_coverage`, `path_coverage`, `cypher_validity`, `precision_at_k`, `recall_at_k`, `mrr`, `ndcg_at_k`, `exact_match`, `f1`, `hallucination_span_f1` | **Higher is better** (`[0.0, 1.0]`). Track-prefixed in multi-track mode. |
+| **Quality / Grounding Scores** | `faithfulness`, `answer_relevancy`, `answer_correctness`, `context_precision`, `context_recall`, `entity_coverage`, `relation_coverage`, `path_coverage`, `bridge_hop_coverage`, `cypher_validity`, `precision_at_k`, `recall_at_k`, `mrr`, `ndcg_at_k`, `exact_match`, `f1`, `hallucination_span_f1` | **Higher is better** (`[0.0, 1.0]`). Track-prefixed in multi-track mode. |
 | **Error / Hallucination Rates** | `hallucination_rate`, `contradiction_rate`, `ungrounded_rate` | **Lower is better** (`[0.0, 1.0]`). Increases above threshold flag regressions. |
 | **Target System Latency & Cost** | `latency_ms`, `cost` | **Lower is better**. Measures the evaluated SUT only. |
 | **Judge Accounting (`judge_usage`)** | `calls`, `prompt_tokens`, `completion_tokens`, `total_tokens`, `cost_usd`, `unpriced_calls` | **Accounting metadata**. Tracked separately from SUT `cost`. |

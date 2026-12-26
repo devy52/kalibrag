@@ -39,6 +39,7 @@ from kalibrag.core.telemetry import export_openinference_jsonl, format_openinfer
 from kalibrag.evaluators.generic import GenericEvaluator
 from kalibrag.evaluators.graph import (
     GraphEvaluator,
+    compute_bridge_hop_coverage,
     compute_cypher_validity,
     compute_entity_coverage,
     compute_multi_hop_path_coverage,
@@ -121,6 +122,7 @@ __all__ = [
     "compute_entity_coverage",
     "compute_subgraph_connectivity",
     "compute_multi_hop_path_coverage",
+    "compute_bridge_hop_coverage",
     "compute_cypher_validity",
     "format_openinference_span",
     "export_openinference_jsonl",
