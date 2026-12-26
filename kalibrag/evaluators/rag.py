@@ -25,12 +25,12 @@ VALID_EXTRACTION_MODES = ("single_pass", "decoupled")
 
 
 _MODAL_SWAP_PAIRS = {
-    ("may", "will"), ("might", "will"), ("may", "must"),
+    ("may", "will"), ("might", "will"), ("may", "must"), ("must", "may"),
     ("must", "should"), ("should", "must"),
 }
 _DEADLINE_SWAP_PAIRS = {
-    ("before", "on"), ("before", "after"), ("before", "by"),
-    ("on", "before"), ("on", "after"), ("after", "before"), ("by", "after"),
+    ("before", "on"), ("before", "after"), ("before", "by"), ("by", "before"),
+    ("on", "before"), ("on", "after"), ("after", "on"), ("after", "before"), ("by", "after"),
 }
 
 
@@ -40,7 +40,7 @@ def _modal_review(context: str, claim: str) -> str:
     target = claim.strip().rstrip(".").split()
     if len(source) != len(target) or len(source) < 3 or "---" in source:
         return ""
-    changes = [(a, b) for a, b in zip(source, target) if a != b]
+    changes = [(a, b) for a, b in zip(source, target) if a.lower() != b.lower()]
     if len(changes) != 1:
         return ""
     before, after = changes[0]
@@ -651,9 +651,23 @@ def _verification_prompt(question: str, context: str, locked: list[dict[str, str
     return prompt
 
 
+def _has_salvaged_flag(proof: Any) -> bool:
+    """Return True if `proof` or any nested ensemble member proof was salvaged from truncated JSON."""
+    if not isinstance(proof, dict):
+        return False
+    if proof.get("salvaged_from_truncated_json"):
+        return True
+    ens = proof.get("ensemble")
+    if isinstance(ens, dict):
+        members = ens.get("member_proofs")
+        if isinstance(members, list):
+            return any(_has_salvaged_flag(m) for m in members)
+    return False
+
+
 def _locked_claims(extraction: dict[str, Any]) -> list[dict[str, str]]:
     claims = extraction.get("claims", [])
-    if not isinstance(claims, list) or extraction.get("salvaged_from_truncated_json"):
+    if not isinstance(claims, list) or _has_salvaged_flag(extraction):
         raise ValueError("Incomplete claim extraction")
     locked = []
     for index, item in enumerate(claims, 1):
@@ -688,7 +702,11 @@ def _validate_verification(locked: list[dict[str, str]], proof: dict[str, Any]) 
         if not isinstance(item, dict) or not isinstance(item.get("claim"), str):
             raise ValueError("Missing locked claim text")
         text = item["claim"].strip()
-        key = by_text.get(text) if legacy else item.get("claim_id")
+        raw_key = by_text.get(text) if legacy else item.get("claim_id")
+        if isinstance(raw_key, int) and not isinstance(raw_key, bool):
+            key: Any = str(raw_key)
+        else:
+            key = raw_key
         if not isinstance(key, str) or expected.pop(key, None) != text:
             raise ValueError("Verification changed, duplicated or added a locked claim")
         if str(item.get("verdict", "")).strip().upper() not in {
@@ -803,9 +821,13 @@ class RagEvaluator(BaseEvaluator):
     def _prepare_context_text(
         self, context: Optional[list[str]], metadata: Optional[dict[str, Any]]
     ) -> str:
-        context_items = [str(c) for c in (context or [])]
+        context_items = [str(c) for c in (context or []) if str(c).strip()]
         if isinstance(metadata, dict) and metadata.get("include_graph_facts_in_prompt") is not False:
-            context_items.extend(_extract_filtered_graph_facts(metadata, mutate_metadata=True))
+            existing = set(context_items)
+            for fact in _extract_filtered_graph_facts(metadata, mutate_metadata=True):
+                if fact not in existing:
+                    context_items.append(fact)
+                    existing.add(fact)
         return "\n---\n".join(context_items) or "(no context retrieved)"
 
     _FAITHFULNESS_DERIVED_METRICS = (
@@ -951,6 +973,16 @@ class RagEvaluator(BaseEvaluator):
                         supported_cnt += 1
                     elif verdict:
                         ungrounded_cnt += 1
+                if supported_cnt + ungrounded_cnt + contradicted_cnt > 0:
+                    faithfulness = LiteLLMJudge.compute_calibrated_score(
+                        supported=supported_cnt,
+                        ungrounded=ungrounded_cnt,
+                        contradicted=contradicted_cnt,
+                        mode=self.faithfulness_mode,
+                        hallucination_penalty=self.hallucination_penalty,
+                    )
+                    proof["score"] = faithfulness
+                    proof["faithfulness_mode"] = self.faithfulness_mode
             pred_spans = resolve_hallucination_spans(output, claims)
             proof["hallucination_spans"] = pred_spans
             total_claims = supported_cnt + ungrounded_cnt + contradicted_cnt
@@ -1154,11 +1186,14 @@ class RagEvaluator(BaseEvaluator):
                 )
 
         if "answer_correctness" in self.metrics and reference:
-            scores["answer_correctness"] = self.judge.score(
-                _ANSWER_CORRECTNESS_PROMPT.format(
-                    question=example_input, reference=reference, answer=output
+            if empty_output:
+                scores["answer_correctness"] = 0.0
+            else:
+                scores["answer_correctness"] = self.judge.score(
+                    _ANSWER_CORRECTNESS_PROMPT.format(
+                        question=example_input, reference=reference, answer=output
+                    )
                 )
-            )
 
         self._populate_rag_diagnostics(
             metadata, scores, contradiction_rate, ungrounded_rate, resolved_faithfulness
@@ -1249,11 +1284,14 @@ class RagEvaluator(BaseEvaluator):
                 )
 
         if "answer_correctness" in self.metrics and reference:
-            scores["answer_correctness"] = await self.judge.ascore(
-                _ANSWER_CORRECTNESS_PROMPT.format(
-                    question=example_input, reference=reference, answer=output
+            if empty_output:
+                scores["answer_correctness"] = 0.0
+            else:
+                scores["answer_correctness"] = await self.judge.ascore(
+                    _ANSWER_CORRECTNESS_PROMPT.format(
+                        question=example_input, reference=reference, answer=output
+                    )
                 )
-            )
 
         self._populate_rag_diagnostics(
             metadata, scores, contradiction_rate, ungrounded_rate, resolved_faithfulness

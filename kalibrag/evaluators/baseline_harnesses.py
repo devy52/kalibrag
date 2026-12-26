@@ -255,7 +255,7 @@ class ThinkingSafeDeepEvalLLM(DeepEvalBaseLLM):
     ) -> None:
         if not _DEEPEVAL_AVAILABLE and client_factory is None:
             raise ImportError("deepeval is required for ThinkingSafeDeepEvalLLM")
-        self._raw_model = model
+        self._raw_model = model.removeprefix("openai/")
         self._api_key = api_key
         self._api_base = api_base
         self._max_tokens = max_tokens
@@ -523,7 +523,7 @@ class OfficialRAGCheckerAdapter:
         client = self._create_client()
         try:
             resp = client.chat.completions.create(
-                model=self.raw_model,
+                model=self.raw_model.removeprefix("openai/"),
                 messages=messages,
                 temperature=0.0,
                 max_tokens=self.max_tokens,
@@ -561,9 +561,12 @@ class OfficialRAGCheckerAdapter:
             with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
                 return list(pool.map(self._call_single_prompt, prompts))
 
+        rc_model_name = (
+            self.raw_model if self.raw_model.startswith("openai/") else f"openai/{self.raw_model}"
+        )
         checker = RAGChecker(
-            extractor_name=f"openai/{self.raw_model}",
-            checker_name=f"openai/{self.raw_model}",
+            extractor_name=rc_model_name,
+            checker_name=rc_model_name,
             extractor_max_new_tokens=self.max_tokens,
             batch_size_extractor=32,
             batch_size_checker=32,

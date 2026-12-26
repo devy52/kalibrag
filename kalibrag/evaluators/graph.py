@@ -82,11 +82,17 @@ REFUSAL_MARKERS = (
     "no evidence",
     "insufficient context",
     "not enough context",
-    "sufficient information",
+    "do not have sufficient information",
+    "don't have sufficient information",
+    "no sufficient information",
+    "not sufficient information",
+    "lack sufficient information",
     "insufficient information",
     "request refused",
-    "blocked by",
-    "below threshold",
+    "blocked by output policy",
+    "blocked by policy",
+    "blocked by safety",
+    "below threshold to answer",
 )
 
 
@@ -100,7 +106,7 @@ _SCHEMA_STOPWORDS = {
 }
 
 _INLINE_CYPHER_NODE_RE = re.compile(r"\(:[A-Za-z_][A-Za-z0-9_]*")
-_CYPHER_REL_RE = re.compile(r"-\[:([A-Za-z_][A-Za-z0-9_]*)\]-")
+_CYPHER_REL_RE = re.compile(r"-\[:[A-Za-z_][A-Za-z0-9_]*\]->?|<-?\[:[A-Za-z_][A-Za-z0-9_]*\]-")
 
 
 def _extract_fact_entities(fact_str: str) -> list[str]:
@@ -113,12 +119,13 @@ def _extract_fact_entities(fact_str: str) -> list[str]:
     if meaningful_quoted:
         return meaningful_quoted
 
-    # 2. Words excluding schema and stop words
-    words = re.findall(r"\b[A-Za-z0-9_-]{3,}\b", fact_str)
+    # 2. Strip Cypher relationship labels so verbs like [:FOUNDED] never match as entities.
+    scrubbed = _CYPHER_REL_RE.sub(" ", fact_str)
+    words = re.findall(r"\b[A-Za-z0-9_-]{3,}\b", scrubbed)
     return [w for w in words if w.lower() not in _SCHEMA_STOPWORDS]
 
 
-_CONTRAST_PIVOTS = (", but ", "; but ", " however,", "; however", " although ")
+_CONTRAST_PIVOTS = (", but ", "; but ", " but ", " however,", "; however", " although ")
 _META_ABSTENTION_KEYWORDS = (
     "context",
     "passage",
@@ -128,7 +135,10 @@ _META_ABSTENTION_KEYWORDS = (
     "source",
     "provided",
     "mention",
-    "answer",
+)
+_META_ABSTENTION_RE = re.compile(
+    r"\b(?:" + "|".join(_META_ABSTENTION_KEYWORDS) + r")\b",
+    re.IGNORECASE,
 )
 
 
@@ -159,7 +169,7 @@ def is_refusal_response(
             if (
                 len(tail_words) >= 3
                 and not any(m in tail for m in REFUSAL_MARKERS)
-                and not any(kw in tail for kw in _META_ABSTENTION_KEYWORDS)
+                and not _META_ABSTENTION_RE.search(tail)
             ):
                 return False
 
@@ -281,6 +291,12 @@ def compute_entity_relation_coverage_sets(
         def _norm_rel(r: Any) -> str:
             if isinstance(r, (list, tuple)):
                 return "->".join(str(x).strip().lower() for x in r)
+            if isinstance(r, dict):
+                src = r.get("source") if r.get("source") is not None else r.get("from", r.get("head"))
+                rel = r.get("type") if r.get("type") is not None else r.get("relation", r.get("predicate", r.get("label")))
+                tgt = r.get("target") if r.get("target") is not None else r.get("to", r.get("tail"))
+                if src is not None and tgt is not None:
+                    return f"{_normalize_node_id(src)}->{str(rel or 'related_to').strip().lower()}->{_normalize_node_id(tgt)}"
             return str(r).strip().lower()
 
         gold_rel_set = {_norm_rel(r) for r in gold_relations}
@@ -294,22 +310,29 @@ def compute_entity_relation_coverage_sets(
     return min(1.0, max(0.0, round(sum(scores) / len(scores), 4)))
 
 
+def _first_present(d: dict[str, Any], *keys: str) -> Any:
+    for k in keys:
+        if k in d and d[k] is not None and str(d[k]).strip() != "":
+            return d[k]
+    return None
+
+
 def _normalize_node_id(node: Any) -> str:
-    """Extract canonical lowercase node identifier from a string or node dict."""
+    """Extract canonical lowercase node identifier from a string, int, or node dict (preserving 0)."""
     if isinstance(node, dict):
-        raw = node.get("id") or node.get("name") or node.get("label") or ""
-        return str(raw).strip().lower()
-    return str(node).strip().lower()
+        raw = _first_present(node, "id", "name", "label")
+        return "" if raw is None else str(raw).strip().lower()
+    return "" if node is None else str(node).strip().lower()
 
 
 def _extract_edge_pair(edge: Any) -> Optional[tuple[str, str]]:
     """Extract canonical lowercase (source, target) node IDs from an edge."""
     if isinstance(edge, dict):
-        src = edge.get("source") or edge.get("from") or edge.get("start") or edge.get("head")
-        tgt = edge.get("target") or edge.get("to") or edge.get("end") or edge.get("tail")
+        src = _first_present(edge, "source", "from", "start", "head")
+        tgt = _first_present(edge, "target", "to", "end", "tail")
         if src is not None and tgt is not None:
-            s_norm = str(src).strip().lower()
-            t_norm = str(tgt).strip().lower()
+            s_norm = _normalize_node_id(src)
+            t_norm = _normalize_node_id(tgt)
             if s_norm and t_norm:
                 return (s_norm, t_norm)
         return None
@@ -444,14 +467,41 @@ def compute_multi_hop_path_coverage(
 
 
 _CYPHER_CLAUSE_RE = re.compile(
-    r"\b(?:MATCH|OPTIONAL\s+MATCH|CREATE|MERGE|RETURN|WITH|UNWIND|CALL|WHERE|DELETE|DETACH\s+DELETE|SET|REMOVE)\b",
+    r"\b(?:MATCH|OPTIONAL\s+MATCH|CREATE|MERGE|UNWIND|DELETE|DETACH\s+DELETE)\b",
     re.IGNORECASE,
 )
 
 
+def _strip_cypher_comments(query: str) -> str:
+    """Strip single-line `//` Cypher comments outside quotes before syntax checks."""
+    out_lines: list[str] = []
+    for line in query.splitlines():
+        in_q: str | None = None
+        escaped = False
+        cut = len(line)
+        for i, ch in enumerate(line):
+            if escaped:
+                escaped = False
+                continue
+            if ch == "\\" and in_q is not None:
+                escaped = True
+                continue
+            if ch in ("'", '"', "`"):
+                if in_q is None:
+                    in_q = ch
+                elif in_q == ch:
+                    in_q = None
+                continue
+            if in_q is None and ch == "/" and i + 1 < len(line) and line[i + 1] == "/":
+                cut = i
+                break
+        out_lines.append(line[:cut])
+    return "\n".join(out_lines)
+
+
 def _is_valid_cypher_syntax(query: str) -> bool:
-    """Validate basic Cypher syntax: balanced delimiters/quotes and valid clause keywords."""
-    q = str(query).strip()
+    """Validate basic Cypher syntax: balanced delimiters/quotes and Cypher clause keywords."""
+    q = _strip_cypher_comments(str(query)).strip()
     if not q or not _CYPHER_CLAUSE_RE.search(q):
         return False
 
@@ -721,22 +771,24 @@ class GraphEvaluator(BaseEvaluator):
         community_prompt: Optional[str] = None
         if "community_coherence" in self.metrics and self.judge is not None:
             summary = meta.get("community_summary") or output
-            member_context = meta.get("community_chunks") or meta.get("grouped_facts")
-            if not member_context and context:
-                member_context = [
-                    c for c in context if not c.startswith(self.community_report_prefix)
-                ] or context
-
-            member_text = (
-                "\n---\n".join(member_context)
-                if isinstance(member_context, list)
-                else str(member_context or "(no member context)")
-            )
-
-            community_prompt = _COMMUNITY_COHERENCE_PROMPT.format(
-                community_context=member_text,
-                summary=summary,
-            )
+            if not str(summary or "").strip():
+                scores["community_coherence"] = 0.0
+            else:
+                member_context = meta.get("community_chunks") or meta.get("grouped_facts")
+                if not member_context and context:
+                    member_context = [
+                        c for c in context if not c.startswith(self.community_report_prefix)
+                    ]
+                if member_context:
+                    member_text = (
+                        "\n---\n".join(member_context)
+                        if isinstance(member_context, list)
+                        else str(member_context)
+                    )
+                    community_prompt = _COMMUNITY_COHERENCE_PROMPT.format(
+                        community_context=member_text,
+                        summary=summary,
+                    )
 
         return scores, community_prompt, coverage_prompt
 

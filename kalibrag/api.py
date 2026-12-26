@@ -819,7 +819,7 @@ def compare(
                     harnesses["ragas"] = {
                         "api_key": resolved_api_key,
                         "api_base": resolved_api_base,
-                        "judge_model": judge_model,
+                        "judge_model": judge_model.removeprefix("openai/"),
                     }
                 except Exception as e:
                     logger.warning("Ragas could not be initialized: %s", e)
@@ -844,7 +844,7 @@ def compare(
                         prev_openai_base_url = os.environ.get("OPENAI_BASE_URL")
                         os.environ["OPENAI_BASE_URL"] = resolved_api_base
                     tru_cls: Any = OpenAI
-                    tru_kwargs: Dict[str, Any] = {"model_engine": judge_model}
+                    tru_kwargs: Dict[str, Any] = {"model_engine": judge_model.removeprefix("openai/")}
                     if resolved_api_key is not None:
                         tru_kwargs["api_key"] = resolved_api_key
                     if resolved_api_base is not None:

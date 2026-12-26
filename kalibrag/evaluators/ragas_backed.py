@@ -145,11 +145,23 @@ class RagasEvaluator(BaseEvaluator):
         try:
             asyncio.get_running_loop()
         except RuntimeError:
+            if self._custom_client is not None:
+                return self._run_on_persistent_loop(
+                    self.aevaluate(example_input, output, reference, context, metadata)
+                )
             return asyncio.run(self.aevaluate(example_input, output, reference, context, metadata))
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
             return pool.submit(
                 asyncio.run, self.aevaluate(example_input, output, reference, context, metadata)
             ).result()
+
+    def _run_on_persistent_loop(self, coro: Any) -> dict[str, float]:
+        """Keep loop-bound custom AsyncOpenAI clients alive across sequential sync evaluate() calls."""
+        loop = getattr(self, "_persistent_loop", None)
+        if loop is None or loop.is_closed():
+            loop = asyncio.new_event_loop()
+            self._persistent_loop = loop
+        return loop.run_until_complete(coro)
 
     async def aevaluate(
         self,
@@ -165,6 +177,27 @@ class RagasEvaluator(BaseEvaluator):
         self, example_input: str, output: str, reference: Optional[str], contexts: list[str]
     ) -> dict[str, float]:
         scores: dict[str, float] = {}
+        empty_output = not output or not output.strip()
+        non_empty_contexts = [c for c in contexts if str(c).strip()]
+        empty_context = len(non_empty_contexts) == 0
+
+        needs_faith = ("faithfulness" in self.metrics or "hallucination_rate" in self.metrics) and not empty_output
+        needs_cp = "context_precision" in self.metrics and not empty_context
+        needs_ar = "answer_relevancy" in self.metrics and not empty_output
+
+        if empty_output:
+            if "faithfulness" in self.metrics:
+                scores["faithfulness"] = 0.0
+            if "hallucination_rate" in self.metrics:
+                scores["hallucination_rate"] = 1.0
+            if "answer_relevancy" in self.metrics:
+                scores["answer_relevancy"] = 0.0
+        if empty_context and "context_precision" in self.metrics:
+            scores["context_precision"] = 0.0
+
+        if not (needs_faith or needs_cp or needs_ar):
+            return scores
+
         ephemeral_client: Any = None
         if self._custom_client is not None:
             faith, cp_ref, cu, ar = (
@@ -180,9 +213,9 @@ class RagasEvaluator(BaseEvaluator):
             faith, cp_ref, cu, ar = self._build_metrics(ephemeral_client)
 
         try:
-            if faith is not None:
+            if needs_faith and faith is not None:
                 result = await faith.ascore(
-                    user_input=example_input, response=output, retrieved_contexts=contexts
+                    user_input=example_input, response=output, retrieved_contexts=non_empty_contexts
                 )
                 faithfulness_score = _validate_ragas_score(result.value, "faithfulness")
                 if "faithfulness" in self.metrics:
@@ -190,18 +223,18 @@ class RagasEvaluator(BaseEvaluator):
                 if "hallucination_rate" in self.metrics:
                     scores["hallucination_rate"] = 1.0 - faithfulness_score
 
-            if cu is not None:
+            if needs_cp and cu is not None:
                 if reference and cp_ref is not None:
                     result = await cp_ref.ascore(
-                        user_input=example_input, reference=reference, retrieved_contexts=contexts
+                        user_input=example_input, reference=reference, retrieved_contexts=non_empty_contexts
                     )
                 else:
                     result = await cu.ascore(
-                        user_input=example_input, response=output, retrieved_contexts=contexts
+                        user_input=example_input, response=output, retrieved_contexts=non_empty_contexts
                     )
                 scores["context_precision"] = _validate_ragas_score(result.value, "context_precision")
 
-            if ar is not None:
+            if needs_ar and ar is not None:
                 result = await ar.ascore(user_input=example_input, response=output)
                 scores["answer_relevancy"] = _validate_ragas_score(result.value, "answer_relevancy")
 

@@ -46,7 +46,7 @@ def _token_f1(output: str, reference: str) -> float:
     output_tokens = _tokenize(output)
     reference_tokens = _tokenize(reference)
     if not output_tokens or not reference_tokens:
-        return 1.0 if output_tokens == reference_tokens else 0.0
+        return 1.0 if output.strip() == reference.strip() else 0.0
 
     overlap = 0
     ref_counts: dict[str, int] = {}
@@ -121,7 +121,7 @@ class TextSimilarityEvaluator(BaseEvaluator):
         context: Optional[list[str]],
         metadata: Optional[dict[str, Any]],
     ) -> dict[str, float]:
-        if not reference:
+        if not reference or not reference.strip():
             return {}  # nothing to compare against — not an error, just no signal
 
         scores: dict[str, float] = {}
@@ -173,11 +173,14 @@ class TextSimilarityEvaluator(BaseEvaluator):
                 ) from exc
 
         if "embedding_similarity" in self.metrics:
-            import litellm
+            if not output or not output.strip():
+                scores["embedding_similarity"] = 0.0
+            else:
+                import litellm
 
-            response: Any = litellm.embedding(model=self.embedding_model, input=[output, reference])
-            output_vec = response["data"][0]["embedding"]
-            reference_vec = response["data"][1]["embedding"]
-            scores["embedding_similarity"] = _cosine_similarity(output_vec, reference_vec)
+                response: Any = litellm.embedding(model=self.embedding_model, input=[output, reference])
+                output_vec = response["data"][0]["embedding"]
+                reference_vec = response["data"][1]["embedding"]
+                scores["embedding_similarity"] = _cosine_similarity(output_vec, reference_vec)
 
         return scores

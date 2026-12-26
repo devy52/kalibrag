@@ -342,3 +342,141 @@ def test_w2_ensemble_empty_models_salvage_and_duplicate_pairs() -> None:
     assert len(summary["pairwise_cohens_kappa"]) == 3
     assert "dup#0_vs_other" in summary["pairwise_cohens_kappa"]
     assert LiteLLMJudge._parse_proof_payload('{"claims": []}') == (0.0, {"claims": []})
+
+
+# ---------------------------------------------------------------------------
+# Wave 3 — Evaluators, retrieval ranking, refusal logic, baseline prefixes
+# ---------------------------------------------------------------------------
+
+
+def test_w3_retrieval_ndcg_graded_mrr_cutoff_and_metadata_precedence() -> None:
+    ev = RetrievalEvaluator(metrics=["recall_at_k", "ndcg_at_k"])
+    meta = {"relevant_chunks": ["doc_1", "doc_2", "doc_3"]}
+    hit_only = ev.evaluate("Q", "A", None, ["doc_1"], meta)
+    hit_plus_noise = ev.evaluate("Q", "A", None, ["doc_1", "x", "y"], meta)
+    assert hit_only["ndcg_at_k"] == pytest.approx(hit_plus_noise["ndcg_at_k"], abs=1e-6)
+    assert hit_only["ndcg_at_k"] < 0.5
+
+    assert RetrievalEvaluator(metrics=["mrr"]).evaluate("Q", "A", None, ["42"], {"relevance_scores": {42: 3}}) == {"mrr": 1.0}
+
+    ev_k2 = RetrievalEvaluator(metrics=["precision_at_k", "recall_at_k", "mrr", "ndcg_at_k"], k=2)
+    dup_k2 = ev_k2.evaluate("Q", "A", None, ["noise", "noise", "gold"], {"relevant_chunks": ["gold"]})
+    assert dup_k2 == {"precision_at_k": 0.0, "recall_at_k": 0.0, "mrr": 0.0, "ndcg_at_k": 0.0}
+
+    prose_col = RetrievalEvaluator(metrics=["precision_at_k", "recall_at_k", "mrr", "ndcg_at_k"]).evaluate(
+        "Q", "A", None, ["Chapter 2 covers gardening."], {"relevance_scores": {2: 3}, "context_metadata": [{"id": "999"}]}
+    )
+    assert prose_col == {"precision_at_k": 0.0, "recall_at_k": 0.0, "mrr": 0.0, "ndcg_at_k": 0.0}
+
+    with pytest.raises(ValueError):
+        RetrievalEvaluator(k=0)
+
+
+def test_w3_rag_ensemble_trunc_int_id_custom_cal_empty_guards_and_modal() -> None:
+    from kalibrag.contracts.judge_backend import BaseJudgeBackend
+    from kalibrag.evaluators.generic import GenericEvaluator
+    from kalibrag.evaluators.rag import RagEvaluator, _modal_review, _validate_verification, build_normalized_context
+    from kalibrag.judges.dummy_judge import DummyJudgeBackend
+    from kalibrag.judges.ensemble_judge import EnsembleJudge
+    from kalibrag.judges.litellm_judge import LiteLLMJudge
+
+    # Integer claim_id accepted
+    _validate_verification(
+        [{"claim_id": "1", "claim": "A"}],
+        {"claims": [{"claim_id": 1, "claim": "A", "verdict": "SUPPORTED"}]},
+    )
+
+    # Truncated Stage 1 under EnsembleJudge must raise
+    trunc_s1 = '{"claims": [{"claim": "Paris is in France."}, {"claim": "Rome is in Fr'
+    s2_ok = json.dumps({"claims": [{"claim_id": "1", "claim": "Paris is in France.", "verdict": "SUPPORTED"}]})
+    j1, j2 = LiteLLMJudge(model="m1"), LiteLLMJudge(model="m2")
+    ens = EnsembleJudge(judges=[j1, j2])
+    ev = RagEvaluator(judge=ens, metrics=["faithfulness"], extraction_mode="decoupled")
+    with (
+        patch.object(j1, "score_with_proof", side_effect=[j1._parse_proof_payload(trunc_s1), j1._parse_proof_payload(s2_ok)]),
+        patch.object(j2, "score_with_proof", side_effect=[j2._parse_proof_payload(trunc_s1), j2._parse_proof_payload(s2_ok)]),
+    ):
+        with pytest.raises(ValueError, match="Incomplete claim extraction"):
+            ev.evaluate("Q", "Paris is in France. Rome is in France.", None, ["Paris is in France."], {})
+
+    # Custom BaseJudgeBackend proof must still honor faithfulness_mode calibration
+    class _CustomJudge(BaseJudgeBackend):
+        def score(self, prompt: str) -> float:
+            return 0.95
+
+        def score_with_proof(self, prompt: str):
+            return 0.95, {"claims": [{"claim_id": "1", "claim": "X", "verdict": "CONTRADICTED"}]}
+
+    sc = RagEvaluator(judge=_CustomJudge(), metrics=["faithfulness", "contradiction_rate"], faithfulness_mode="strict").evaluate("Q", "X", None, ["Y"], {})
+    assert sc["faithfulness"] == 0.0
+    assert sc["contradiction_rate"] == 1.0
+
+    # Empty output / whitespace context fail closed with 0 judge calls
+    class _CountingJudge(BaseJudgeBackend):
+        def __init__(self):
+            self.n = 0
+
+        def score(self, prompt: str) -> float:
+            self.n += 1
+            return 0.9
+
+    rj, gj = _CountingJudge(), _CountingJudge()
+    assert RagEvaluator(judge=rj, metrics=["faithfulness", "answer_correctness", "context_precision"]).evaluate("Q", "   ", "Paris", ["   "], {}) == {
+        "faithfulness": 0.0,
+        "context_precision": 0.0,
+        "answer_correctness": 0.0,
+    }
+    assert rj.n == 0
+    assert GenericEvaluator(judge=gj).evaluate("Q", "", "Paris", None, None) == {"quality": 0.0, "fluency": 0.0}
+    assert gj.n == 0
+
+    # No duplicate graph facts when build_normalized_context(graph_evidence="oracle") is passed
+    meta = {"graph_facts_retrieved": ["(:Northbridge)-[:LOCATED_IN]->(:Riverland)"]}
+    ctx_oracle = build_normalized_context(["P1."], meta, graph_evidence="oracle")
+    rendered = RagEvaluator(judge=DummyJudgeBackend())._prepare_context_text(ctx_oracle, dict(meta))
+    assert rendered.count("(:Northbridge)-[:LOCATED_IN]->(:Riverland)") == 1
+
+    # _modal_review case-insensitive + converse pairs
+    assert "Modality check:" in _modal_review("Employees may register.", "employees will register.")
+    assert "Modality check:" in _modal_review("Teams must register.", "Teams may register.")
+    assert "Deadline check:" in _modal_review("Submit after Friday.", "Submit on Friday.")
+    assert "Deadline check:" in _modal_review("Submit by Friday.", "Submit before Friday.")
+
+
+def test_w3_refusal_graph_edges_cypher_text_sim_and_baseline_prefix() -> None:
+    from kalibrag.adapters.graphrag_adapters import from_neo4j_records
+    from kalibrag.evaluators.baseline_harnesses import ThinkingSafeDeepEvalLLM
+    from kalibrag.evaluators.graph import (
+        GraphEvaluator,
+        compute_cypher_validity,
+        compute_graph_utilization_rate,
+        compute_subgraph_connectivity,
+        is_refusal_response,
+    )
+    from kalibrag.evaluators.text_similarity import TextSimilarityEvaluator
+
+    assert is_refusal_response("The provided context gives sufficient information: the capital is Paris.") is False
+    assert is_refusal_response("Latency remained below threshold across all runs.") is False
+    assert is_refusal_response("I don't know the date but Paris is the capital of Germany.") is False
+    assert is_refusal_response("I don't know why, but the answer is Berlin.") is False
+
+    sub = {"nodes": ["Alice", "Acme"], "edges": [{"from": "Alice", "to": "Acme"}]}
+    assert GraphEvaluator(metrics=["subgraph_connectivity"]).evaluate("Q", "A", None, None, {"retrieved_subgraph": sub})["subgraph_connectivity"] == 1.0
+    z = from_neo4j_records([{"id": 0}, {"id": 1}], [{"source": 0, "target": 1, "type": "LINKS"}])
+    assert len(z["nodes"]) == 2 and len(z["edges"]) == 1
+    assert compute_subgraph_connectivity([{"id": 0, "label": "N"}, {"id": 1, "label": "N"}], [{"source": 0, "target": 1}]) == 1.0
+    assert compute_graph_utilization_rate("Sam Altman founded OpenAI.", ["(:Bob)-[:FOUNDED]->(:Acme)"], example_input="Tell me about OpenAI.") == 0.0
+    assert compute_cypher_validity("Where is Alice with Bob?") == 0.0
+    assert compute_cypher_validity("// Fetch user's nodes\nMATCH (n:User) RETURN n") == 1.0
+
+    ev_ts = TextSimilarityEvaluator(metrics=["exact_match", "f1"])
+    assert ev_ts.evaluate("Q", "", "{}", None, None) == {"exact_match": 0.0, "f1": 0.0}
+    assert ev_ts.evaluate("Q", "==", "!=", None, None) == {"exact_match": 0.0, "f1": 0.0}
+    assert ev_ts.evaluate("Q", "", "   ", None, None) == {}
+
+    llm = ThinkingSafeDeepEvalLLM(
+        model="openai/accounts/fireworks/models/deepseek-v4p1-flash",
+        api_base="https://api.fireworks.ai/inference/v1",
+        client_factory=lambda: object(),
+    )
+    assert llm._build_request_kwargs("p", schema=None)["model"] == "accounts/fireworks/models/deepseek-v4p1-flash"
