@@ -49,10 +49,54 @@ _SENSITIVE_FINGERPRINT_KEYS = frozenset(
         "headers",
         "extra_headers",
         "token",
+        "credentials",
+        "vertex_credentials",
+        "cookie",
+        "cookies",
     }
 )
+_SENSITIVE_KEY_SUBSTRINGS = ("key", "secret", "token", "password", "auth", "header", "credential", "cookie")
+_NON_SECRET_ALLOWED_KEYS = frozenset({"max_tokens", "max_completion_tokens", "tokens_per_minute"})
+_NON_SEMANTIC_CACHE_KEYS = frozenset(
+    {"requests_per_minute", "tokens_per_minute", "max_retries", "retry_base_delay", "timeout"}
+)
+_URL_USERINFO_RE = re.compile(r"(https?://)[^/@\s]+@")
+
+
+def _is_sensitive_config_key(key: str) -> bool:
+    """Return True if a config key likely carries a credential, token, cookie, or auth header."""
+    lower = key.strip().lower()
+    if lower in _NON_SECRET_ALLOWED_KEYS:
+        return False
+    if lower in _SENSITIVE_FINGERPRINT_KEYS:
+        return True
+    return any(sub in lower for sub in _SENSITIVE_KEY_SUBSTRINGS)
+
+
+def _redact_secret_value(value: Any) -> Any:
+    """Recursively drop sensitive keys and scrub URL userinfo / embedded private keys."""
+    if isinstance(value, dict):
+        return {
+            str(k): _redact_secret_value(v)
+            for k, v in value.items()
+            if not _is_sensitive_config_key(str(k))
+        }
+    if isinstance(value, list):
+        return [_redact_secret_value(item) for item in value]
+    if isinstance(value, str):
+        scrubbed = _URL_USERINFO_RE.sub(r"\1<redacted>@", value)
+        if "private_key" in scrubbed.lower():
+            return "<redacted>"
+        return scrubbed
+    return value
+
+
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
-_CLOSED_FENCE_RE = re.compile(r"^```(?:[a-zA-Z0-9_-]+)?\s*(.*?)```$", re.DOTALL)
+_OPEN_THINK_TAIL_RE = re.compile(r"<think>.*$", re.DOTALL | re.IGNORECASE)
+_CLOSED_FENCE_RE = re.compile(r"^```(?:[a-zA-Z0-9_-]+[ \t]*\r?\n)?\s*(.*?)```$", re.DOTALL)
+_LOOKS_COMPLETE_CLAIMS_JSON_RE = re.compile(r'\]\s*(?:,\s*"[^"]*"\s*:\s*[^}]*)*\}\s*$')
+_STRING_FIELD_RE_TMPL = r'"{name}"\s*:\s*"((?:[^"\\]|\\.)*)"'
+_VERDICT_FIELD_RE = re.compile(r'"verdict"\s*:\s*"(SUPPORTED|UNGROUNDED|CONTRADICTED)"', re.IGNORECASE)
 
 DEFAULT_MAX_TOKENS = 8192
 THINKING_ESCALATION_MAX_TOKENS = 16384
@@ -96,7 +140,7 @@ class LiteLLMJudge(BaseJudgeBackend):
     """
 
     _SCORE_PATTERN = re.compile(
-        r'(?i)["\']?score["\']?(?:\s+is\s+|\s*[:=]\s*|\s+)(-?(?:\d+(?:\.\d*)?|\.\d+))\b'
+        r'(?i)(?<![A-Za-z0-9_])["\']?score["\']?(?:\s+is\s+|\s*[:=]\s*)(-?(?:\d+(?:\.\d+)?|\.\d+))(?![A-Za-z0-9_./])'
     )
     _BARE_NUMBER_PATTERN = re.compile(r"^-?(?:\d+(?:\.\d*)?|\.\d+)$")
 
@@ -145,9 +189,10 @@ class LiteLLMJudge(BaseJudgeBackend):
     @property
     def cache_fingerprint(self) -> dict:
         fp = {
-            k: v
+            k: _redact_secret_value(v)
             for k, v in self.litellm_kwargs.items()
-            if str(k).lower() not in _SENSITIVE_FINGERPRINT_KEYS
+            if not _is_sensitive_config_key(str(k))
+            and str(k).lower() not in _NON_SEMANTIC_CACHE_KEYS
         }
         if self.faithfulness_mode != "strict":
             fp["faithfulness_mode"] = self.faithfulness_mode
@@ -438,8 +483,12 @@ class LiteLLMJudge(BaseJudgeBackend):
                 candidates.append(model.split("/", 1)[1])
             for candidate in candidates:
                 entry = model_cost.get(candidate)
-                if isinstance(entry, dict) and (
-                    "input_cost_per_token" in entry or "output_cost_per_token" in entry
+                if isinstance(entry, dict) and any(
+                    isinstance(entry.get(field), (int, float))
+                    and not isinstance(entry.get(field), bool)
+                    and math.isfinite(float(entry[field]))
+                    and float(entry[field]) >= 0.0
+                    for field in ("input_cost_per_token", "output_cost_per_token")
                 ):
                     return True
 
@@ -450,13 +499,13 @@ class LiteLLMJudge(BaseJudgeBackend):
             except Exception:
                 return False
             if isinstance(info, dict):
-                try:
-                    return (
-                        float(info.get("input_cost_per_token") or 0.0) > 0.0
-                        or float(info.get("output_cost_per_token") or 0.0) > 0.0
-                    )
-                except (TypeError, ValueError):
-                    return False
+                return any(
+                    isinstance(info.get(field), (int, float))
+                    and not isinstance(info.get(field), bool)
+                    and math.isfinite(float(info[field]))
+                    and float(info[field]) >= 0.0
+                    for field in ("input_cost_per_token", "output_cost_per_token")
+                )
         return False
 
     def _record_response_usage(self, response: Any) -> None:
@@ -519,16 +568,25 @@ class LiteLLMJudge(BaseJudgeBackend):
         except (KeyError, IndexError, TypeError) as exc:
             raise ValueError(f"Judge response did not contain message content: {response!r}") from exc
 
+        raw_text: Optional[str] = None
         if isinstance(content, str) and content.strip():
-            return content.strip()
-        if isinstance(content, list):
+            raw_text = content.strip()
+        elif isinstance(content, list):
             # Some OpenAI-compatible APIs return structured content parts.
             parts = []
             for item in content:
                 if isinstance(item, dict) and isinstance(item.get("text"), str):
                     parts.append(item["text"])
             if parts:
-                return "".join(parts).strip()
+                raw_text = "".join(parts).strip()
+
+        if raw_text:
+            # Strip inline <think>...</think> and any unclosed <think> tail before accepting content
+            # so truncated reasoning triggers max_tokens escalation instead of scoring raw thought text.
+            without_think = _THINK_BLOCK_RE.sub("", raw_text)
+            without_think = _OPEN_THINK_TAIL_RE.sub("", without_think).strip()
+            if without_think:
+                return raw_text
 
         raise ValueError(
             f"Judge response content was empty (reasoning tokens may have exhausted max_tokens): {response!r}"
@@ -572,7 +630,10 @@ class LiteLLMJudge(BaseJudgeBackend):
         "suggests that ",
         "implies that ",
         "which means ",
-        ", but ",
+        " but ",
+        " and ",
+        "although ",
+        "; ",
         "; however",
         " however,",
     )
@@ -580,9 +641,12 @@ class LiteLLMJudge(BaseJudgeBackend):
     @classmethod
     def _salvage_truncated_claims(cls, raw: str) -> list[dict[str, Any]]:
         """Salvage completed (and trailing verdict-complete) structured claim objects
-        from a truncated `"claims": [...]` JSON response. Free-form reasoning prose
-        without a JSON `"claims"` array is never salvaged into synthetic verdicts."""
+        from a genuinely truncated `"claims": [...]` JSON response. Complete malformed
+        JSON and free-form reasoning prose without a JSON `"claims"` array are rejected."""
         cleaned = cls._strip_think_and_fences(raw, strip_think=True)
+        # Complete-looking JSON ending with `] ... }` that failed json.loads is malformed, not truncated.
+        if _LOOKS_COMPLETE_CLAIMS_JSON_RE.search(cleaned):
+            return []
         match = re.search(r'"claims"\s*:\s*\[', cleaned)
         if not match:
             return []
@@ -590,6 +654,8 @@ class LiteLLMJudge(BaseJudgeBackend):
         decoder = json.JSONDecoder()
         salvaged: list[dict[str, Any]] = []
         n = len(cleaned)
+        claim_re = re.compile(_STRING_FIELD_RE_TMPL.format(name="claim"), re.DOTALL)
+        claim_id_re = re.compile(r'"claim_id"\s*:\s*(?:"((?:[^"\\]|\\.)*)"|(\d+))')
         while idx < n:
             while idx < n and cleaned[idx] in " \t\r\n,":
                 idx += 1
@@ -603,27 +669,38 @@ class LiteLLMJudge(BaseJudgeBackend):
                     salvaged.append(obj)
                 idx = next_idx
             except json.JSONDecodeError:
-                # Check if the trailing truncated object already emitted both "claim" and "verdict"
-                partial = cls._PARTIAL_CLAIM_RE.match(cleaned[idx:])
-                if partial:
-                    salvaged.append(
-                        {
-                            "claim": partial.group(1),
-                            "verdict": partial.group(2).upper(),
-                            "evidence_quote": None,
-                            "reasoning": "Salvaged from truncated stream",
-                        }
-                    )
+                tail = cleaned[idx:]
+                cm = claim_re.search(tail)
+                vm = _VERDICT_FIELD_RE.search(tail)
+                if cm and vm:
+                    try:
+                        decoded_claim = json.loads(f'"{cm.group(1)}"')
+                    except json.JSONDecodeError:
+                        decoded_claim = cm.group(1)
+                    entry: dict[str, Any] = {
+                        "claim": decoded_claim,
+                        "verdict": vm.group(1).upper(),
+                        "evidence_quote": None,
+                        "reasoning": "Salvaged from truncated stream",
+                    }
+                    idm = claim_id_re.search(tail)
+                    if idm:
+                        entry["claim_id"] = idm.group(1) if idm.group(1) is not None else idm.group(2)
+                    salvaged.append(entry)
                 break
         return salvaged
 
     @classmethod
     def _is_meta_abstention_claim(cls, claim_text: str) -> bool:
-        """Return True only for pure absence/inability-to-answer disclaimers."""
+        """Return True only for pure single-sentence absence/inability-to-answer disclaimers."""
         lower = claim_text.strip().lower()
         if not any(marker in lower for marker in cls._ABSTENTION_CLAIM_MARKERS):
             return False
-        return not any(hedged in lower for hedged in cls._HEDGED_ASSERTION_MARKERS)
+        if any(hedged in lower for hedged in cls._HEDGED_ASSERTION_MARKERS):
+            return False
+        if re.search(r"[.!?]\s+[a-z0-9]", lower):
+            return False
+        return True
 
     @classmethod
     def compute_calibrated_score(
@@ -758,8 +835,19 @@ class LiteLLMJudge(BaseJudgeBackend):
             if "score" in payload and isinstance(payload["score"], (int, float)) and not isinstance(payload["score"], bool):
                 score = cls._validate_score(float(payload["score"]), source="JSON")
                 return score, payload
+            if isinstance(raw_claims, list) and len(raw_claims) == 0:
+                return 0.0, payload
 
-        # If JSON was truncated mid-stream at max_tokens, salvage completed claim objects
+        # If JSON was truncated mid-stream at max_tokens, salvage completed claim objects.
+        # Complete-looking `"claims": [...]` JSON that failed parsing must fail closed instead
+        # of dropping malformed claims or falling through to an unverified `"score"` scalar.
+        cleaned_for_salvage = cls._strip_think_and_fences(raw, strip_think=True)
+        if re.search(r'"claims"\s*:\s*\[', cleaned_for_salvage) and _LOOKS_COMPLETE_CLAIMS_JSON_RE.search(
+            cleaned_for_salvage
+        ):
+            raise ValueError(
+                f"Judge JSON response contained malformed 'claims' payload: {text!r}"
+            )
         salvaged_claims = cls._salvage_truncated_claims(raw)
         if salvaged_claims:
             salvaged_payload: dict[str, Any] = {"salvaged_from_truncated_json": True}
@@ -822,7 +910,7 @@ class LiteLLMJudge(BaseJudgeBackend):
     def _strip_code_fence(text: str) -> str:
         stripped = text.strip()
         matched = _CLOSED_FENCE_RE.match(stripped)
-        if matched:
+        if matched and "```" not in matched.group(1):
             return matched.group(1).strip()
         if stripped.startswith("```"):
             lines = stripped.splitlines()
@@ -836,10 +924,12 @@ class LiteLLMJudge(BaseJudgeBackend):
         """Strip `<think>...</think>` reasoning blocks and surrounding Markdown code fences."""
         cleaned = text.strip()
         if strip_think:
-            cleaned = _THINK_BLOCK_RE.sub("", cleaned).strip()
+            cleaned = _THINK_BLOCK_RE.sub("", cleaned)
+            cleaned = _OPEN_THINK_TAIL_RE.sub("", cleaned).strip()
         cleaned = cls._strip_code_fence(cleaned)
         if strip_think:
-            cleaned = _THINK_BLOCK_RE.sub("", cleaned).strip()
+            cleaned = _THINK_BLOCK_RE.sub("", cleaned)
+            cleaned = _OPEN_THINK_TAIL_RE.sub("", cleaned).strip()
         return cleaned
 
     @staticmethod
@@ -857,10 +947,14 @@ class LiteLLMJudge(BaseJudgeBackend):
             "response_format",
             "json_object",
             "structured output",
-            "unsupported parameter",
-            "invalid parameter",
         )
-        return any(marker in message for marker in markers)
+        if any(marker in message for marker in markers):
+            return True
+        if ("unsupported parameter" in message or "invalid parameter" in message) and (
+            "json" in message or "schema" in message
+        ):
+            return True
+        return False
 
     @staticmethod
     def _is_temperature_error(exc: Exception) -> bool:

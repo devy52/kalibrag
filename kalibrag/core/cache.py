@@ -13,6 +13,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 import os
 import tempfile
 import threading
@@ -123,9 +124,12 @@ def cache_key(
         if call_kind == "proof"
         else f"{CACHE_SCHEMA_VERSION}:{call_kind}"
     )
-    canonical = f"{version_tag}|{judge_backend_name}|{judge_model}|{prompt}"
-    if fingerprint:
-        canonical = f"{canonical}|{json.dumps(fingerprint, sort_keys=True, default=str)}"
+    canonical = json.dumps(
+        [version_tag, judge_backend_name, judge_model, prompt, fingerprint or {}],
+        sort_keys=True,
+        ensure_ascii=False,
+        default=str,
+    )
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
@@ -202,14 +206,29 @@ class CachingJudgeBackend(BaseJudgeBackend):
         self.cache.set(key, result, metadata=self._build_metadata(prompt))
         return result
 
+    @staticmethod
+    def _valid_cached_proof_score(entry: Optional[dict[str, Any]]) -> Optional[float]:
+        if entry is None or "proof" not in entry or not isinstance(entry["proof"], dict):
+            return None
+        if "score" not in entry or isinstance(entry["score"], bool):
+            return None
+        try:
+            score_val = float(entry["score"])
+        except (TypeError, ValueError):
+            return None
+        if not math.isfinite(score_val):
+            return None
+        return score_val
+
     def score_with_proof(self, prompt: str) -> tuple[float, dict[str, Any]]:
         key = self._key_for(prompt, call_kind="proof")
         entry = self.cache.get_entry(key)
-        if entry is not None and "proof" in entry and isinstance(entry["proof"], dict):
+        cached_score = self._valid_cached_proof_score(entry)
+        if entry is not None and cached_score is not None:
             with self._lock:
                 self.hits += 1
             self._replay_inner_proof(entry["proof"])
-            return float(entry["score"]), entry["proof"]
+            return cached_score, entry["proof"]
 
         with self._lock:
             self.misses += 1
@@ -234,11 +253,12 @@ class CachingJudgeBackend(BaseJudgeBackend):
     async def ascore_with_proof(self, prompt: str) -> tuple[float, dict[str, Any]]:
         key = self._key_for(prompt, call_kind="proof")
         entry = self.cache.get_entry(key)
-        if entry is not None and "proof" in entry and isinstance(entry["proof"], dict):
+        cached_score = self._valid_cached_proof_score(entry)
+        if entry is not None and cached_score is not None:
             with self._lock:
                 self.hits += 1
             self._replay_inner_proof(entry["proof"])
-            return float(entry["score"]), entry["proof"]
+            return cached_score, entry["proof"]
 
         with self._lock:
             self.misses += 1

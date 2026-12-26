@@ -132,7 +132,10 @@ class EnsembleJudge(BaseJudgeBackend):
                 getattr(j, "model", f"judge_{idx}") for idx, j in enumerate(self.judges)
             ]
         else:
-            model_list = models if models else ([m.strip() for m in model.split(",") if m.strip()] if "," in model else [model])
+            if models is not None:
+                model_list = [m.strip() for m in models if isinstance(m, str) and m.strip()]
+            else:
+                model_list = [m.strip() for m in model.split(",") if m.strip()] if "," in model else ([model] if model else [])
             if not model_list:
                 raise ValueError("EnsembleJudge requires at least one model in `models` or `judges`.")
             self.judges = [LiteLLMJudge(model=m, **judge_kwargs) for m in model_list]
@@ -165,7 +168,11 @@ class EnsembleJudge(BaseJudgeBackend):
 
     @property
     def cache_fingerprint(self) -> dict[str, Any]:
-        from kalibrag.judges.litellm_judge import _SENSITIVE_FINGERPRINT_KEYS
+        from kalibrag.judges.litellm_judge import (
+            _NON_SEMANTIC_CACHE_KEYS,
+            _is_sensitive_config_key,
+            _redact_secret_value,
+        )
 
         sanitized_members: list[Any] = []
         for j in self.judges:
@@ -173,9 +180,10 @@ class EnsembleJudge(BaseJudgeBackend):
             if isinstance(mfp, dict):
                 sanitized_members.append(
                     {
-                        k: v
+                        k: _redact_secret_value(v)
                         for k, v in mfp.items()
-                        if str(k).lower() not in _SENSITIVE_FINGERPRINT_KEYS
+                        if not _is_sensitive_config_key(str(k))
+                        and str(k).lower() not in _NON_SEMANTIC_CACHE_KEYS
                     }
                 )
             else:
@@ -189,9 +197,10 @@ class EnsembleJudge(BaseJudgeBackend):
             "weights": [round(w, 6) for w in self.weights],
             "threshold": self.threshold,
             **{
-                k: v
+                k: _redact_secret_value(v)
                 for k, v in self.judge_kwargs.items()
-                if str(k).lower() not in _SENSITIVE_FINGERPRINT_KEYS
+                if not _is_sensitive_config_key(str(k))
+                and str(k).lower() not in _NON_SEMANTIC_CACHE_KEYS
             },
         }
 
@@ -258,15 +267,31 @@ class EnsembleJudge(BaseJudgeBackend):
                 return (sup / tot, con / tot, (tot - sup - con) / tot)
         return None
 
+    @staticmethod
+    def _is_extraction_only_proof(member_results: list[tuple[float, dict[str, Any]]]) -> bool:
+        """Return True for Stage-1 decoupled extraction calls (claims present, zero verdicts, no score)."""
+        if not member_results:
+            return False
+        for _, p in member_results:
+            if not isinstance(p, dict) or "score" in p:
+                return False
+            claims = p.get("claims")
+            if not isinstance(claims, list) or not claims:
+                return False
+            if any(isinstance(c, dict) and c.get("verdict") for c in claims):
+                return False
+        return True
+
     def _aggregate_member_results(
         self, member_results: list[tuple[float, dict[str, Any]]]
     ) -> tuple[float, dict[str, Any]]:
         scores = [float(s) for s, _ in member_results]
         verdicts = [1 if s >= self.threshold else 0 for s in scores]
 
-        with self._lock:
-            self.score_history.append(scores)
-            self.verdict_history.append(verdicts)
+        if not self._is_extraction_only_proof(member_results):
+            with self._lock:
+                self.score_history.append(scores)
+                self.verdict_history.append(verdicts)
 
         if self.aggregation == "median":
             agg_score = float(statistics.median(scores))
@@ -318,6 +343,8 @@ class EnsembleJudge(BaseJudgeBackend):
                 "member_proofs": [p for _, p in member_results],
             },
         }
+        if any(isinstance(p, dict) and p.get("salvaged_from_truncated_json") for _, p in member_results):
+            proof["salvaged_from_truncated_json"] = True
         return agg_score, proof
 
     def score_with_proof(self, prompt: str) -> tuple[float, dict[str, Any]]:
@@ -352,12 +379,16 @@ class EnsembleJudge(BaseJudgeBackend):
                 "pairwise_cohens_kappa": {},
             }
 
+        display_names = [
+            f"{name}#{idx}" if self.member_names.count(name) > 1 else name
+            for idx, name in enumerate(self.member_names)
+        ]
         pairwise_kappa: dict[str, float] = {}
         for i in range(num_judges):
             for j in range(i + 1, num_judges):
                 col_i = [row[i] for row in v_hist]
                 col_j = [row[j] for row in v_hist]
-                pair_key = f"{self.member_names[i]}_vs_{self.member_names[j]}"
+                pair_key = f"{display_names[i]}_vs_{display_names[j]}"
                 pairwise_kappa[pair_key] = compute_cohens_kappa(col_i, col_j)
 
         return {
