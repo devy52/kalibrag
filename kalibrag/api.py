@@ -695,7 +695,7 @@ def compare(
     max_tokens: Optional[int] = None,
 ) -> ComparisonResult:
     """Evaluates and compares the given dataset live across multiple frameworks."""
-    from kalibrag.evaluators.rag import build_normalized_context
+    from kalibrag.evaluators.rag import prepare_shared_eval_inputs
     from kalibrag.judges.litellm_judge import VALID_FAITHFULNESS_MODES
 
     if faithfulness_mode not in VALID_FAITHFULNESS_MODES:
@@ -903,7 +903,9 @@ def compare(
             ref = ex.reference or ""
             lbl = ex.metadata.get("ground_truth_label")
             meta_copy = dict(ex.metadata) if isinstance(ex.metadata, dict) else {}
-            shared_ctx = build_normalized_context(ctx, meta_copy, graph_evidence="none")
+            shared_ctx, guarded_meta = prepare_shared_eval_inputs(
+                ctx, meta_copy, graph_evidence="none"
+            )
 
             rec: Dict[str, Any] = {
                 "id": ex.id,
@@ -920,8 +922,7 @@ def compare(
             if "kalibrag" in harnesses:
                 t0 = time.time()
                 try:
-                    rag_meta = dict(meta_copy)
-                    rag_meta.setdefault("include_graph_facts_in_prompt", False)
+                    rag_meta = dict(guarded_meta)
                     scores = harnesses["kalibrag"].evaluate(
                         example_input=q,
                         output=out,

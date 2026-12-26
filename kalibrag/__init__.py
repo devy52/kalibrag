@@ -48,6 +48,7 @@ from kalibrag.evaluators.graph import (
 from kalibrag.evaluators.rag import (
     RagEvaluator,
     build_normalized_context,
+    prepare_shared_eval_inputs,
     classify_rag_failure_mode,
     compute_normalized_context_sha256,
 )
@@ -118,6 +119,7 @@ __all__ = [
     "paired_bootstrap_test",
     "classify_rag_failure_mode",
     "build_normalized_context",
+    "prepare_shared_eval_inputs",
     "compute_normalized_context_sha256",
     "compute_entity_coverage",
     "compute_subgraph_connectivity",

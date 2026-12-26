@@ -173,3 +173,110 @@ def test_cli_demo_keep_creates_default_folder(tmp_path: Path) -> None:
     assert (default_dir / DEMO_CONFIG_FILE).is_file()
     assert (default_dir / DEMO_DATASET_FILE).is_file()
     assert (default_dir / "report.md").is_file()
+
+
+def test_prepare_shared_eval_inputs_exported() -> None:
+    """``prepare_shared_eval_inputs`` is exported at package root."""
+    import kalibrag
+
+    assert "prepare_shared_eval_inputs" in kalibrag.__all__
+    assert callable(kalibrag.prepare_shared_eval_inputs)
+
+
+def test_prepare_shared_eval_inputs_guards_graph_facts_none() -> None:
+    """``graph_evidence='none'`` prevents graph-fact leakage in standalone ``RagEvaluator``."""
+    from kalibrag import prepare_shared_eval_inputs
+    from kalibrag.contracts.judge_backend import BaseJudgeBackend
+    from kalibrag.evaluators.rag import RagEvaluator
+
+    seen_prompts: list[str] = []
+
+    class RecordingJudge(BaseJudgeBackend):
+        def score(self, prompt: str) -> float:
+            seen_prompts.append(prompt)
+            return 1.0
+
+        def score_with_proof(self, prompt: str) -> tuple[float, dict[str, object]]:
+            seen_prompts.append(prompt)
+            return 1.0, {
+                "score": 1.0,
+                "claims": [{"claim": "Alpha is a service.", "verdict": "SUPPORTED"}],
+                "proof": None,
+            }
+
+    original_meta = {
+        "graph_facts_retrieved": ["(:Alpha)-[:DEPENDS_ON]->(:Beta)"],
+        "retrieved_triples": [("Alpha", "DEPENDS_ON", "Beta")],
+        "include_graph_facts_in_prompt": True,
+    }
+    shared_ctx, safe_meta = prepare_shared_eval_inputs(
+        ["Alpha is a service."], original_meta, graph_evidence="none"
+    )
+
+    assert shared_ctx == ["Alpha is a service."]
+    assert safe_meta["include_graph_facts_in_prompt"] is False
+    # Caller metadata must remain unmutated.
+    assert original_meta["include_graph_facts_in_prompt"] is True
+
+    evaluator = RagEvaluator(judge=RecordingJudge(), metrics=["faithfulness"])
+    prepared = evaluator._prepare_context_text(shared_ctx, safe_meta)
+    assert "[graph]" not in prepared
+    assert "Knowledge Graph Fact" not in prepared
+    assert "Beta" not in prepared
+
+    evaluator.evaluate(
+        example_input="What is Alpha?",
+        output="Alpha is a service.",
+        reference=None,
+        context=shared_ctx,
+        metadata=safe_meta,
+    )
+    assert len(seen_prompts) == 1
+    assert "(:Alpha)-[:DEPENDS_ON]->(:Beta)" not in seen_prompts[0]
+    assert "Knowledge Graph Fact" not in seen_prompts[0]
+    assert "DEPENDS_ON" not in seen_prompts[0]
+    assert "Beta" not in seen_prompts[0]
+
+
+def test_prepare_shared_eval_inputs_oracle_no_duplication() -> None:
+    """``graph_evidence='oracle'`` appends non-SupportingContext triples exactly once."""
+    from kalibrag import prepare_shared_eval_inputs
+    from kalibrag.evaluators.rag import RagEvaluator
+    from kalibrag.judges.dummy_judge import DummyJudgeBackend
+
+    original_meta = {
+        "graph_facts_retrieved": [
+            "(:Alpha)-[:DEPENDS_ON]->(:Beta)",
+            "(:Alpha)-[:FACT]->(:SupportingContext)",
+        ]
+    }
+    shared_ctx, safe_meta = prepare_shared_eval_inputs(
+        ["Alpha is a service."], original_meta, graph_evidence="oracle"
+    )
+
+    assert len(shared_ctx) == 2
+    assert "[graph] (:Alpha)-[:DEPENDS_ON]->(:Beta)" in shared_ctx[1]
+    assert all("SupportingContext" not in item for item in shared_ctx)
+    assert safe_meta["include_graph_facts_in_prompt"] is False
+    assert "include_graph_facts_in_prompt" not in original_meta
+
+    evaluator = RagEvaluator(judge=DummyJudgeBackend(), metrics=["faithfulness"])
+    prepared = evaluator._prepare_context_text(shared_ctx, safe_meta)
+    assert prepared.count("(:Alpha)-[:DEPENDS_ON]->(:Beta)") == 1
+    assert "SupportingContext" not in prepared
+
+
+def test_prepare_shared_eval_inputs_none_meta_and_invalid_mode() -> None:
+    """Handles ``metadata=None`` cleanly and rejects invalid ``graph_evidence`` values."""
+    from kalibrag import build_normalized_context, prepare_shared_eval_inputs
+
+    shared_ctx, safe_meta = prepare_shared_eval_inputs(["Passage 1"], metadata=None)
+    assert shared_ctx == ["Passage 1"]
+    assert safe_meta == {"include_graph_facts_in_prompt": False}
+
+    # build_normalized_context remains backwards-compatible and returns list[str].
+    plain_ctx = build_normalized_context(["Passage 1"], metadata=None)
+    assert plain_ctx == ["Passage 1"]
+
+    with pytest.raises(ValueError, match="Unsupported graph_evidence"):
+        prepare_shared_eval_inputs(["Passage 1"], graph_evidence="invalid")

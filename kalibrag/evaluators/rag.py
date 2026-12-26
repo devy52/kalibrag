@@ -5,7 +5,7 @@ Purpose:
 Inputs / Outputs:
     Takes query, generated output, optional reference, retrieved contexts, and metadata; returns metric scores.
 Architecture Fit:
-    Primary ``rag`` track evaluator and source of shared ``build_normalized_context`` utilities.
+    Primary ``rag`` track evaluator and source of shared ``build_normalized_context`` / ``prepare_shared_eval_inputs`` utilities.
 """
 
 from __future__ import annotations
@@ -453,6 +453,14 @@ def build_normalized_context(
 ) -> list[str]:
     """Construct a single normalized retrieval context shared identically across frameworks.
 
+    Note:
+        This helper returns only the normalized passage list. Standalone callers passing
+        raw ``metadata`` containing ``graph_facts_retrieved``, ``retrieved_subgraph``, or
+        ``retrieved_triples`` directly to ``RagEvaluator`` will still have graph facts
+        injected inside ``RagEvaluator._prepare_context_text()`` unless
+        ``metadata["include_graph_facts_in_prompt"] = False`` is set. Prefer
+        :func:`prepare_shared_eval_inputs` for standalone ``RagEvaluator`` calls.
+
     Args:
         context: Retrieved text passages in original retrieval order.
         metadata: Optional item metadata that may contain oracle or subgraph triples.
@@ -471,6 +479,40 @@ def build_normalized_context(
     if graph_evidence == "oracle":
         items.extend(_extract_filtered_graph_facts(metadata, mutate_metadata=False))
     return items
+
+
+def prepare_shared_eval_inputs(
+    context: Optional[list[str]],
+    metadata: Optional[dict[str, Any]] = None,
+    graph_evidence: str = "none",
+    max_passages: Optional[int] = 20,
+) -> tuple[list[str], dict[str, Any]]:
+    """Build normalized passages plus a guarded shallow metadata copy for ``RagEvaluator``.
+
+    Prevents ``RagEvaluator._prepare_context_text()`` from re-injecting graph facts
+    from ``metadata`` (in both ``"none"`` and ``"oracle"`` modes) without mutating the
+    caller's original metadata dictionary.
+
+    Args:
+        context: Retrieved text passages in original retrieval order.
+        metadata: Optional item metadata that may contain oracle or subgraph triples.
+        graph_evidence: Either ``"none"`` (text passages only, default) or ``"oracle"``
+            (append formatted non-``SupportingContext`` graph facts once).
+        max_passages: Optional cap on text passages before optional graph facts.
+
+    Returns:
+        Tuple ``(shared_context, guarded_metadata)`` where ``guarded_metadata`` is a
+        shallow copy with ``include_graph_facts_in_prompt`` set to ``False``.
+    """
+    shared_ctx = build_normalized_context(
+        context,
+        metadata=metadata,
+        graph_evidence=graph_evidence,
+        max_passages=max_passages,
+    )
+    safe_meta: dict[str, Any] = dict(metadata) if isinstance(metadata, dict) else {}
+    safe_meta["include_graph_facts_in_prompt"] = False
+    return shared_ctx, safe_meta
 
 
 def compute_normalized_context_sha256(passages: Sequence[str]) -> str:
