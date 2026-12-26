@@ -262,7 +262,8 @@ def evaluate(
     )
     runner = Runner(config)
     result = runner.run()
-    saved_run_id = RunStore(config.runs_dir).save(result, run_id=run_id) if save_run else None
+    effective_save_run = save_run or (run_id is not None)
+    saved_run_id = RunStore(config.runs_dir).save(result, run_id=run_id) if effective_save_run else None
     return EvaluationResult(result, examples, run_id=saved_run_id)
 
 
@@ -323,7 +324,8 @@ async def aevaluate(
     )
     runner = Runner(config)
     result = await runner.arun()
-    saved_run_id = RunStore(config.runs_dir).save(result, run_id=run_id) if save_run else None
+    effective_save_run = save_run or (run_id is not None)
+    saved_run_id = RunStore(config.runs_dir).save(result, run_id=run_id) if effective_save_run else None
     return EvaluationResult(result, examples, run_id=saved_run_id)
 
 

@@ -75,11 +75,15 @@ class Registry:
     @staticmethod
     def _import_dotted(ref: str) -> Type:
         module_path, class_name = ref.split(":", 1)
+        module_path = module_path.strip()
+        class_name = class_name.strip()
+        if not module_path or not class_name:
+            raise ValueError(f"Invalid dotted-path reference {ref!r}; expected 'module.submodule:ClassName'.")
         try:
             module = importlib.import_module(module_path)
         except ImportError as exc:
             raise ImportError(
-                f"Could not import module '{module_path}' referenced by '{ref}'. "
+                f"Could not import module '{module_path}' referenced by '{ref}': {exc}. "
                 "Dotted-path references must be importable from your project "
                 "(e.g. run kalibrag from your project root, or install it as a package)."
             ) from exc

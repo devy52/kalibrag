@@ -835,7 +835,12 @@ class LiteLLMJudge(BaseJudgeBackend):
             if "score" in payload and isinstance(payload["score"], (int, float)) and not isinstance(payload["score"], bool):
                 score = cls._validate_score(float(payload["score"]), source="JSON")
                 return score, payload
-            if isinstance(raw_claims, list) and len(raw_claims) == 0:
+            if (
+                "claims" in payload
+                and "score" not in payload
+                and isinstance(raw_claims, list)
+                and len(raw_claims) == 0
+            ):
                 return 0.0, payload
 
         # If JSON was truncated mid-stream at max_tokens, salvage completed claim objects.

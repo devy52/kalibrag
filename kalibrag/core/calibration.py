@@ -43,7 +43,7 @@ def _validate_binary_inputs(
         else:
             raise ValueError(
                 f"Expected binary integer label in {{0, 1}}, got {y!r} "
-                "(check argument order: y_true first, y_prob second)."
+                "(expected binary labels in {0, 1} and scores in [0.0, 1.0])."
             )
         if y_int not in (0, 1):
             raise ValueError(f"Expected binary label in {{0, 1}}, got {y!r}.")
@@ -271,15 +271,17 @@ class ConformalCalibrator:
         if self.class_conditional:
             pos_residuals = [1.0 - p for y, p in zip(y_list, p_list) if y == 1]
             neg_residuals = [p for y, p in zip(y_list, p_list) if y == 0]
+            # Absent calibration class has zero observations, so use conservative quantile 1.0
+            # (always include that class) to preserve finite-sample class-conditional coverage.
             self._q_pos = (
                 _finite_sample_quantile(pos_residuals, q_level)
                 if pos_residuals
-                else self._q_marginal
+                else 1.0
             )
             self._q_neg = (
                 _finite_sample_quantile(neg_residuals, q_level)
                 if neg_residuals
-                else self._q_marginal
+                else 1.0
             )
         else:
             self._q_pos = self._q_marginal
@@ -385,6 +387,8 @@ def ppi_confidence_interval(
         unlabeled_pred.append(pf)
 
     n_cal = len(cal_true)
+    if n_cal < 2:
+        raise ValueError(f"ppi_confidence_interval requires at least 2 calibration examples; got {n_cal}.")
     n_unlabeled = len(unlabeled_pred)
 
     unlabeled_mean = sum(unlabeled_pred) / n_unlabeled
@@ -396,16 +400,17 @@ def ppi_confidence_interval(
 
     # Sample variances of f(X_unlabeled) and rectifier residuals (f(X_cal) - Y_cal)
     var_f = sum((p - unlabeled_mean) ** 2 for p in unlabeled_pred) / max(n_unlabeled - 1, 1)
-    var_rect = sum((r - rectifier_bias) ** 2 for r in residuals) / max(n_cal - 1, 1)
+    var_rect = sum((r - rectifier_bias) ** 2 for r in residuals) / (n_cal - 1)
     se_ppi = math.sqrt((var_f / n_unlabeled) + (var_rect / n_cal))
 
     z_val = NormalDist().inv_cdf(1.0 - alpha / 2.0)
     ci_half_width = z_val * se_ppi
-    ci_low = max(0.0, ppi_estimate - ci_half_width)
-    ci_high = min(1.0, ppi_estimate + ci_half_width)
+    # Center CI on unclipped raw_ppi before clamping endpoints to [0, 1].
+    ci_low = max(0.0, raw_ppi - ci_half_width)
+    ci_high = min(1.0, raw_ppi + ci_half_width)
 
     classical_mean = sum(cal_true) / n_cal
-    var_classical = sum((y - classical_mean) ** 2 for y in cal_true) / max(n_cal - 1, 1)
+    var_classical = sum((y - classical_mean) ** 2 for y in cal_true) / (n_cal - 1)
     classical_half_width = z_val * math.sqrt(var_classical / n_cal)
 
     return {

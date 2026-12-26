@@ -222,9 +222,7 @@ class RetrievalEvaluator(BaseEvaluator):
                             (cid for cid in extracted if cid in relevant_set or cid in graded_scores),
                             extracted[0] if extracted else c,
                         )
-                    if chosen_id in seen_ids:
-                        ranked_ids.append(f"__dup__:{idx}:{chosen_id}")
-                    else:
+                    if chosen_id not in seen_ids:
                         seen_ids.add(chosen_id)
                         ranked_ids.append(chosen_id)
 

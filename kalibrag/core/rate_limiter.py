@@ -74,24 +74,28 @@ class _Bucket:
         base_time = max(now, self.last_refill)
         return (base_time + deficit / self.refill_rate) - now
 
-    def commit(self, amount: float, dispatch_time: float) -> None:
-        """Deduct `amount` at the actual wire `dispatch_time` so coupled buckets stay synced."""
+    def commit(self, amount: float, now: float, dispatch_time: float) -> None:
+        """Deduct `amount` relative to `now` without double-counting scheduled wait time."""
         req = _validate_non_negative_finite("amount", amount)
         if req == 0.0:
             return
-        self._refill(dispatch_time)
+        self._refill(now)
         if self.tokens >= req:
             self.tokens -= req
+            if dispatch_time > self.last_refill:
+                self.last_refill = dispatch_time
         else:
             deficit = req - self.tokens
+            base_time = max(now, self.last_refill)
+            scheduled_at = base_time + deficit / self.refill_rate
             self.tokens = 0.0
-            self.last_refill = max(dispatch_time, self.last_refill) + deficit / self.refill_rate
+            self.last_refill = max(dispatch_time, scheduled_at)
 
     def reserve(self, amount: float) -> float:
         """Reserve `amount` tokens and return required wait time in seconds (0.0 if immediate)."""
         now = self.clock()
         wait = self.peek_wait(amount, now)
-        self.commit(amount, now + wait)
+        self.commit(amount, now, now + wait)
         return wait
 
 
@@ -152,9 +156,9 @@ class TokenBucketRateLimiter:
             wait_sec = max(wait_rpm, wait_tpm)
             dispatch_time = now + wait_sec
             if self._rpm_bucket is not None:
-                self._rpm_bucket.commit(1.0, dispatch_time)
+                self._rpm_bucket.commit(1.0, now, dispatch_time)
             if self._tpm_bucket is not None:
-                self._tpm_bucket.commit(req_tokens, dispatch_time)
+                self._tpm_bucket.commit(req_tokens, now, dispatch_time)
             self.total_wait_seconds += wait_sec
             self.total_requests += 1
             return wait_sec

@@ -59,12 +59,12 @@ def _run_from_config(config_path: str, args: argparse.Namespace | None = None) -
         if args is not None:
             if getattr(args, "save_run", False) and getattr(args, "no_save_run", False):
                 raise ConfigError("Cannot pass both --save-run and --no-save-run.")
-            if getattr(args, "save_run", False) and getattr(args, "isolated", False):
-                raise ConfigError("Cannot pass both --save-run and --isolated.")
+            if getattr(args, "save_run", False) and (getattr(args, "isolated", False) or config.isolated):
+                raise ConfigError("Cannot pass --save-run when isolation is enabled.")
             if getattr(args, "run_id", None) and (
-                getattr(args, "no_save_run", False) or getattr(args, "isolated", False)
+                getattr(args, "no_save_run", False) or getattr(args, "isolated", False) or config.isolated
             ):
-                raise ConfigError("Cannot combine --run-id with --no-save-run or --isolated.")
+                raise ConfigError("Cannot combine --run-id with --no-save-run or isolated mode.")
             if getattr(args, "isolated", False):
                 config.isolated = True
                 config.cache = False
@@ -202,6 +202,27 @@ def cmd_assert(args: argparse.Namespace) -> int:
     return 0
 
 
+def _isolate_config_dir(cfg_path: str) -> str:
+    """Prepend `cfg_path`'s directory to `sys.path` and evict colliding cached modules."""
+    cfg_dir = os.path.dirname(os.path.abspath(cfg_path))
+    for mod_name, mod_obj in list(sys.modules.items()):
+        mod_file = getattr(mod_obj, "__file__", None)
+        if not mod_file:
+            continue
+        mod_dir = os.path.dirname(os.path.abspath(mod_file))
+        if mod_dir == cfg_dir:
+            continue
+        rel = mod_name.replace(".", os.sep)
+        if os.path.isfile(os.path.join(cfg_dir, f"{rel}.py")) or os.path.isfile(
+            os.path.join(cfg_dir, rel, "__init__.py")
+        ):
+            sys.modules.pop(mod_name, None)
+    if cfg_dir in sys.path:
+        sys.path.remove(cfg_dir)
+    sys.path.insert(0, cfg_dir)
+    return cfg_dir
+
+
 def _format_comparison_row(
     metric: str, agg_a: dict[str, float], agg_b: dict[str, float]
 ) -> str:
@@ -218,6 +239,8 @@ def cmd_compare(args: argparse.Namespace) -> int:
     if dataset_path and not args.config_a and not args.config_b:
         if getattr(args, "cache", False) and getattr(args, "no_cache", False):
             raise ConfigError("Cannot specify both --cache and --no-cache.")
+        if getattr(args, "cache", False) and getattr(args, "isolated", False):
+            raise ConfigError("Cannot specify both --cache and --isolated.")
         try:
             examples = load_dataset(dataset_path)
         except Exception as exc:
@@ -258,7 +281,16 @@ def cmd_compare(args: argparse.Namespace) -> int:
             "or --dataset for cross-framework comparison."
         )
 
+    dir_a = _isolate_config_dir(args.config_a)
     _, result_a = _run_from_config(args.config_a, args)
+    # Isolate local dotted-path modules (e.g. both configs defining my_adapter.py) between runs.
+    dir_b = os.path.dirname(os.path.abspath(args.config_b))
+    if dir_a != dir_b:
+        for mod_name, mod_obj in list(sys.modules.items()):
+            mod_file = getattr(mod_obj, "__file__", None)
+            if mod_file and os.path.dirname(os.path.abspath(mod_file)) == dir_a:
+                sys.modules.pop(mod_name, None)
+        _isolate_config_dir(args.config_b)
     _, result_b = _run_from_config(args.config_b, args)
     agg_a, agg_b = result_a.aggregate(), result_b.aggregate()
 
@@ -268,6 +300,14 @@ def cmd_compare(args: argparse.Namespace) -> int:
         print(_format_comparison_row(m, agg_a, agg_b))
 
     _compare_rows(result_a.per_example, result_b.per_example, args.regression_threshold)
+    err_a = result_a.error_gate_failure()
+    err_b = result_b.error_gate_failure()
+    if err_a or err_b:
+        if err_a:
+            print(f"Config A error gate failed: {err_a}")
+        if err_b:
+            print(f"Config B error gate failed: {err_b}")
+        return 3
     return 0
 
 
@@ -295,12 +335,22 @@ def cmd_validate(args: argparse.Namespace) -> int:
     config = _load_validated_config(args.config)
     try:
         examples = load_dataset(config.dataset)
-        registry.resolve_adapter(config.adapter)
+        adapter_cls = registry.resolve_adapter(config.adapter)
+        if config.adapter_config:
+            adapter_cls(**config.adapter_config)
+        elif config.adapter in ("callable", "http"):
+            adapter_cls()
         tracks = config.track if isinstance(config.track, list) else [config.track]
         resolved_classes = [
             (track_name, registry.resolve_evaluator(track_name))
             for track_name in tracks
         ]
+        if len(tracks) > 1 and isinstance(config.evaluator_config, dict) and config.evaluator_config:
+            unknown_ev_tracks = sorted(set(config.evaluator_config.keys()) - set(tracks))
+            if unknown_ev_tracks:
+                raise ConfigError(
+                    f"evaluator_config has unknown track key(s) {unknown_ev_tracks} for multi-track run {tracks}."
+                )
         validate_metrics_for_tracks(config.metrics, resolved_classes)
         registry.resolve_judge_backend(config.effective_backend)
         registry.resolve_reporter(config.reporter)

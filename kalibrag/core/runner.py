@@ -10,6 +10,7 @@ Architecture Fit:
 
 from __future__ import annotations
 
+import math
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -312,16 +313,31 @@ class Runner:
 
         cost: Optional[float] = None
         if "cost" in combined_metadata:
-            try:
-                cost = float(combined_metadata["cost"])
-            except (ValueError, TypeError):
-                cost = None
+            raw_cost = combined_metadata["cost"]
+            if not isinstance(raw_cost, bool) and raw_cost is not None:
+                try:
+                    c_val = float(raw_cost)
+                    if math.isfinite(c_val) and c_val >= 0.0:
+                        cost = c_val
+                except (ValueError, TypeError):
+                    cost = None
         elif (
             ("prompt_tokens" in combined_metadata or "completion_tokens" in combined_metadata)
             and "model" in combined_metadata
         ):
-            p_tok = int(combined_metadata.get("prompt_tokens", 0))
-            c_tok = int(combined_metadata.get("completion_tokens", 0))
+            def _safe_tok(val: Any) -> int:
+                if val is None or isinstance(val, bool):
+                    return 0
+                try:
+                    f = float(val)
+                except (TypeError, ValueError):
+                    return 0
+                if not math.isfinite(f) or f < 0.0:
+                    return 0
+                return int(f)
+
+            p_tok = _safe_tok(combined_metadata.get("prompt_tokens"))
+            c_tok = _safe_tok(combined_metadata.get("completion_tokens"))
             model_name = str(combined_metadata["model"])
             if p_tok > 0 or c_tok > 0:
                 try:
@@ -509,7 +525,15 @@ class Runner:
                     row["metadata"]["judge_usage"] = judge_usage
                 return row
 
-        rows = list(await asyncio.gather(*(process_one_async(ex) for ex in examples)))
+        tasks = [asyncio.create_task(process_one_async(ex)) for ex in examples]
+        try:
+            rows = list(await asyncio.gather(*tasks))
+        except BaseException:
+            for t in tasks:
+                if not t.done():
+                    t.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            raise
 
         return self._build_eval_result(judge, rows)
 

@@ -23,6 +23,7 @@ import math
 from typing import Any, Optional
 
 from kalibrag.contracts.judge_backend import BaseJudgeBackend
+from kalibrag.core.context import normalize_context
 from kalibrag.evaluators.graph import GraphEvaluator
 from kalibrag.evaluators.rag import RagEvaluator
 
@@ -139,14 +140,18 @@ def _check_rag_quality_scores(
     min_relevancy: float,
 ) -> dict[str, float]:
     failures: list[str] = []
-    if "faithfulness" in metrics:
-        faith = float(scores.get("faithfulness", 0.0))
-        if _below(faith, min_faithfulness):
-            failures.append(f"faithfulness {faith:.4f} < {min_faithfulness:.4f}")
-    if "answer_relevancy" in metrics:
-        relevancy = float(scores.get("answer_relevancy", 0.0))
-        if _below(relevancy, min_relevancy):
-            failures.append(f"answer_relevancy {relevancy:.4f} < {min_relevancy:.4f}")
+    metric_set = set(metrics)
+    if not ({"faithfulness", "answer_relevancy"} & metric_set):
+        failures.append("neither faithfulness nor answer_relevancy requested in metrics")
+    else:
+        if "faithfulness" in metric_set:
+            faith = float(scores.get("faithfulness", 0.0))
+            if _below(faith, min_faithfulness):
+                failures.append(f"faithfulness {faith:.4f} < {min_faithfulness:.4f}")
+        if "answer_relevancy" in metric_set:
+            relevancy = float(scores.get("answer_relevancy", 0.0))
+            if _below(relevancy, min_relevancy):
+                failures.append(f"answer_relevancy {relevancy:.4f} < {min_relevancy:.4f}")
 
     if failures:
         diag = meta.get("rag_diagnostics") or {}
@@ -194,16 +199,20 @@ def assert_faithful(
     context: list[str],
     threshold: float = 0.9,
     judge: Optional[BaseJudgeBackend] = None,
+    metadata: Optional[dict[str, Any]] = None,
     **eval_kwargs: Any,
 ) -> dict[str, float]:
     """Assert that a RAG answer achieves faithfulness >= ``threshold`` against ``context``."""
     evaluator = _build_faithful_evaluator(judge, eval_kwargs)
-    meta: dict[str, Any] = {}
+    norm_ctx, ctx_meta = normalize_context(context)
+    meta: dict[str, Any] = dict(metadata or {})
+    if any(ctx_meta):
+        meta.setdefault("context_metadata", ctx_meta)
     scores = evaluator.evaluate(
         example_input=question,
         output=answer,
         reference=None,
-        context=context,
+        context=norm_ctx,
         metadata=meta,
     )
     return _check_faithful_scores(scores, meta, threshold)
@@ -215,16 +224,20 @@ async def aassert_faithful(
     context: list[str],
     threshold: float = 0.9,
     judge: Optional[BaseJudgeBackend] = None,
+    metadata: Optional[dict[str, Any]] = None,
     **eval_kwargs: Any,
 ) -> dict[str, float]:
     """Asynchronously assert that a RAG answer achieves faithfulness >= ``threshold``."""
     evaluator = _build_faithful_evaluator(judge, eval_kwargs)
-    meta: dict[str, Any] = {}
+    norm_ctx, ctx_meta = normalize_context(context)
+    meta: dict[str, Any] = dict(metadata or {})
+    if any(ctx_meta):
+        meta.setdefault("context_metadata", ctx_meta)
     scores = await evaluator.aevaluate(
         example_input=question,
         output=answer,
         reference=None,
-        context=context,
+        context=norm_ctx,
         metadata=meta,
     )
     return _check_faithful_scores(scores, meta, threshold)
@@ -238,16 +251,20 @@ def assert_rag_quality(
     min_faithfulness: float = 0.9,
     min_relevancy: float = 0.7,
     judge: Optional[BaseJudgeBackend] = None,
+    metadata: Optional[dict[str, Any]] = None,
     **eval_kwargs: Any,
 ) -> dict[str, float]:
     """Assert multi-dimensional RAG quality (``faithfulness`` and ``answer_relevancy``)."""
     evaluator, metrics = _build_rag_quality_evaluator(judge, eval_kwargs)
-    meta: dict[str, Any] = {}
+    norm_ctx, ctx_meta = normalize_context(context)
+    meta: dict[str, Any] = dict(metadata or {})
+    if any(ctx_meta):
+        meta.setdefault("context_metadata", ctx_meta)
     scores = evaluator.evaluate(
         example_input=question,
         output=answer,
         reference=reference,
-        context=context,
+        context=norm_ctx,
         metadata=meta,
     )
     return _check_rag_quality_scores(scores, meta, metrics, min_faithfulness, min_relevancy)
@@ -261,16 +278,20 @@ async def aassert_rag_quality(
     min_faithfulness: float = 0.9,
     min_relevancy: float = 0.7,
     judge: Optional[BaseJudgeBackend] = None,
+    metadata: Optional[dict[str, Any]] = None,
     **eval_kwargs: Any,
 ) -> dict[str, float]:
     """Asynchronously assert multi-dimensional RAG quality (``faithfulness`` and ``answer_relevancy``)."""
     evaluator, metrics = _build_rag_quality_evaluator(judge, eval_kwargs)
-    meta: dict[str, Any] = {}
+    norm_ctx, ctx_meta = normalize_context(context)
+    meta: dict[str, Any] = dict(metadata or {})
+    if any(ctx_meta):
+        meta.setdefault("context_metadata", ctx_meta)
     scores = await evaluator.aevaluate(
         example_input=question,
         output=answer,
         reference=reference,
-        context=context,
+        context=norm_ctx,
         metadata=meta,
     )
     return _check_rag_quality_scores(scores, meta, metrics, min_faithfulness, min_relevancy)

@@ -10,6 +10,7 @@ Architecture Fit:
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 # Metrics where an INCREASE is the regression, not a decrease.
@@ -17,6 +18,7 @@ from typing import Any
 _HIGHER_IS_WORSE_RELATIVE = {"latency_ms", "cost"}
 _HIGHER_IS_WORSE_UNIT = {"hallucination_rate", "contradiction_rate", "ungrounded_rate", "example_error"}
 _HIGHER_IS_WORSE_METRICS = _HIGHER_IS_WORSE_RELATIVE | _HIGHER_IS_WORSE_UNIT
+_NEUTRAL_METRICS = {"abstained"}
 
 
 def _bare_metric(metric: str) -> str:
@@ -54,7 +56,10 @@ def detect_regressions(
     after/delta, most severe first.
     """
     def _key(row: dict[str, Any]) -> Any:
-        return row.get("id") or row["input"]
+        raw_id = row.get("id")
+        if raw_id is not None and raw_id != "":
+            return raw_id
+        return row["input"]
 
     def index(rows: list[dict[str, Any]]) -> dict[Any, dict[str, Any]]:
         indexed = {}
@@ -84,6 +89,22 @@ def detect_regressions(
                 continue
 
             bare = _bare_metric(metric)
+            if bare in _NEUTRAL_METRICS:
+                continue
+            if isinstance(before, bool) or isinstance(after, bool):
+                continue
+            if math.isfinite(float(before)) and not math.isfinite(float(after)):
+                regressions.append(
+                    {
+                        "id": row_a.get("id"),
+                        "input": row_a["input"],
+                        "metric": metric,
+                        "before": before,
+                        "after": after,
+                        "delta": float("nan"),
+                    }
+                )
+                continue
             if bare in _HIGHER_IS_WORSE_RELATIVE:
                 if before <= 0:
                     continue  # can't compute a meaningful percentage against a ~0 baseline
@@ -106,6 +127,7 @@ def detect_regressions(
             if is_regression:
                 regressions.append(
                     {
+                        "id": row_a.get("id"),
                         "input": row_a["input"],
                         "metric": metric,
                         "before": before,
@@ -117,11 +139,14 @@ def detect_regressions(
     def _severity(r: dict[str, Any]) -> tuple[int, float]:
         # Tier 0: unit-scale quality/error metrics sorted ahead of raw relative metrics
         # (latency_ms, cost) so latency noise never hides quality drops past display limits.
+        delta = r["delta"]
+        if isinstance(delta, (int, float)) and not math.isfinite(float(delta)):
+            return (0, float("-inf"))
         bare = _bare_metric(r["metric"])
         if bare in _HIGHER_IS_WORSE_RELATIVE:
-            rel = ((r["after"] - r["before"]) / r["before"]) if r["before"] > 0 else r["delta"]
+            rel = ((r["after"] - r["before"]) / r["before"]) if r["before"] > 0 else delta
             return (1, -rel)
-        unit_severity = -r["delta"] if bare in _HIGHER_IS_WORSE_UNIT else r["delta"]
+        unit_severity = -delta if bare in _HIGHER_IS_WORSE_UNIT else delta
         return (0, unit_severity)
 
     regressions.sort(key=_severity)

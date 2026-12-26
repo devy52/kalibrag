@@ -789,6 +789,11 @@ class GraphEvaluator(BaseEvaluator):
                         community_context=member_text,
                         summary=summary,
                     )
+                elif not context:
+                    community_prompt = _COMMUNITY_COHERENCE_PROMPT.format(
+                        community_context="(no member context)",
+                        summary=summary,
+                    )
 
         return scores, community_prompt, coverage_prompt
 

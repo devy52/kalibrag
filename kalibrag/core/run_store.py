@@ -18,34 +18,23 @@ from pathlib import Path
 from typing import Any, Optional
 
 from kalibrag.core.runner import EvalResult
-from kalibrag.judges.litellm_judge import DEFAULT_MAX_TOKENS, _SENSITIVE_FINGERPRINT_KEYS
+from kalibrag.judges.litellm_judge import (
+    DEFAULT_MAX_TOKENS,
+    _is_sensitive_config_key,
+    _redact_secret_value,
+)
 
 _SAFE_RUN_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
-_SENSITIVE_KEY_SUBSTRINGS = ("key", "secret", "token", "password", "auth", "header")
-_NON_SECRET_ALLOWED_KEYS = frozenset({"max_tokens", "max_completion_tokens", "tokens_per_minute"})
 
 
 def _is_sensitive_key(key: str) -> bool:
-    """Return True if a config key likely holds a credential, token, or auth header."""
-    lower = key.strip().lower()
-    if lower in _NON_SECRET_ALLOWED_KEYS:
-        return False
-    if lower in _SENSITIVE_FINGERPRINT_KEYS:
-        return True
-    return any(sub in lower for sub in _SENSITIVE_KEY_SUBSTRINGS)
+    """Return True if a config key likely holds a credential, token, cookie, or auth header."""
+    return _is_sensitive_config_key(key)
 
 
 def _redact_value(value: Any) -> Any:
-    """Recursively drop sensitive dict keys from nested config structures."""
-    if isinstance(value, dict):
-        return {
-            str(k): _redact_value(v)
-            for k, v in value.items()
-            if not _is_sensitive_key(str(k))
-        }
-    if isinstance(value, list):
-        return [_redact_value(item) for item in value]
-    return value
+    """Recursively drop sensitive dict keys and scrub URL userinfo / private keys."""
+    return _redact_secret_value(value)
 
 
 def _build_redacted_judge_config(result: EvalResult) -> dict[str, Any]:

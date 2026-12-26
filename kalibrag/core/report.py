@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from datetime import datetime, timezone
 from html import escape
@@ -30,6 +31,7 @@ PASS_THRESHOLD = 0.7  # used for pass/fail color coding and markers in html and 
 # Metrics that aren't 0.0-1.0 quality scores — raw measurements that need
 # different formatting and no pass/fail coloring against PASS_THRESHOLD.
 _RAW_VALUE_METRICS = {"latency_ms", "cost"}
+_NEUTRAL_INDICATOR_METRICS = {"abstained"}
 # Unit-scale error-rate metrics where 0.0 is ideal and high values are failures.
 _HIGHER_IS_WORSE_UNIT_METRICS = {
     "hallucination_rate",
@@ -45,7 +47,7 @@ def _bare_metric(name: str) -> str:
 
 def _is_passing_score(name: str, score: float) -> Optional[bool]:
     bare = _bare_metric(name)
-    if bare in _RAW_VALUE_METRICS:
+    if bare in _RAW_VALUE_METRICS or bare in _NEUTRAL_INDICATOR_METRICS:
         return None
     if bare in _HIGHER_IS_WORSE_UNIT_METRICS:
         return score <= _HIGHER_IS_WORSE_PASS_MAX
@@ -71,7 +73,7 @@ def _evaluate_threshold_summary(
     }
     bounds = [f"{label} {value}" for label, value in labels.items() if value is not None]
     if rule.max_failure_rate is not None and rule.failure_below is not None:
-        bounds.append(f"fail<{rule.failure_below:g} ≤ {rule.max_failure_rate:.0%}")
+        bounds.append(f"fail<{rule.failure_below:g} ≤ {rule.max_failure_rate * 100:g}%")
     failures = threshold_failures(rule, values, len(values) if row_count is None else row_count)
     return "; ".join(bounds), not failures
 
@@ -81,6 +83,8 @@ def _threshold_summaries(
 ) -> dict[str, tuple[str, bool]]:
     decisions: dict[str, tuple[str, bool]] = {}
     for rule in info.get("thresholds", []):
+        if hasattr(rule, "model_dump"):
+            rule = rule.model_dump()
         if not isinstance(rule, dict) or "metric" not in rule:
             continue
         name = rule["metric"]
@@ -108,7 +112,14 @@ def _extract_recovered_proof_info(row: dict[str, Any]) -> Optional[int]:
         if isinstance(key, str) and key.endswith(".faithfulness_proof"):
             candidates.append(value)
     for proof in candidates:
-        if not isinstance(proof, dict) or not proof.get("salvaged_from_truncated_json"):
+        if not isinstance(proof, dict):
+            continue
+        is_salvaged = bool(proof.get("salvaged_from_truncated_json"))
+        if not is_salvaged and isinstance(proof.get("ensemble"), dict):
+            members = proof["ensemble"].get("member_proofs")
+            if isinstance(members, list):
+                is_salvaged = any(isinstance(m, dict) and m.get("salvaged_from_truncated_json") for m in members)
+        if not is_salvaged:
             continue
         claims = proof.get("claims")
         if isinstance(claims, list):
@@ -251,11 +262,10 @@ def _evaluate_expected_points(row: dict[str, Any]) -> Optional[list[dict[str, An
                     if (
                         claim_id is not None
                         and claim_text is not None
-                        and matched_text
                         and claim_text.lower() != matched_text.lower()
                     ):
                         proof_status_override = "claim_text_mismatch"
-                        claim_text = f"{claim_text} (proof: {matched_text})"
+                        claim_text = f"{claim_text} (proof: {matched_text})" if matched_text else claim_text
                     else:
                         if claim_text is None and matched_text:
                             claim_text = matched_text
@@ -272,6 +282,9 @@ def _evaluate_expected_points(row: dict[str, Any]) -> Optional[list[dict[str, An
                             verdict = proof_verdict
                             if verdict not in valid_verdicts:
                                 proof_status_override = "invalid_verdict"
+
+            if proof_status_override is None and explicit_verdict and explicit_verdict not in valid_verdicts:
+                proof_status_override = "invalid_verdict"
 
             if proof_status_override is None and in_answer and excerpt is not None:
                 if not _excerpt_in_answer(excerpt, answer_text):
@@ -341,8 +354,12 @@ def _format_recovered_breakdown(results: list[dict[str, Any]]) -> str:
         if not is_rec:
             continue
         scores = row.get("scores")
-        val = scores.get("faithfulness") if isinstance(scores, dict) else None
-        if isinstance(val, (int, float)) and not isinstance(val, bool):
+        val = (
+            scores.get("faithfulness", scores.get("rag.faithfulness"))
+            if isinstance(scores, dict)
+            else None
+        )
+        if isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(float(val)):
             if float(val) >= PASS_THRESHOLD:
                 passed += 1
             else:
@@ -623,7 +640,9 @@ class MarkdownReporter(BaseReporter):
         lines.append(f"- **Judge backend:** `{judge_backend}` (model: `{judge_model}`)")
         error_count = sum(1 for r in results if r.get("error"))
         if error_count:
-            lines.append(f"- **Errors:** {error_count} / {n}")
+            error_gate = run_info.get("error_gate_failure")
+            suffix = f" — ❌ Gate failed: {error_gate}" if error_gate else ""
+            lines.append(f"- **Errors:** {error_count} / {n}{suffix}")
         recovered_count = sum(1 for r in results if _extract_recovered_proof_info(r) is not None)
         if recovered_count:
             breakdown = _format_recovered_breakdown(results)
@@ -881,6 +900,7 @@ def build_run_info(config: "EvalConfig", result: "EvalResult") -> dict[str, Any]
         "cache_stats": result.cache_stats,
         "error_count": result.error_count,
         "error_rate": result.error_rate,
+        "error_gate_failure": result.error_gate_failure(),
         "judge_usage": result.judge_usage,
     }
     if config.effective_models:

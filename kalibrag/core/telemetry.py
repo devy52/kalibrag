@@ -149,8 +149,6 @@ def format_openinference_span(
 
     if error_msg:
         resolved_passed = False
-    elif isinstance(passed_flag, bool):
-        resolved_passed = passed_flag
     elif thresholds is not None:
         threshold_list = list(thresholds)
         if threshold_list:
@@ -158,11 +156,16 @@ def format_openinference_span(
                 scores, threshold_list
             )
             row_diagnostics = evaluate_row_diagnostics(scores, threshold_list)
+        elif isinstance(passed_flag, bool):
+            resolved_passed = passed_flag
         else:
             resolved_passed = None
-    elif faith_score is not None:
+    elif isinstance(passed_flag, bool):
+        resolved_passed = passed_flag
+    elif faith_score is not None and not isinstance(faith_score, bool):
         try:
-            resolved_passed = float(faith_score) >= 0.5
+            fv = float(faith_score)
+            resolved_passed = (fv >= 0.5) if math.isfinite(fv) else None
         except (TypeError, ValueError):
             resolved_passed = None
     else:
@@ -256,6 +259,15 @@ def export_openinference_jsonl(
     dest = Path(output_path)
     dest.parent.mkdir(parents=True, exist_ok=True)
 
+    def _sanitize_json(obj: Any) -> Any:
+        if isinstance(obj, float):
+            return obj if math.isfinite(obj) else None
+        if isinstance(obj, dict):
+            return {k: _sanitize_json(v) for k, v in obj.items()}
+        if isinstance(obj, (list, tuple)):
+            return [_sanitize_json(v) for v in obj]
+        return obj
+
     with dest.open("w", encoding="utf-8") as fh:
         for idx, row in enumerate(rows):
             span = format_openinference_span(
@@ -266,6 +278,6 @@ def export_openinference_jsonl(
                 run_passed=run_passed,
                 run_threshold_failures=run_threshold_failures,
             )
-            fh.write(json.dumps(span, default=str) + "\n")
+            fh.write(json.dumps(_sanitize_json(span), default=str, allow_nan=False) + "\n")
 
     return dest

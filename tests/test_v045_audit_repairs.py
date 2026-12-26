@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -36,6 +37,7 @@ def test_w1_python_callable_unpacks_tuple_returns() -> None:
     res3 = PythonCallableAdapter(run_3tuple).run("Q?")
     assert res3.output == "Answer"
     assert res3.context == ["Chunk 1"]
+    assert res3.metadata is not None
     assert res3.metadata["source"] == "rag"
     assert res3.metadata["context_metadata"] == [{"id": "c1"}]
 
@@ -239,11 +241,15 @@ def test_w2_rate_limiter_coupled_rpm_tpm_no_double_burst() -> None:
         clock=lambda: now[0],
         sleep_fn=lambda s: None,
     )
-    fire_times = [now[0] + limiter.acquire(200 if i == 0 else 1) for i in range(10)]
+    batch1 = [now[0] + limiter.acquire(200 if i == 0 else 1) for i in range(10)]
     now[0] = 66.0
-    fire_times += [now[0] + limiter.acquire(1) for _ in range(10)]
-    in_window = [t for t in fire_times if 60.0 <= t < 120.0]
-    assert len(in_window) <= 10
+    batch2 = [now[0] + limiter.acquire(1) for _ in range(10)]
+    assert batch1[0] == pytest.approx(60.0)
+    assert batch1[-1] == pytest.approx(65.4)
+    # After exhausting the 10-RPM burst at 65.4s, batch2 must stay paced at 6s/req with no double burst.
+    assert batch2[0] == pytest.approx(71.4)
+    assert all((batch2[i + 1] - batch2[i]) >= 5.99 for i in range(len(batch2) - 1))
+    assert len([t for t in batch1 + batch2 if 66.0 <= t < 120.0]) <= 10
 
 
 def test_w2_cache_fingerprint_scrubs_secrets_and_corrupt_proof_is_miss(tmp_path) -> None:
@@ -330,7 +336,7 @@ def test_w2_ensemble_empty_models_salvage_and_duplicate_pairs() -> None:
             return self._score
 
         def score_with_proof(self, prompt: str):
-            p = {"claims": [{"claim": "A.", "verdict": "SUPPORTED"}]}
+            p: dict[str, Any] = {"claims": [{"claim": "A.", "verdict": "SUPPORTED"}]}
             if self._salvaged:
                 p["salvaged_from_truncated_json"] = True
             return self._score, p
@@ -480,3 +486,260 @@ def test_w3_refusal_graph_edges_cypher_text_sim_and_baseline_prefix() -> None:
         client_factory=lambda: object(),
     )
     assert llm._build_request_kwargs("p", schema=None)["model"] == "accounts/fireworks/models/deepseek-v4p1-flash"
+
+
+# ---------------------------------------------------------------------------
+# Wave 4 — Calibration, stats, runner, telemetry, RunStore, reports, CLI, pytest
+# ---------------------------------------------------------------------------
+
+
+def test_w4_calibration_and_stats_edge_cases() -> None:
+    from kalibrag.core.calibration import ConformalCalibrator, ppi_confidence_interval
+    from kalibrag.core.stats import failure_rate, pearson_r, percentile
+
+    res = ppi_confidence_interval([1, 1, 1, 1, 0], [0.5] * 5, [0.9] * 100, alpha=0.05)
+    assert res["ci_low"] == pytest.approx(0.808007, abs=1e-5)
+    with pytest.raises(ValueError, match="at least 2"):
+        ppi_confidence_interval([1], [0.5], [0.5, 0.5, 0.5])
+
+    cal = ConformalCalibrator(alpha=0.1, class_conditional=True).fit([0.99] * 20, [1] * 20)
+    assert cal.evaluate_coverage([0.1, 0.2], [0, 0])["empirical_coverage"] == 1.0
+
+    assert pearson_r([0.7, 0.7, 0.7], [0.1, 0.1, 0.1]) is None
+    assert pearson_r([1e80, -1e80], [1e80, -1e80]) == 1.0
+    assert pearson_r([1e160, -1e160], [-1e160, 1e160]) == -1.0
+
+    with pytest.raises(ValueError):
+        percentile([10.0, 20.0, 30.0], -60)
+    with pytest.raises(ValueError):
+        percentile([10.0], 999)
+    with pytest.raises(ValueError):
+        failure_rate([float("nan")], 0.5)
+
+
+def test_w4_runner_telemetry_runstore_and_async_cancel(tmp_path) -> None:
+    import asyncio
+    from kalibrag import EvalConfig, ThresholdConfig
+    from kalibrag.contracts.adapter import BaseAdapter
+    from kalibrag.core.registry import registry
+    from kalibrag.core.run_store import RunStore
+    from kalibrag.core.runner import EvalResult, Runner
+    from kalibrag.core.telemetry import format_openinference_span
+
+    res_tok = evaluate(
+        [{"input": "2+2?", "output": "4", "reference": "4", "model": "gpt-4o-mini", "prompt_tokens": None}],
+        track="text_similarity",
+        metrics=["exact_match"],
+    )
+    assert res_tok.passed is True
+    assert res_tok.per_example[0].get("error") is None
+
+    res_cost = evaluate(
+        [
+            {"input": "Q1", "output": "4", "reference": "4", "cost": float("nan")},
+            {"input": "Q2", "output": "4", "reference": "4", "cost": True},
+        ],
+        track="text_similarity",
+        metrics=["exact_match"],
+    )
+    assert res_cost.scores.get("cost") is None
+
+    span_path = tmp_path / "spans.jsonl"
+    evaluate(
+        [{"input": "Q", "output": "wrong", "reference": "4", "eval_passed": True, "cost": float("nan")}],
+        track="text_similarity",
+        metrics=["exact_match"],
+        thresholds=[ThresholdConfig(metric="exact_match", worst_case_min=0.9)],
+        telemetry_output=str(span_path),
+    )
+    raw = span_path.read_text(encoding="utf-8").strip()
+    assert "NaN" not in raw
+    span = json.loads(raw)
+    assert span["attributes"]["eval.passed"] is False
+    assert format_openinference_span({"scores": {"faithfulness": True}})["attributes"].get("eval.passed") is None
+    assert format_openinference_span({"scores": {"faithfulness": float("inf")}})["attributes"].get("eval.passed") is None
+
+    cfg = EvalConfig(
+        track="rag",
+        dataset="d.jsonl",
+        adapter="static",
+        judge_config={
+            "vertex_credentials": '{"private_key":"SUPER_SECRET"}',
+            "api_base": "https://u:PROXY_PASS@host/v1",
+        },
+    )
+    store = RunStore(str(tmp_path / "runs"))
+    saved = store.load(store.save(EvalResult(cfg, [])))["judge_config"]
+    assert "SUPER_SECRET" not in str(saved)
+    assert "PROXY_PASS" not in str(saved)
+
+    side_effects: list[str] = []
+
+    class _FailFirstSlowRest(BaseAdapter):
+        async def arun(self, example_input: str, metadata=None) -> str:
+            if example_input == "q0":
+                raise RuntimeError("boom on q0")
+            await asyncio.sleep(0.05)
+            side_effects.append(example_input)
+            return example_input
+
+        def run(self, example_input: str, metadata=None) -> str:
+            raise NotImplementedError
+
+    registry.register_adapter("repro:W4FailFirst", _FailFirstSlowRest)
+
+    async def _run_cancel():
+        rcfg = EvalConfig(
+            track="text_similarity",
+            dataset=[{"input": f"q{i}", "reference": f"q{i}"} for i in range(4)],
+            adapter="repro:W4FailFirst",
+            metrics=["exact_match"],
+            max_concurrency=4,
+            on_error="raise",
+            cache=False,
+        )
+        with pytest.raises(RuntimeError, match="boom on q0"):
+            await Runner(rcfg).arun()
+        await asyncio.sleep(0.08)
+
+    asyncio.run(_run_cancel())
+    assert side_effects == []
+
+
+def test_w4_report_regressions_cli_sdk_and_pytest_plugin(tmp_path, capsys) -> None:
+    import argparse
+    from kalibrag import DummyJudgeBackend, assert_rag_quality
+    from kalibrag.cli import ConfigError, cmd_compare, cmd_run, cmd_validate
+    from kalibrag.core.regression import detect_regressions
+    from kalibrag.core.report import (
+        _evaluate_expected_points,
+        _format_recovered_breakdown,
+        _is_passing_score,
+    )
+
+    assert _is_passing_score("abstained", 0.0) is None
+    assert (
+        _format_recovered_breakdown(
+            [
+                {
+                    "input": "Q",
+                    "output": "A",
+                    "scores": {"rag.faithfulness": 1.0},
+                    "metadata": {
+                        "faithfulness_proof": {
+                            "claims": [{"claim": "C", "verdict": "SUPPORTED"}],
+                            "salvaged_from_truncated_json": True,
+                        }
+                    },
+                }
+            ]
+        )
+        == "pass: 1, fail: 0"
+    )
+    ep = _evaluate_expected_points(
+        {
+            "input": "Q",
+            "output": "Returns 30 days. Cash.",
+            "scores": {"faithfulness": 1.0},
+            "metadata": {
+                "expected_points": ["rw", "rm"],
+                "expected_point_checks": {
+                    "rw": {"excerpt": "Returns 30 days.", "claim_id": "1", "claim": "Returns 30 days."},
+                    "rm": {"excerpt": "Cash.", "claim": None, "verdict": "TYPO"},
+                },
+                "faithfulness_proof": {"claims": [{"claim_id": "1", "claim": "", "verdict": "SUPPORTED"}]},
+            },
+        }
+    )
+    assert [(r["point"], r["status"]) for r in (ep or [])] == [
+        ("rw", "claim_text_mismatch"),
+        ("rm", "invalid_verdict"),
+    ]
+
+    reg_id0 = detect_regressions(
+        [{"id": 0, "input": "v1", "scores": {"f1": 1.0}}],
+        [{"id": 0, "input": "v2", "scores": {"f1": 0.0}}],
+    )
+    assert len(reg_id0) == 1 and reg_id0[0]["id"] == 0
+    assert len(
+        detect_regressions(
+            [{"id": "a", "input": "Q", "scores": {"f1": 0.9}}],
+            [{"id": "a", "input": "Q", "scores": {"f1": float("nan")}}],
+        )
+    ) == 1
+    assert detect_regressions(
+        [{"id": "g1", "input": "Q", "scores": {"abstained": 1.0}}],
+        [{"id": "g1", "input": "Q", "scores": {"abstained": 0.0}}],
+    ) == []
+
+    # SDK run_id implies save_run=True
+    sdk_res = evaluate(
+        [{"input": "Q", "output": "A", "reference": "A"}],
+        track="text_similarity",
+        run_id="sdk-auto-save",
+        runs_dir=str(tmp_path / "sdk_runs"),
+    )
+    assert sdk_res.run_id == "sdk-auto-save"
+
+    # CLI --save-run conflicts with YAML isolated: true
+    d_jsonl = tmp_path / "d.jsonl"
+    d_jsonl.write_text('{"input":"Q","output":"A","reference":"A"}\n', encoding="utf-8")
+    iso_cfg = tmp_path / "iso.yaml"
+    iso_cfg.write_text(
+        f"track: text_similarity\ndataset: {d_jsonl}\nadapter: static\nisolated: true\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigError):
+        cmd_run(
+            argparse.Namespace(
+                config=str(iso_cfg), save_run=True, no_save_run=False, run_id=None,
+                isolated=False, no_cache=False, concurrency=None, faithfulness_mode=None,
+                hallucination_penalty=None, rpm=None, tpm=None, use_async=False,
+            )
+        )
+
+    # Two-config compare isolates local my_adapter.py per directory
+    for name, ans in (("dir_a", "Answer A"), ("dir_b", "Answer B")):
+        d = tmp_path / name
+        d.mkdir()
+        (d / "data.jsonl").write_text(json.dumps({"input": "Q", "reference": "Answer B"}) + "\n", encoding="utf-8")
+        (d / "my_adapter.py").write_text(
+            "from kalibrag.contracts.adapter import BaseAdapter\n"
+            f"class MyAdapter(BaseAdapter):\n    def run(self, x, metadata=None): return {ans!r}\n",
+            encoding="utf-8",
+        )
+        (d / "config.yaml").write_text(
+            "track: text_similarity\ndataset: data.jsonl\nadapter: my_adapter:MyAdapter\ncache: false\n",
+            encoding="utf-8",
+        )
+    rc = cmd_compare(
+        argparse.Namespace(
+            dataset=None,
+            config_a=str(tmp_path / "dir_a" / "config.yaml"),
+            config_b=str(tmp_path / "dir_b" / "config.yaml"),
+            regression_threshold=0.1,
+        )
+    )
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "+1.000" in out
+
+    # validate rejects broken adapter_config and unknown multi-track evaluator_config key
+    bad_cfg = tmp_path / "bad.yaml"
+    bad_cfg.write_text(
+        f"track: [rag, retrieval]\ndataset: {d_jsonl}\nadapter: callable\n"
+        "adapter_config:\n  fn: nonexistent_pkg:fn\n"
+        "evaluator_config:\n  rga:\n    extraction_mode: decoupled\njudge_backend: dummy\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigError):
+        cmd_validate(argparse.Namespace(config=str(bad_cfg)))
+
+    # pytest plugin fails closed when neither faithfulness nor answer_relevancy is requested
+    with pytest.raises(AssertionError, match="requested in metrics"):
+        assert_rag_quality(
+            "Q", "Hallucinated", [],
+            min_faithfulness=0.99, min_relevancy=0.99,
+            judge=DummyJudgeBackend(),
+            metrics=["context_precision"],
+        )
