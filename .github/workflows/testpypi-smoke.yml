@@ -50,6 +50,10 @@ jobs:
           "$VENV_PY" -c "import os, kalibrag; assert kalibrag.__version__ == os.environ['TESTPYPI_VERSION']; print('imported:', kalibrag.__version__)"
           "$VENV_CLI" --version
           "$VENV_CLI" --help >/dev/null
+          "$VENV_CLI" demo
+          "$VENV_CLI" demo --dir "$WORK_DIR/demo-out"
+          test -f "$WORK_DIR/demo-out/report.md"
+          "$VENV_CLI" assert --config "$WORK_DIR/demo-out/config.yaml" --isolated
 
           cat > "$WORK_DIR/data.jsonl" <<'EOF'
           {"input": "What is 2+2?", "output": "4", "reference": "4"}

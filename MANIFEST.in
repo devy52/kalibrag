@@ -15,5 +15,8 @@ include examples/fireworks_eval.py
 include examples/prompt250_holdout.py
 graft examples/rag_example
 prune examples/rag_example/__pycache__
+graft kalibrag/data
+prune kalibrag/data/__pycache__
+prune kalibrag/data/demo/__pycache__
 
 global-exclude *.py[cod]

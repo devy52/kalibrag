@@ -1,7 +1,7 @@
 """Command-line interface for running, asserting, diffing, and managing KalibRAG evaluations.
 
 Purpose:
-    Implements ``kalibrag run``, ``assert``, ``compare``, ``runs``, ``diff``, and ``cache`` subcommands.
+    Implements ``kalibrag run``, ``assert``, ``compare``, ``runs``, ``diff``, ``cache``, and ``demo`` subcommands.
 Inputs / Outputs:
     Reads YAML configs, overrides, and CLI flags; writes reports/runs and exits with status codes.
 Architecture Fit:
@@ -491,6 +491,75 @@ def cmd_cache_clear(args: argparse.Namespace) -> int:
     return 0
 
 
+def _claim_verdict_summary(row: dict) -> str:
+    """Format compact supported/ungrounded/contradicted claim counts for one demo row."""
+    metadata = row.get("metadata")
+    if not isinstance(metadata, dict):
+        return ""
+    proof = metadata.get("faithfulness_proof")
+    if not isinstance(proof, dict):
+        return ""
+    claims = proof.get("claims")
+    if not isinstance(claims, list) or not claims:
+        return ""
+    counts: dict[str, int] = {"SUPPORTED": 0, "UNGROUNDED": 0, "CONTRADICTED": 0}
+    for claim in claims:
+        if isinstance(claim, dict):
+            verdict = str(claim.get("verdict") or "").upper()
+            if verdict in counts:
+                counts[verdict] += 1
+    parts = [f"{label.lower()}={n}" for label, n in counts.items() if n > 0]
+    return ", ".join(parts)
+
+
+def cmd_demo(args: argparse.Namespace) -> int:
+    """Run the packaged zero-key 5-row offline RAG demo."""
+    from kalibrag.demo import run_demo
+
+    try:
+        _, result, report_path = run_demo(
+            target_dir=args.dir,
+            keep=args.keep,
+            overwrite=args.overwrite,
+        )
+    except FileExistsError as exc:
+        raise ConfigError(str(exc)) from exc
+    except Exception as exc:
+        raise ExecutionError(str(exc)) from exc
+
+    print(
+        "KalibRAG Offline Demo "
+        "(5 examples: 3 faithful, 1 contradicted, 1 honest abstention; zero API keys)"
+    )
+    print("Aggregate scores:")
+    for metric, score in result.aggregate().items():
+        print(f"  {metric}: {_format_metric_value(metric, score)}")
+
+    print("Per-example summary:")
+    for idx, row in enumerate(result.per_example, start=1):
+        scores = row.get("scores") or {}
+        faith = scores.get("faithfulness")
+        faith_str = _format_metric_value("faithfulness", faith) if faith is not None else "n/a"
+        verdicts = _claim_verdict_summary(row)
+        suffix = f" ({verdicts})" if verdicts else ""
+        question = str(row.get("input") or "")[:64]
+        print(f"  {idx}. faithfulness={faith_str}{suffix} — {question}")
+
+    if report_path is not None:
+        print(f"Demo files written to {report_path.parent} (report: {report_path})")
+    else:
+        print(
+            "Tip: pass --dir ./kalibrag-demo (or --keep) to save "
+            "config.yaml, dataset.jsonl, and report.md."
+        )
+
+    error_failure = result.error_gate_failure()
+    if error_failure is not None:
+        print(f"Example-error gate failed: {error_failure}", file=sys.stderr)
+        return 3
+    return 0
+
+
 def _add_run_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--isolated", action="store_true", dest="isolated", help="Run in complete isolation: disables both caching and run persistence")
     parser.add_argument("--no-cache", action="store_true", dest="no_cache", help="Disable judge-call caching for this run")
@@ -584,6 +653,27 @@ def main() -> None:
     p_cache_clear = cache_sub.add_parser("clear", help="Delete all cached judge scores")
     p_cache_clear.add_argument("--cache-dir", default=".kalibrag/cache", dest="cache_dir")
     p_cache_clear.set_defaults(func=cmd_cache_clear)
+
+    p_demo = sub.add_parser(
+        "demo",
+        help="Run the packaged 5-row zero-key offline RAG demo without cloning the repo",
+    )
+    p_demo.add_argument(
+        "--dir",
+        default=None,
+        help="Write config.yaml, dataset.jsonl, and report.md into this directory",
+    )
+    p_demo.add_argument(
+        "--keep",
+        action="store_true",
+        help="Persist demo files in ./kalibrag-demo when --dir is omitted",
+    )
+    p_demo.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="Replace existing config.yaml or dataset.jsonl in the target directory",
+    )
+    p_demo.set_defaults(func=cmd_demo)
 
     args = parser.parse_args()
     try:

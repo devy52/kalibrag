@@ -400,3 +400,26 @@
 - **Consequences:**
   - Multi-hop GraphRAG runs can distinguish partial bridging failures (e.g., `bridge_hop_coverage=0.5`, `multi_hop_path_coverage=0.0`) from lexical endpoint overlap without LLM cost.
   - Datasets with only 1-hop paths or missing `gold_paths` omit `bridge_hop_coverage` instead of fabricating misleading scores.
+
+## ADR-022: Packaged Zero-Clone `kalibrag demo` Subcommand (`BF-014`)
+
+- **Date:** 2026-12-26
+- **Status:** `accepted`
+- **Context:** Installing `kalibrag` via `pip` previously left first-time users without a runnable quickstart because `examples/rag_example/` depended on `tests/fixtures/golden_judge_responses.json` inside a repository checkout (`BF-014`). Users evaluating the package needed a single offline command that exercises the real RAG claim-proof path with zero `git clone` and zero API keys.
+- **Options considered:**
+  1. **Keep `examples/rag_example/` repo-only:** Requires users to clone the repo or manually set `KALIBRAG_RECORDED_FIXTURE`.
+  2. **Fetch demo assets over the network at runtime:** Breaks offline/air-gapped use and introduces hidden network side effects.
+  3. **Bundle demo assets in wheel package data (`kalibrag/data/demo/`) + `kalibrag.demo:RecordedDemoJudge` + `kalibrag demo` CLI:** Loads assets via `importlib.resources`, runs in a temp directory by default (zero stray files), and supports `--dir`, `--keep`, and `--overwrite`.
+- **Trade-off matrix:**
+
+| Criterion | Option 1 (Repo-Only) | Option 2 (Network Fetch) | Option 3 (Wheel-Bundled Demo) |
+| :--- | :--- | :--- | :--- |
+| Zero-clone UX | Poor (`git clone` required) | Good when online | **Best (works everywhere offline)** |
+| Wheel size overhead | Zero | Zero | **Minimal (~5 KB text assets)** |
+| Privacy / offline safety | Good | Violates zero-hidden-network | **Preserved** |
+| Core dependency impact | Zero | Zero | **Zero (stdlib `importlib.resources`)** |
+
+- **Decision:** Adopt **Option 3**. Bundle `dataset.jsonl`, `recorded_responses.json`, and `config.yaml` under `kalibrag/data/demo/` via `[tool.setuptools.package-data]` and `MANIFEST.in`, add `kalibrag/demo.py` (`RecordedDemoJudge`, `materialize_demo_files`, `run_demo`), register `kalibrag demo [--dir <path>] [--keep] [--overwrite]` in `kalibrag/cli.py`, and exercise `kalibrag demo` outside the repo checkout in `.github/workflows/testpypi-smoke.yml`.
+- **Consequences:**
+  - `pip install kalibrag && kalibrag demo` runs the 5-row claim-proof showcase (3 faithful, 1 contradicted, 1 honest abstention) in under ~2 seconds with zero API keys and zero stray files.
+  - `examples/rag_example/` and `tests/fixtures/golden_judge_responses.json` remain intact; a parity test guarantees packaged payloads match the test fixture.
