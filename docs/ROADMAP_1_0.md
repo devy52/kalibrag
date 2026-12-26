@@ -16,6 +16,7 @@ Every milestone through `v1.0.0` preserves the core product invariants locked in
 - **No prompt overfitting:** Prompt or scoring-rule changes require disjoint unseen holdout validation (`ADR-017`, `ADR-018`). Do not bump `PROOF_PROMPT_VERSION` when prompt text does not change.
 - **Default local calibration model:** Use `Qwen3.5-9B-UD-Q4_K_XL.gguf` (`llama.cpp`, `--reasoning off`, `temperature=0.0`) for all future local LLM verification runs (`Qwen3 4B` records remain historical only).
 - **Release & media discipline:** Distribute on **TestPyPI only** through `v1.0.0rc*`. Never push, tag, or dispatch `.github/workflows/publish.yml` or smoke workflows without explicit user approval. Every version bump updates `README.md`, `CHANGELOG.md`, affected living docs, `docs/assets/kalibrag-demo.gif`, and `docs/assets/kalibrag-validation.svg` (`docs/assets/kalibrag-benchmark.svg` is regenerated only when the underlying shadow benchmarks are rerun).
+- **Organic SemVer Versioning Rule:** Use planned minor bumps (`0.5.0`, `0.6.0`, `0.7.0`, …) for scheduled feature/hardening milestones, and mint sequential patch versions (`0.4.6`, `0.4.7`, `0.5.1`, `0.5.2`, …) organically only when a milestone splits into smaller reviewable drops or requires post-release beta/bug fixes. Never skip patch numbers within a line, and never create filler `.8`/`.9` releases solely to count up to the next minor.
 
 ---
 
