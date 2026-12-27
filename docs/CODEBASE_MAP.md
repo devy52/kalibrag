@@ -22,7 +22,7 @@ kalibrag/
 │       ├── stale-needs-repro.yml       # Auto-warns (7d) and closes (14d) issues labeled `needs-repro`
 │       └── testpypi-smoke.yml          # Cross-OS (Ubuntu/Windows/macOS x Python 3.10–3.14) & real-framework TestPyPI smoke matrix
 ├── SECURITY.md                         # Private vulnerability disclosure policy & public issue redaction rules
-├── pyproject.toml                      # Package metadata (`kalibrag 0.6.0`), dependencies, `[audit]`/`[dev]`/`[ragas]`/`[text-metrics]` extras, pytest config
+├── pyproject.toml                      # Package metadata (`kalibrag 0.7.0`), dependencies, `[audit]`/`[dev]`/`[ragas]`/`[text-metrics]` extras, pytest config
 ├── constraints.txt                     # Python 3.12 dev, Ragas and text metric constraints
 ├── requirements-benchmarks.txt         # Separate comparison dependencies
 ├── MANIFEST.in                         # Sdist packaging manifest (tests, fixtures, example assets)
@@ -36,6 +36,8 @@ kalibrag/
 ├── examples/
 │   ├── fireworks_eval.py               # Live Fireworks evaluation runner
 │   ├── prompt250_holdout.py            # Disjoint 8-pair prompt 2.5.0 holdout runner (sdist-included, exits 1 on failure)
+│   ├── v070_benchmark_suite.py         # Reproducible v0.7.0 shadow benchmark & calibration/conformal/PPI runner
+│   ├── v070_unseen_holdout.jsonl       # Disjoint 24-row unseen holdout (multi_hop, abstention, temporal)
 │   └── rag_example/                    # Zero-key quickstart (`config.yaml`, `dataset.jsonl`, `my_adapter.py`, `recorded_judge.py`)
 ├── kalibrag/                           # Primary Python library implementation
 │   ├── __init__.py                     # Built-in registration & public exports
@@ -84,12 +86,14 @@ kalibrag/
 │       ├── ensemble_judge.py           # EnsembleJudge + Cohen's kappa & Krippendorff's alpha
 │       └── litellm_judge.py            # LiteLLMJudge (`temperature=0.0`, `8192 -> 16384` thinking escalation, JSON salvage, scoring modes)
 ├── docs/                               # Canonical Python library documentation suite (including living `BETA_FEEDBACK.md` triage log, `BETA_FEEDBACK_IMPLEMENTATION.md` phased plan, & `ROADMAP_1_0.md` GA roadmap)
-└── tests/                              # Unit, integration, metric-correctness, operational-resilience, telemetry-threshold, & release suites (`test_audit_repairs.py`, `test_v034_hardening.py`, `test_v035_beta_readiness.py`, `test_v036_telemetry_thresholds.py`, `test_v036_reposage_feedback.py`, `test_v037_beta_feedback.py`, `test_v038_expected_points.py`, `test_v045_audit_repairs.py`, `test_v046_phase9.py`, `test_v050_phase10.py`, `test_v060_pre10.py`, `test_integration_reliability.py`, `test_metric_correctness.py`, `test_operational_resilience.py`)
+└── tests/                              # Unit, integration, metric-correctness, operational-resilience, telemetry-threshold, & release suites (`test_audit_repairs.py`, `test_v034_hardening.py`, `test_v035_beta_readiness.py`, `test_v036_telemetry_thresholds.py`, `test_v036_reposage_feedback.py`, `test_v037_beta_feedback.py`, `test_v038_expected_points.py`, `test_v045_audit_repairs.py`, `test_v046_phase9.py`, `test_v050_phase10.py`, `test_v060_pre10.py`, `test_v070_benchmark_bundle.py`, `test_integration_reliability.py`, `test_metric_correctness.py`, `test_operational_resilience.py`)
 ```
 
 ## Live verification
 
-[BF-006 cases](bf006-results.json) record the `2.3.0`/`2.3.1` prompt trials. [BF-006 independent 16-pair results](bf006-independent-16pair-results.json) record the prompt `2.4.0` Fireworks evaluation (`32/32` per mode plus 4 user-supplied cases). [v0.4.1 prompt 2.5.0 unseen holdout](v041-prompt250-unseen-results.json) records the disjoint 8-pair Fireworks evaluation (`16/16` per mode; runnable via [`examples/prompt250_holdout.py`](../examples/prompt250_holdout.py)). [Qwen3 4B prompt 2.5.0 results](qwen-250-results.json) record the local Qwen3 4B run on `v0.4.2` (`7/8` single-pass, `8/8` decoupled). [Qwen3 4B prompt 2.4.0 results](qwen-240-results.json) record the TestPyPI `0.4.0rc2` local Qwen3 4B run (`6/8` single-pass, `8/8` decoupled). [RC2 shadow benchmark results](rc2-benchmark-results.json) record the `0.4.0rc2` (`prompt 2.4.0`) Fireworks cross-framework comparison (`RAGBench N=60`, `RGB N=60`, `FRAMES N=50` vs `ragas 0.4.4` and `deepeval 4.3.7`). [render_benchmark.py](../tools/render_benchmark.py) renders `docs/assets/kalibrag-benchmark.svg` from `rc2-benchmark-results.json`. [render_validation.py](../tools/render_validation.py) generates the live score chart from the `2.3.1` trial. [render-demo.ps1](../tools/render-demo.ps1) generates the terminal animation using the installed CLI and the bundled recorded example.
+[v0.7.0 shadow benchmark results](v070-benchmark-results.json) record the current prompt `2.5.0` Fireworks 6-framework comparison (`RAGBench N=60`, `RGB N=60`, `FRAMES N=50` across `kalibrag`, `zero_shot`, `ragas 0.4.4`, `trulens 2.17.2`, `deepeval 4.3.7`, plus isolated `ragchecker 0.1.9` on `RAGBench N=60`). [v0.7.0 calibration matrix](v070-calibration-results.json) records cloud `deepseek-v4p1-flash` vs. local `Qwen3.5-9B-UD-Q4_K_XL` over [`examples/v070_unseen_holdout.jsonl`](../examples/v070_unseen_holdout.jsonl) and cloud `RAGBench N=60`. [render_benchmark.py](../tools/render_benchmark.py) renders `docs/assets/kalibrag-benchmark.svg` from `v070-benchmark-results.json`. [render_validation.py](../tools/render_validation.py) generates `docs/assets/kalibrag-validation.svg` from the committed live check JSONs including `v070-calibration-results.json`. [render-demo.ps1](../tools/render-demo.ps1) generates the terminal animation using the installed CLI and the bundled recorded example.
+
+[BF-006 cases](bf006-results.json) record the `2.3.0`/`2.3.1` prompt trials. [BF-006 independent 16-pair results](bf006-independent-16pair-results.json) record the prompt `2.4.0` Fireworks evaluation (`32/32` per mode plus 4 user-supplied cases). [v0.4.1 prompt 2.5.0 unseen holdout](v041-prompt250-unseen-results.json) records the disjoint 8-pair Fireworks evaluation (`16/16` per mode; runnable via [`examples/prompt250_holdout.py`](../examples/prompt250_holdout.py)). [Qwen3 4B prompt 2.5.0 results](qwen-250-results.json) record the local Qwen3 4B run on `v0.4.2` (`7/8` single-pass, `8/8` decoupled). [Qwen3 4B prompt 2.4.0 results](qwen-240-results.json) record the TestPyPI `0.4.0rc2` local Qwen3 4B run (`6/8` single-pass, `8/8` decoupled). [RC2 shadow benchmark results](rc2-benchmark-results.json) preserve the archived `0.4.0rc2` (`prompt 2.4.0`) Fireworks comparison.
 
 [examples/fireworks_eval.py](../examples/fireworks_eval.py) runs the opt-in synthetic Fireworks and Ragas checks. [fireworks-results.json](fireworks-results.json) records the development run, including the pre-revision results. [fireworks-rc1-results.json](fireworks-rc1-results.json) contains the separate eight-case candidate evaluation and diagnostic replay.
 

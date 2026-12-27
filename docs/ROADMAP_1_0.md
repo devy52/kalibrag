@@ -41,7 +41,7 @@ flowchart LR
 | **`v0.4.6`** | Beta *(local done)* | Optional integrations, CI Node 24 & stage latency | `BF-021`, Audit Step 7 (`RAGChecker`/`RefChecker`/`BERTScore`/`TruLens` dry-runs), Node 24 GH Actions + Python `3.14`, upgrade smoke check | TestPyPI | Approved merge/tag, CI + SonarCloud green (`ragas -> pillow` CVE noted), `13/13+` smoke |
 | **`v0.5.0`** | Pre-1.0 Minor *(local done)* | Variance diffing, temporal & bridge-hop metrics | `BF-007`, `BF-009`, `BF-010` | TestPyPI | ADRs `019`–`021` logged, `Qwen3.5-9B` temporal holdout & offline suites green (publish pending approval) |
 | **`v0.6.0`** | Pre-1.0 Minor *(local done)* | Zero-clone demo & final breaking-cleanup window | `kalibrag demo` (`BF-014`), standalone `build_normalized_context` guard, config/schema audit | TestPyPI | `ADRs 022`–`023` logged, outside-repo wheel smoke & `v0.4.x` `RunStore` migration tests pass (publish pending approval) |
-| **`v0.7.0`** | Pre-1.0 Minor | Full `1.0`-grade empirical benchmark refresh | Rerun `RAGBench`/`RGB`/`FRAMES` + calibration matrix (`Qwen3.5-9B` vs cloud), SVG refresh | TestPyPI | Every README table/SVG traces 1:1 to committed `0.7.0` JSON and regenerates cleanly |
+| **`v0.7.0`** | Pre-1.0 Minor *(local done)* | Full `1.0`-grade empirical benchmark refresh | Rerun `RAGBench`/`RGB`/`FRAMES` + calibration matrix (`Qwen3.5-9B` vs cloud), SVG refresh | TestPyPI | Every README table/SVG traces 1:1 to committed `0.7.0` JSON and regenerates byte-identically offline |
 | **`v0.8.0`** | Pre-1.0 Hardening | Adversarial testing, scale soak, security & docs | `hypothesis` fuzzing, `N >= 2,000` soak, `bandit`/`pip-audit`/SonarCloud, `1.0` docs & migration guide | TestPyPI | Coverage `>= 92%`, `0` fuzz counterexamples, CI doc/link/snippet checks green |
 | **`v0.9.0`** | Feature Freeze | Public API & schema contract freeze | `tests/test_public_api_contract.py` pinning exports, CLI, exit codes, schemas | TestPyPI | Feature freeze active; bug/doc/security fixes only |
 | **`v1.0.0rc1`** *(optional `rc2`)* | Release Candidate | TestPyPI dress rehearsal & external soak | Parameterized smoke workflow, 7–14 day external soak (`72h` reset on `rc2`) | TestPyPI | `0` open P0/P1/P2 bugs, wheel SHA-256 & payload match verified |
@@ -104,7 +104,7 @@ flowchart LR
 
 ---
 
-### `v0.7.0` — Full `1.0`-Grade Empirical Benchmark & Calibration Refresh
+### `v0.7.0` — Full `1.0`-Grade Empirical Benchmark & Calibration Refresh *(completed locally on `dev/v0.7.0`)*
 
 - **Target modules:** `tools/render_benchmark.py`, `tools/render_validation.py`, `examples/fireworks_eval.py`, `examples/prompt250_holdout.py`, `docs/VALIDATION_PLAN.md`, `README.md`, `docs/assets/*.svg`.
 - **Deliverables:**

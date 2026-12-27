@@ -6,6 +6,34 @@
 
 This document defines the automated verification, critical edge-case coverage, cross-framework comparison diagnostics, and pre-publish packaging/security checks for `kalibrag`.
 
+## `v0.7.0` Empirical Benchmark & Calibration Refresh *(local `dev/v0.7.0`)*
+
+- **Step 1 — Reproducible runner & disjoint 24-row unseen holdout (`3705bb0`):** Added [`examples/v070_benchmark_suite.py`](../examples/v070_benchmark_suite.py) and [`examples/v070_unseen_holdout.jsonl`](../examples/v070_unseen_holdout.jsonl) (`multi_hop`/`abstention`/`temporal`, 8 each, 4/4 label balance; `PROOF_PROMPT_VERSION = "2.5.0"` frozen per `ADR-017`). Verified dataset SHA-256 hashes against `_local_archive/benchmarks_v034/dataset_manifest.json`:
+  - `ragbench_60`: `5bbc0279ac33721716eff2d243a45b809c6b98f6c2a1f096587c952c46a4d7ff`
+  - `rgb_60`: `d5d4104fa0c41cfdeeaf9b5dc124d767fc327f64bc2bff4e6c19e17f4734198a`
+  - `frames_50`: `10a0519e868561edcacfd3d87ec12e474310c27016f376cc762deca403bd1886`
+- **Step 2 — 6-framework shadow benchmark refresh (`a46bb88`, [`v070-benchmark-results.json`](v070-benchmark-results.json)):** Uncached Fireworks `accounts/fireworks/models/deepseek-v4p1-flash` (`temperature=0.0`, isolated Python `3.12.14` venvs; `SECRET_SCAN=CLEAN`): `ragas==0.4.4`, `deepeval==4.3.7`, `trulens-core==2.17.2`, `trulens-providers-openai==2.17.2`, isolated `ragchecker==0.1.9` / `refchecker==0.2.17` (`RAGBench N=60`).
+  - `RAGBench N=60` ITT: `kalibrag` **`0.7167`** (`auc=0.7365`, `ece=0.2202`, `brier=0.2288`, `err=5.0%`), `zero_shot` `0.6833`, `ragas` `0.6000`, `trulens` `0.6000`, `ragchecker` `0.6000`, `deepeval` `0.4000` (`err=23.3%`).
+  - `RGB Pooled N=60` ITT: `ragas` **`0.8333`** (`info_integration 0.933` vs `0.533`), `kalibrag` `0.8000` (best `auc=0.8739`, `ece=0.1533`, `brier=0.1587`, `negative_rejection 0.867`), `zero_shot` `0.7333`, `trulens` `0.6500`, `deepeval` `0.5333`.
+  - `FRAMES Arm B N=25` ITT: `kalibrag` **`1.0000`**, `zero_shot` **`1.0000`**, `ragas` `0.5600`, `trulens` `0.5600`, `deepeval` `0.4800`.
+- **Step 3 — Cloud vs. local `Qwen3.5-9B` calibration matrix (`ff39b61`, [`v070-calibration-results.json`](v070-calibration-results.json)):**
+  - Cloud `deepseek-v4p1-flash` `holdout_24`: `24/24` both modes (`single_pass` `$0.046532`, `13,791.5ms`/doc; `decoupled` `$0.039391`, `12,883.6ms`/doc, `4/4` temporal diagnostics).
+  - Cloud `deepseek-v4p1-flash` `ragbench_60`: `single_pass` `0.7500` ITT (`3` errs, `$0.251784`, `ece 0.1919→0.0298`) vs `decoupled` `0.7167` (`7` errs, `$0.334222`, `ece 0.2487→0.0433`).
+  - Local `Qwen3.5-9B-UD-Q4_K_XL` `holdout_24` (CPU, `--reasoning off`, server stopped cleanly): `23/24` both modes (`single_pass` `118,437.0ms`/doc, `3/4` temporal diag; `decoupled` `96,844.1ms`/doc, `4/4` temporal diag, `28,779` vs `39,807` tokens).
+  - Note: class-conditional split conformal (`alpha=0.10`) on small splits (`n_cal=12` / `n_cal=30`) conservatively returns `coverage=1.0` / `singleton_rate=0.0`.
+- **Step 4 — Local `v0.7.0` verification & build (Windows Python `3.14.7`, `.venv`):**
+  - `pytest -q`: **`561 passed, 6 skipped in 44.65s`** (includes byte-identical SVG verification for both `kalibrag-benchmark.svg` and `kalibrag-validation.svg`).
+  - `ruff check kalibrag tests examples/v070_benchmark_suite.py tools/render_benchmark.py tools/render_validation.py`: **`All checks passed!`**
+  - `pyright`: **`0 errors, 0 warnings, 0 informations`**
+  - `bandit -r kalibrag -ll -ii`: **`No issues identified`** (`0` Medium/High, `4` Low, `12093` LOC)
+  - `twine check --strict dist/*`: **`PASSED`** (wheel & sdist)
+  - `check-wheel-contents dist/kalibrag-0.7.0-py3-none-any.whl`: **`OK`**
+
+| Local `0.7.0` artifact | Bytes | SHA-256 |
+|---|---:|---|
+| `kalibrag-0.7.0-py3-none-any.whl` | `193627` | `27fb28189d6dccd7721ad30b1e11aa5a1746b268500ead9378d9a16bfba95c34` |
+| `kalibrag-0.7.0.tar.gz` | `400768` | `9c769ea504b1f7a5186943ce8b848072e14d75d81c26a640d1e6ce6c6d81840e` |
+
 ## `v0.6.0` Pre-`1.0` Ergonomics & Schema Verification *(local `dev/v0.6.0`)*
 
 - **Step 1 — Zero-clone `kalibrag demo` (`8613c82`, `BF-014`, `ADR-022`):** Packaged `kalibrag/data/demo/{config.yaml,dataset.jsonl,recorded_responses.json}` + `kalibrag/demo.py` (`RecordedDemoJudge`, `materialize_demo_files()`, `run_demo()` via `importlib.resources`) and `kalibrag demo [--dir <path>] [--keep] [--overwrite]`. Added outside-checkout `kalibrag demo` smoke checks to `.github/workflows/testpypi-smoke.yml`. Verified in a clean Python `3.12.14` venv outside the repo checkout (`check_wheel_contents` `OK`, `kalibrag.exe demo` zero stray files, `demo --dir` + `assert --isolated` passed).
@@ -86,7 +114,8 @@ General verdict-boundary clarification in `_PROOF_FAITHFULNESS_PROMPT` (`PROOF_P
 | `0.4.5` | local `dev/v0.4.5` | Local `.venv` Python 3.14.7 + `Qwen3.5-9B-UD-Q4_K_XL` prompt `2.5.0` (carried into `0.4.6`) | `526 passed, 6 skipped` | [`qwen35-9b-250-results.json`](qwen35-9b-250-results.json) |
 | `0.4.6` | local `dev/v0.4.6` | Local `.venv` Python 3.14.7 + Python 3.12.14 `ragas 0.4.4` + `Qwen3.5-9B` stage latency (carried into `0.5.0`) | `538 passed, 0 skipped` (3.12) | [Phase 9 verification](#v046-phase-9-verification-local-devv046) |
 | `0.5.0` | local `dev/v0.5.0` | Local `.venv` Python 3.14.7 + `Qwen3.5-9B` 3-case temporal holdout (carried into `0.6.0`) | `540 passed, 6 skipped` | [Phase 10 verification](#v050-phase-10-verification-local-devv050) |
-| `0.6.0` | local `dev/v0.6.0` | Local `.venv` Python 3.14.7 + outside-repo Python 3.12.14 wheel demo smoke (unpushed/unpublished) | `555 passed, 6 skipped` | [v0.6.0 verification](#v060-pre-10-ergonomics--schema-verification-local-devv060) |
+| `0.6.0` | local `dev/v0.6.0` | Local `.venv` Python 3.14.7 + outside-repo Python 3.12.14 wheel demo smoke (carried into `0.7.0`) | `555 passed, 6 skipped` | [v0.6.0 verification](#v060-pre-10-ergonomics--schema-verification-local-devv060) |
+| `0.7.0` | local `dev/v0.7.0` | Local `.venv` Python 3.14.7 + Fireworks 6-framework shadow + `Qwen3.5-9B` calibration matrix (unpushed/unpublished) | `561 passed, 6 skipped` | [v0.7.0 verification](#v070-empirical-benchmark--calibration-refresh-local-devv070) |
 
 ## Local `0.4.0` release preparation
 

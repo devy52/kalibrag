@@ -159,7 +159,22 @@ def test_benchmark_suite_dry_run_exits_zero() -> None:
 
 
 def test_render_benchmark_is_byte_identical() -> None:
-    """tools/render_benchmark.py renders deterministically across repeated calls."""
-    renderer = _load_module("render_benchmark_check", RENDER_BENCH_PATH)
-    data = json.loads((REPO_ROOT / "docs" / "rc2-benchmark-results.json").read_text(encoding="utf-8"))
-    assert renderer.render(data) == renderer.render(data)
+    """tools/render_benchmark.py and render_validation.py match committed SVGs byte-for-byte."""
+    bench_renderer = _load_module("render_benchmark_check", RENDER_BENCH_PATH)
+    data = json.loads(
+        (REPO_ROOT / "docs" / "v070-benchmark-results.json").read_text(encoding="utf-8")
+    )
+    rendered_bench = bench_renderer.render(data)
+    assert rendered_bench == bench_renderer.render(data)
+    assert rendered_bench == (REPO_ROOT / "docs" / "assets" / "kalibrag-benchmark.svg").read_text(
+        encoding="utf-8"
+    )
+
+    val_renderer = _load_module(
+        "render_validation_check", REPO_ROOT / "tools" / "render_validation.py"
+    )
+    rendered_val = val_renderer.render()
+    assert rendered_val == val_renderer.render()
+    assert rendered_val == (REPO_ROOT / "docs" / "assets" / "kalibrag-validation.svg").read_text(
+        encoding="utf-8"
+    )
