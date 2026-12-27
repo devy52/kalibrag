@@ -13,6 +13,8 @@ prune tests/__pycache__
 
 include examples/fireworks_eval.py
 include examples/prompt250_holdout.py
+include examples/v070_benchmark_suite.py
+include examples/v070_unseen_holdout.jsonl
 graft examples/rag_example
 prune examples/rag_example/__pycache__
 graft kalibrag/data
