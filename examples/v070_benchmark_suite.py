@@ -41,7 +41,7 @@ from kalibrag.core.calibration import (
     compute_ece,
     ppi_confidence_interval,
 )
-from kalibrag.core.stats import roc_auc_score
+from kalibrag.core.stats import percentile, roc_auc_score
 from kalibrag.evaluators.rag import PROOF_PROMPT_VERSION
 
 DEFAULT_BENCH_DIR = Path("_local_archive/benchmarks_v034")
@@ -488,8 +488,9 @@ def _summarize_holdout_rows(
     for row in rows:
         item_id = str(row["id"])
         meta = row.get("metadata") or {}
-        label = int(meta["ground_truth_label"])
-        cat = str(meta.get("category") or "all")
+        raw_lbl = row.get("ground_truth_label")
+        label = int(raw_lbl if raw_lbl is not None else meta["ground_truth_label"])
+        cat = str(meta.get("category") or meta.get("dataset_config") or "all")
         entry = results_by_id.get(item_id) or {}
         raw_score = (entry.get("scores") or {}).get("faithfulness")
         if entry.get("error") or not isinstance(raw_score, (int, float)):
@@ -626,17 +627,39 @@ def run_calibration_suite(
             total_calls = sum(((v.get("judge_usage") or {}).get("calls") or 0) for v in ckpt.values())
             total_tokens = sum(((v.get("judge_usage") or {}).get("total_tokens") or 0) for v in ckpt.values())
             total_cost = sum(float((v.get("judge_usage") or {}).get("cost_usd") or 0.0) for v in ckpt.values())
+            total_unpriced = sum(int((v.get("judge_usage") or {}).get("unpriced_calls") or 0) for v in ckpt.values())
             total_ms = sum(float((v.get("judge_latency") or {}).get("total_ms") or 0.0) for v in ckpt.values())
+            stage_samples: dict[str, list[float]] = defaultdict(list)
+            stage_calls: dict[str, int] = defaultdict(int)
+            for v in ckpt.values():
+                lat_stages = (v.get("judge_latency") or {}).get("stages") or {}
+                for s_name, s_info in lat_stages.items():
+                    if isinstance(s_info, dict):
+                        stage_calls[s_name] += int(s_info.get("calls") or 0)
+                        if isinstance(s_info.get("total_ms"), (int, float)):
+                            stage_samples[s_name].append(float(s_info["total_ms"]))
+            agg_stages: dict[str, dict[str, Any]] = {}
+            for s_name in sorted(stage_samples):
+                vals = stage_samples[s_name]
+                agg_stages[s_name] = {
+                    "calls": stage_calls[s_name],
+                    "total_ms": round(sum(vals), 2),
+                    "mean_ms": round(sum(vals) / len(vals), 2),
+                    "p50_ms": round(percentile(vals, 50), 2),
+                    "p95_ms": round(percentile(vals, 95), 2),
+                }
             ds_bucket["modes"][mode] = {
                 **summary,
                 "judge_usage": {
                     "calls": total_calls,
                     "total_tokens": total_tokens,
                     "cost_usd": round(total_cost, 6),
+                    "unpriced_calls": total_unpriced,
                 },
                 "judge_latency": {
                     "total_ms": round(total_ms, 2),
                     "mean_doc_ms": round(total_ms / max(len(rows), 1), 2),
+                    "stages": agg_stages,
                 },
                 "rows": [ckpt[str(r["id"])] for r in rows],
             }
@@ -687,7 +710,11 @@ def main() -> int:
         )
         return 0
 
-    api_key = os.environ.get(args.api_key_env) or None
+    api_key = (
+        "local-no-key"
+        if args.api_key_env.upper() == "NONE"
+        else (os.environ.get(args.api_key_env) or None)
+    )
     if args.mode == "shadow":
         frameworks = [f.strip() for f in args.frameworks.split(",") if f.strip()]
         datasets = [d.strip() for d in args.datasets.split(",") if d.strip()]
