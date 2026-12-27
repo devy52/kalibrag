@@ -13,7 +13,7 @@
 flowchart TB
     subgraph Entrypoints["Public Entrypoints"]
         API["kalibrag.api (evaluate, aevaluate, compare)"]
-        CLI["kalibrag.cli (run, assert, validate, compare, diff, runs, cache)"]
+        CLI["kalibrag.cli (run, assert, validate, compare, diff, runs, cache, demo)"]
         Pytest["kalibrag.pytest_plugin (assert_* / aassert_*)"]
     end
 
@@ -49,5 +49,5 @@ flowchart TB
 
 ## 2. Local Disk Layout (`.kalibrag/`)
 
-- `.kalibrag/cache/<sha256>.json`: Schema-v3 atomic judge response cache entries (`cached_at_utc`, `prompt_sha256`, `score`, `proof`, optional `prompt`).
-- `.kalibrag/runs/<run_id>.json`: Serialized `EvalResult` snapshots enabling offline `kalibrag diff` and `kalibrag runs show|delete` without re-running the target system.
+- `.kalibrag/cache/<sha256>.json`: Schema-v3 atomic judge response cache entries (`schema_version: "v3"`, `cached_at_utc`, `prompt_sha256`, `score`, `proof`, optional `prompt`).
+- `.kalibrag/runs/<run_id>.json`: Versioned serialized `EvalResult` snapshots (`schema_version: "1.0"`; legacy `v0.3.x`–`v0.5.0` snapshots load as `"0.x-legacy"`) enabling offline `kalibrag diff` and `kalibrag runs show|delete` without re-running the target system.

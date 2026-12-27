@@ -461,6 +461,7 @@ def cmd_runs_show(args: argparse.Namespace) -> int:
         return 0
 
     print(f"Run ID    : {data.get('run_id', args.run_id)}")
+    print(f"Schema    : {data.get('schema_version', '0.x-legacy')}")
     print(f"Created   : {data.get('created_at', 'unknown')}")
     print(f"Track     : {data.get('track', 'unknown')}")
     print(f"Dataset   : {data.get('dataset', 'unknown')}")

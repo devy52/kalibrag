@@ -171,11 +171,11 @@ class EvalConfig(BaseModel):
 
     thresholds: list[ThresholdConfig] = Field(default_factory=list)
 
-    @field_validator("repeats", mode="before")
+    @field_validator("repeats", "max_concurrency", mode="before")
     @classmethod
-    def _reject_bool_repeats(cls, value: Any) -> Any:
+    def _reject_bool_int_fields(cls, value: Any, info: Any) -> Any:
         if isinstance(value, bool):
-            raise ValueError(f"repeats must be an integer >= 1, got {value!r}")
+            raise ValueError(f"{info.field_name} must be an integer >= 1, got {value!r}")
         return value
 
     @model_validator(mode="after")

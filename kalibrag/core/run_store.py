@@ -3,7 +3,7 @@
 Purpose:
     Saves and loads serialized ``EvalResult`` snapshots in ``.kalibrag/runs`` for regression diffing.
 Inputs / Outputs:
-    Persists run metadata, summary scores, and per-example results as UTF-8 JSON files.
+    Persists versioned run metadata (``schema_version``), summary scores, and per-example results as UTF-8 JSON files.
 Architecture Fit:
     Storage component used by ``Runner`` (when ``save_run=True``) and ``kalibrag runs`` / ``diff``.
 """
@@ -25,6 +25,8 @@ from kalibrag.judges.litellm_judge import (
 )
 
 _SAFE_RUN_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+RUN_STORE_SCHEMA_VERSION = "1.0"
+LEGACY_RUN_STORE_SCHEMA_VERSION = "0.x-legacy"
 
 
 def _is_sensitive_key(key: str) -> bool:
@@ -109,6 +111,7 @@ class RunStore:
                 model = ", ".join(members)
             settings.setdefault("aggregation", config.ensemble_aggregation)
         payload = {
+            "schema_version": RUN_STORE_SCHEMA_VERSION,
             "run_id": run_id,
             "created_at": time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime()),
             "track": result.config.track,
@@ -139,8 +142,18 @@ class RunStore:
         return path
 
     def load(self, run_id: str) -> dict[str, Any]:
-        """Load a stored run snapshot by ``run_id``."""
-        return json.loads(self._resolve_existing_path(run_id).read_text(encoding="utf-8"))
+        """Load and minimally validate a stored run snapshot by ``run_id``.
+
+        Legacy ``v0.3.x``–``v0.5.0`` snapshots written before ``schema_version``
+        existed receive ``"0.x-legacy"`` on read without rewriting files on disk.
+        """
+        data = json.loads(self._resolve_existing_path(run_id).read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or not isinstance(data.get("per_example"), list):
+            raise ValueError(
+                f"Corrupt stored run '{run_id}': expected JSON object with 'per_example' list."
+            )
+        data.setdefault("schema_version", LEGACY_RUN_STORE_SCHEMA_VERSION)
+        return data
 
     def delete(self, run_id: str) -> None:
         """Delete a stored run snapshot by ``run_id``."""

@@ -280,3 +280,170 @@ def test_prepare_shared_eval_inputs_none_meta_and_invalid_mode() -> None:
 
     with pytest.raises(ValueError, match="Unsupported graph_evidence"):
         prepare_shared_eval_inputs(["Passage 1"], graph_evidence="invalid")
+
+
+def test_run_store_schema_version_and_legacy_v04_compat(tmp_path: Path) -> None:
+    """New snapshots write schema_version='1.0' and legacy snapshots load/show/diff cleanly."""
+    from kalibrag.core.config import EvalConfig
+    from kalibrag.core.run_store import (
+        LEGACY_RUN_STORE_SCHEMA_VERSION,
+        RUN_STORE_SCHEMA_VERSION,
+        RunStore,
+    )
+    from kalibrag.core.runner import EvalResult
+
+    runs_dir = tmp_path / "runs"
+    runs_dir.mkdir()
+    store = RunStore(str(runs_dir))
+
+    # Hand-crafted legacy v0.4.3 snapshot lacking schema_version, judge_latency, repeat_summary.
+    legacy_payload = {
+        "run_id": "legacy-v043",
+        "created_at": "2026-10-01 00:00:00 UTC",
+        "track": "rag",
+        "dataset": "legacy.jsonl",
+        "adapter": "static",
+        "judge_backend": "dummy",
+        "judge_model": "dummy-v1",
+        "judge_config": {"faithfulness_mode": "strict"},
+        "aggregate": {"faithfulness": 1.0},
+        "error_count": 0,
+        "error_rate": 0.0,
+        "per_example": [
+            {
+                "id": "ex-1",
+                "input": "What is the return window?",
+                "output": "30 days.",
+                "scores": {"faithfulness": 1.0},
+            }
+        ],
+    }
+    legacy_path = runs_dir / "legacy-v043.json"
+    legacy_path.write_text(json.dumps(legacy_payload, indent=2), encoding="utf-8")
+
+    # Legacy file loads with "0.x-legacy" without modifying disk.
+    loaded_legacy = store.load("legacy-v043")
+    assert loaded_legacy["schema_version"] == LEGACY_RUN_STORE_SCHEMA_VERSION
+    assert "schema_version" not in json.loads(legacy_path.read_text(encoding="utf-8"))
+
+    # Fresh v1.0 snapshot includes schema_version == "1.0".
+    cfg = EvalConfig(track="rag", dataset="new.jsonl", adapter="static", judge_backend="dummy")
+    new_result = EvalResult(
+        config=cfg,
+        per_example=[
+            {
+                "id": "ex-1",
+                "input": "What is the return window?",
+                "output": "14 days.",
+                "scores": {"faithfulness": 0.2},
+            }
+        ],
+    )
+    store.save(new_result, run_id="new-v10")
+    loaded_new = store.load("new-v10")
+    assert loaded_new["schema_version"] == RUN_STORE_SCHEMA_VERSION == "1.0"
+
+    # CLI `runs show` displays schema version for legacy and --json emits it.
+    show_proc = _run_cli("runs", "show", "legacy-v043", "--runs-dir", str(runs_dir), cwd=tmp_path)
+    assert show_proc.returncode == 0, show_proc.stderr
+    assert f"Schema    : {LEGACY_RUN_STORE_SCHEMA_VERSION}" in show_proc.stdout
+
+    show_json = _run_cli(
+        "runs", "show", "legacy-v043", "--runs-dir", str(runs_dir), "--json", cwd=tmp_path
+    )
+    assert show_json.returncode == 0, show_json.stderr
+    assert json.loads(show_json.stdout)["schema_version"] == LEGACY_RUN_STORE_SCHEMA_VERSION
+
+    # CLI `diff` compares legacy v0.4.3 snapshot against new v1.0 snapshot and catches drop.
+    diff_proc = _run_cli(
+        "diff", "legacy-v043", "new-v10", "--runs-dir", str(runs_dir), cwd=tmp_path
+    )
+    assert diff_proc.returncode == 0, diff_proc.stderr
+    assert "faithfulness" in diff_proc.stdout
+    assert "1.000 -> 0.200" in diff_proc.stdout
+
+
+def test_run_store_rejects_corrupt_snapshots(tmp_path: Path) -> None:
+    """RunStore.load raises ValueError on non-dict JSON or missing/non-list per_example."""
+    from kalibrag.core.run_store import RunStore
+
+    runs_dir = tmp_path / "runs"
+    runs_dir.mkdir()
+    store = RunStore(str(runs_dir))
+
+    (runs_dir / "bad-list.json").write_text("[]", encoding="utf-8")
+    with pytest.raises(ValueError, match="Corrupt stored run 'bad-list'"):
+        store.load("bad-list")
+
+    (runs_dir / "bad-examples.json").write_text(
+        json.dumps({"run_id": "bad-examples", "per_example": "not-a-list"}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="Corrupt stored run 'bad-examples'"):
+        store.load("bad-examples")
+
+
+def test_file_cache_schema_version_and_legacy_v3_read(tmp_path: Path) -> None:
+    """FileCache.set writes schema_version='v3' and still reads legacy v3 entries."""
+    from kalibrag.core.cache import CACHE_SCHEMA_VERSION, FileCache
+
+    cache = FileCache(str(tmp_path / "cache"))
+    cache.set("fresh-key", 0.75)
+    entry = cache.get_entry("fresh-key")
+    assert entry is not None
+    assert entry["schema_version"] == CACHE_SCHEMA_VERSION == "v3"
+    assert cache.get("fresh-key") == 0.75
+
+    # Legacy v3 entry lacking schema_version stays readable.
+    legacy_file = tmp_path / "cache" / "legacy-key.json"
+    legacy_file.write_text(json.dumps({"score": 0.42}), encoding="utf-8")
+    assert cache.get_entry("legacy-key") == {"score": 0.42}
+    assert cache.get("legacy-key") == 0.42
+
+
+def test_eval_config_rejects_bool_max_concurrency() -> None:
+    """EvalConfig rejects boolean values for both max_concurrency and repeats."""
+    from kalibrag.core.config import EvalConfig
+
+    for bad in (True, False):
+        with pytest.raises(ValueError, match="max_concurrency must be an integer >= 1"):
+            EvalConfig(
+                track="rag",
+                dataset="d.jsonl",
+                adapter="static",
+                max_concurrency=bad,  # type: ignore[arg-type]
+            )
+        with pytest.raises(ValueError, match="repeats must be an integer >= 1"):
+            EvalConfig(
+                track="rag",
+                dataset="d.jsonl",
+                adapter="static",
+                repeats=bad,  # type: ignore[arg-type]
+            )
+
+
+def test_cli_exit_code_contract(tmp_path: Path) -> None:
+    """Verify documented CLI exit codes: 1 on threshold fail, 2 on invalid config."""
+    ds = tmp_path / "data.jsonl"
+    ds.write_text(
+        json.dumps({"input": "Q", "output": "wrong", "reference": "right"}) + "\n",
+        encoding="utf-8",
+    )
+    failing_cfg = tmp_path / "fail_threshold.yaml"
+    failing_cfg.write_text(
+        "track: text_similarity\n"
+        f"dataset: {ds.name}\n"
+        "adapter: static\n"
+        "metrics: [exact_match]\n"
+        "thresholds:\n"
+        "  - metric: exact_match\n"
+        "    min: 1.0\n",
+        encoding="utf-8",
+    )
+    assert_proc = _run_cli("assert", "--config", str(failing_cfg), "--isolated", cwd=tmp_path)
+    assert assert_proc.returncode == 1
+
+    bad_cfg = tmp_path / "bad.yaml"
+    bad_cfg.write_text("track: rag\nadapters: broken\n", encoding="utf-8")
+    validate_proc = _run_cli("validate", "--config", str(bad_cfg), cwd=tmp_path)
+    assert validate_proc.returncode == 2

@@ -423,3 +423,27 @@
 - **Consequences:**
   - `pip install kalibrag && kalibrag demo` runs the 5-row claim-proof showcase (3 faithful, 1 contradicted, 1 honest abstention) in under ~2 seconds with zero API keys and zero stray files.
   - `examples/rag_example/` and `tests/fixtures/golden_judge_responses.json` remain intact; a parity test guarantees packaged payloads match the test fixture.
+
+## ADR-023: Pre-`1.0` Config, Persistence Schema & CLI Contract Audit
+
+- **Date:** 2026-12-26
+- **Status:** `accepted`
+- **Context:** `v0.6.0` is the final minor allowed to make pre-`1.0` contract adjustments before the `v0.9.0` API freeze ([ROADMAP_1_0.md](ROADMAP_1_0.md)). Auditing `EvalConfig`, `ThresholdConfig`, `EvaluationResult`, `ComparisonResult`, CLI flags/exit codes, `FileCache` v3 entries, and `RunStore` snapshots showed clean public naming with two small gaps: `RunStore` snapshots and `FileCache` entries lacked an explicit `schema_version` field on disk, and `EvalConfig.max_concurrency` still relied on Pydantic's default `bool -> int` coercion (unlike `repeats`, fixed in `v0.5.0`).
+- **Options considered:**
+  1. **Leave persistence snapshots unversioned until `v2.0`:** Makes future format migrations ambiguous and prevents `runs show` or external tools from identifying snapshot schema versions.
+  2. **Require `schema_version == "1.0"` and break legacy `v0.3.x`–`v0.5.0` snapshots:** Unnecessarily breaks existing `.kalibrag/runs/` history for beta users.
+  3. **Additive `schema_version` fields + legacy read fallback + zero breaking renames:** Add `RUN_STORE_SCHEMA_VERSION = "1.0"` to `RunStore.save()` (defaulting older snapshots to `"0.x-legacy"` on `load()`), validate corrupt `RunStore` payloads explicitly, add `"schema_version": CACHE_SCHEMA_VERSION` (`"v3"`) to `FileCache.set()` without changing `cache_key()`, generalize the bool guard to `max_concurrency`, and keep all existing public names and CLI exit codes (`0`/`1`/`2`/`3`) frozen for `0.7.0`–`1.0.0`.
+- **Trade-off matrix:**
+
+| Criterion | Option 1 (Unversioned) | Option 2 (Breaking) | Option 3 (Additive + Fallback) |
+| :--- | :--- | :--- | :--- |
+| Legacy `v0.4.x` compatibility | Preserved | **Broken** | **Preserved (`"0.x-legacy"` on read)** |
+| Future migration safety | Weak | Strong | **Strong (explicit `schema_version`)** |
+| Cache invalidation cost | Zero | High | **Zero (`cache_key()` unchanged)** |
+| Pre-`1.0` contract stability | Good | Poor | **High (zero renames)** |
+
+- **Decision:** Adopt **Option 3**. No public SDK symbols, `EvalConfig` fields, `ThresholdConfig` fields, or CLI exit codes are renamed or removed. All persistence and CLI contracts are recorded in [ONTOLOGY.md](ONTOLOGY.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
+- **Consequences:**
+  - All new `RunStore` snapshots declare `"schema_version": "1.0"` and new `FileCache` entries declare `"schema_version": "v3"`.
+  - Pre-`0.6.0` run snapshots continue to load, inspect (`runs show`), and diff (`kalibrag diff`) cleanly without rewriting files on disk.
+  - `EvalConfig` rejects boolean values for both `repeats` and `max_concurrency`.

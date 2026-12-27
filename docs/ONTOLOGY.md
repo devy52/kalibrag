@@ -34,3 +34,13 @@
 - A labeled retrieval miss contributes a zero to the aggregate denominator. An unlabeled example contributes no ranking score.
 - `example_error` in a regression list denotes a new execution failure. The CLI separately counts unpaired rows and lost metric values.
 - `rag_diagnostics.contradiction_breakdown` (`BF-009`, `ADR-020`) is an advisory post-hoc split of `CONTRADICTED` claims into `stale_context_conflict` vs. `direct_fabrication_or_conflict` (with `stale_contradiction_rate` and `direct_contradiction_rate`) derived from optional temporal `context_metadata` and `reference_date`. It does not alter primary `CONTRADICTED` verdicts or `contradiction_rate`.
+
+---
+
+## 3. Persistence Schemas & CLI Exit Codes (`ADR-023`)
+
+| Surface | Contract / Schema Version | Details |
+|---|---|---|
+| **`RunStore` (`.kalibrag/runs/<run_id>.json`)** | `schema_version: "1.0"` | New snapshots include `schema_version: "1.0"`, redacted `judge_config`, `aggregate`, `error_count`, `error_rate`, `judge_usage`, `judge_latency`, `repeat_summary`, `ensemble_agreement`, and required `per_example` list. Legacy `v0.3.x`–`v0.5.0` snapshots lacking `schema_version` load cleanly with `schema_version: "0.x-legacy"` (no on-disk rewrite). Corrupt payloads (non-dict or missing/non-list `per_example`) raise `ValueError`. |
+| **`FileCache` (`.kalibrag/cache/<sha256>.json`)** | `CACHE_SCHEMA_VERSION = "v3"` | Self-describing entries include `schema_version: "v3"`, `score`, `cached_at`, `cached_at_utc`, and `prompt_sha256` (raw `prompt` stored only when `cache_store_prompts=True`). Legacy `v3` entries without `schema_version` remain readable without changing `cache_key()`. |
+| **CLI Exit Codes (`kalibrag`)** | `0` / `1` / `2` / `3` | `0`: pass/success; `1`: threshold or assertion failure (`kalibrag assert`); `2`: config/usage/overwrite error (`ConfigError`); `3`: execution error or example-error gate failure (`ExecutionError` / `max_error_rate`). |

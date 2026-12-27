@@ -72,6 +72,7 @@ class FileCache:
                 str(extra_meta["prompt"]).encode("utf-8")
             ).hexdigest()
         payload = {
+            "schema_version": CACHE_SCHEMA_VERSION,
             "score": score,
             "cached_at": time.time(),
             "cached_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
