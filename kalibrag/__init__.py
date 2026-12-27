@@ -135,4 +135,4 @@ __all__ = [
     "aassert_rag_quality",
     "aassert_graph_grounded",
 ]
-__version__ = "0.5.0"
+__version__ = "0.6.0"

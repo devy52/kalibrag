@@ -27,13 +27,13 @@ try {
     }
     $rows = [Collections.Generic.List[object]]::new()
     function Add-TerminalFrame([int]$Delay) {
-        $bmp = [Bitmap]::new(960,520)
+        $bmp = [Bitmap]::new(960,540)
         $g = [Graphics]::FromImage($bmp)
         $g.TextRenderingHint = [Text.TextRenderingHint]::AntiAliasGridFit
         $g.Clear($colors['0b0d10'].Color)
         $g.FillRectangle($colors['14171c'],0,0,960,38)
         $g.FillRectangle($colors['282d34'],0,38,960,1)
-        $g.DrawRectangle([Pens]::DarkSlateGray,0,0,959,519)
+        $g.DrawRectangle([Pens]::DarkSlateGray,0,0,959,539)
         $x = 18
         foreach ($color in 'ff605c','ffbd44','28c840') {
             $g.FillEllipse($colors[$color],$x,13,11,11)

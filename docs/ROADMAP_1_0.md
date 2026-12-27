@@ -40,7 +40,7 @@ flowchart LR
 | **`v0.4.5`** | Beta *(local done)* | Audit closure & first-run DX/fixtures | Yanked `0.4.4` fixes (`A23`–`A25`, `BF-014`, `BF-017`, `BF-018`, `BF-020`), `BF-015`, `BF-016`, `BF-019`, `BF-022`, `BF-023`, `Qwen3.5-9B`, 7 SonarCloud fixes, 4-wave audit (`28` bugs) | TestPyPI | Approved merge/tag, CI + SonarCloud green, `13/13` TestPyPI smoke |
 | **`v0.4.6`** | Beta *(local done)* | Optional integrations, CI Node 24 & stage latency | `BF-021`, Audit Step 7 (`RAGChecker`/`RefChecker`/`BERTScore`/`TruLens` dry-runs), Node 24 GH Actions + Python `3.14`, upgrade smoke check | TestPyPI | Approved merge/tag, CI + SonarCloud green (`ragas -> pillow` CVE noted), `13/13+` smoke |
 | **`v0.5.0`** | Pre-1.0 Minor *(local done)* | Variance diffing, temporal & bridge-hop metrics | `BF-007`, `BF-009`, `BF-010` | TestPyPI | ADRs `019`–`021` logged, `Qwen3.5-9B` temporal holdout & offline suites green (publish pending approval) |
-| **`v0.6.0`** | Pre-1.0 Minor | Zero-clone demo & final breaking-cleanup window | `kalibrag demo` (`BF-014`), standalone `build_normalized_context` guard, config/schema audit | TestPyPI | `kalibrag demo` green on 3 OSes, `v0.4.x` `RunStore` migration tests pass |
+| **`v0.6.0`** | Pre-1.0 Minor *(local done)* | Zero-clone demo & final breaking-cleanup window | `kalibrag demo` (`BF-014`), standalone `build_normalized_context` guard, config/schema audit | TestPyPI | `ADRs 022`–`023` logged, outside-repo wheel smoke & `v0.4.x` `RunStore` migration tests pass (publish pending approval) |
 | **`v0.7.0`** | Pre-1.0 Minor | Full `1.0`-grade empirical benchmark refresh | Rerun `RAGBench`/`RGB`/`FRAMES` + calibration matrix (`Qwen3.5-9B` vs cloud), SVG refresh | TestPyPI | Every README table/SVG traces 1:1 to committed `0.7.0` JSON and regenerates cleanly |
 | **`v0.8.0`** | Pre-1.0 Hardening | Adversarial testing, scale soak, security & docs | `hypothesis` fuzzing, `N >= 2,000` soak, `bandit`/`pip-audit`/SonarCloud, `1.0` docs & migration guide | TestPyPI | Coverage `>= 92%`, `0` fuzz counterexamples, CI doc/link/snippet checks green |
 | **`v0.9.0`** | Feature Freeze | Public API & schema contract freeze | `tests/test_public_api_contract.py` pinning exports, CLI, exit codes, schemas | TestPyPI | Feature freeze active; bug/doc/security fixes only |
@@ -92,7 +92,7 @@ flowchart LR
 
 ---
 
-### `v0.6.0` — Pre-`1.0` Ergonomics, Self-Contained `kalibrag demo` & Final Breaking-Cleanup Window
+### `v0.6.0` — Pre-`1.0` Ergonomics, Self-Contained `kalibrag demo` & Final Breaking-Cleanup Window *(completed locally on `dev/v0.6.0`)*
 
 - **Target modules:** `kalibrag/cli.py`, `kalibrag/data/demo/` *(packaged wheel data)*, `kalibrag/__init__.py`, `kalibrag/core/config.py`, `kalibrag/core/cache.py`, `kalibrag/core/run_store.py`, `kalibrag/evaluators/rag.py`, `pyproject.toml`.
 - **Deliverables:**

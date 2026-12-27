@@ -6,6 +6,25 @@
 
 This document defines the automated verification, critical edge-case coverage, cross-framework comparison diagnostics, and pre-publish packaging/security checks for `kalibrag`.
 
+## `v0.6.0` Pre-`1.0` Ergonomics & Schema Verification *(local `dev/v0.6.0`)*
+
+- **Step 1 — Zero-clone `kalibrag demo` (`8613c82`, `BF-014`, `ADR-022`):** Packaged `kalibrag/data/demo/{config.yaml,dataset.jsonl,recorded_responses.json}` + `kalibrag/demo.py` (`RecordedDemoJudge`, `materialize_demo_files()`, `run_demo()` via `importlib.resources`) and `kalibrag demo [--dir <path>] [--keep] [--overwrite]`. Added outside-checkout `kalibrag demo` smoke checks to `.github/workflows/testpypi-smoke.yml`. Verified in a clean Python `3.12.14` venv outside the repo checkout (`check_wheel_contents` `OK`, `kalibrag.exe demo` zero stray files, `demo --dir` + `assert --isolated` passed).
+- **Step 2 — Standalone `build_normalized_context` metadata guard (`6ae59e5`):** Added `prepare_shared_eval_inputs()` (exported in `kalibrag.__all__`), updated `build_normalized_context()` docstring, and reused `prepare_shared_eval_inputs()` in `kalibrag.compare()`. Verified `graph_evidence="none"` non-leakage/non-mutation and `graph_evidence="oracle"` non-duplication.
+- **Step 3 — Pre-`1.0` config, schema & deprecation audit (`6d369a6`, `ADR-023`):** Added `RUN_STORE_SCHEMA_VERSION = "1.0"` to `RunStore.save()` with legacy `v0.3.x`–`v0.5.0` read fallback (`"0.x-legacy"`) and corrupt-payload validation (`ValueError`); added `"schema_version": "v3"` to `FileCache.set()` (`cache_key()` unchanged); extended `EvalConfig` bool-rejection guard to `max_concurrency`; displayed `Schema` in `kalibrag runs show`; recorded final pre-`1.0` persistence and CLI exit-code contracts in [ONTOLOGY.md](ONTOLOGY.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
+- **Step 4 — Local `v0.6.0` verification & build (Windows Python `3.14.7`, `.venv`):**
+  - `pytest -q`: **`555 passed, 6 skipped in 44.34s`**
+  - `ruff check kalibrag tests tools/render_validation.py tools/render_benchmark.py`: **`All checks passed!`**
+  - `pyright`: **`0 errors, 0 warnings, 0 informations`**
+  - `bandit -r kalibrag -ll -ii`: **`No issues identified`** (`0` Medium/High, `4` Low, `12093` LOC)
+  - `twine check --strict dist/*`: **`PASSED`** (wheel & sdist)
+  - `check-wheel-contents dist/kalibrag-0.6.0-py3-none-any.whl`: **`OK`** (includes `kalibrag/demo.py` and `kalibrag/data/demo/*`)
+  - Markdown local file-link check: **`checked=411 missing=0`**
+
+| Local `0.6.0` artifact | Bytes | SHA-256 |
+|---|---:|---|
+| `kalibrag-0.6.0-py3-none-any.whl` | `192838` | `f08c2ee475c7c6f3e3584581e5e0029f2043a8b96b98167a9f3bee330dc3ad4c` |
+| `kalibrag-0.6.0.tar.gz` | `385296` | `49b35c8a65cad802cc4c3c7eecccfdd389fd99c30275395e08e1e0a96b4bad6a` |
+
 ## `v0.5.0` Phase 10 Verification *(local `dev/v0.5.0`)*
 
 - **`BF-007` — Variance-aware diffing (`e62ee50`, `ADR-019`):** Opt-in `repeats: int = 1` (cache-bypassing when `> 1`), `repeat_stats` / `repeat_summary` (persisted in `RunStore` & excluded from auto-ID), `classify_regressions()`, `summarize_metric_significance()` (`paired_bootstrap_test` as `B - A`), and CLI `--repeats`/`--noise-tolerance`/`--bootstrap` (`95%% CI`). Verified in `tests/test_v050_phase10.py` (`537 passed, 6 skipped`, `ruff`/`pyright`/`bandit` clean).
@@ -66,7 +85,8 @@ General verdict-boundary clarification in `_PROOF_FAITHFULNESS_PROMPT` (`PROOF_P
 | `0.4.4` | `d6d6e8a` | TestPyPI publish (`core/text-metrics/audit`) + 12-cell OS × Python 3.10–3.13 + real frameworks *(yanked on TestPyPI; carried into `0.4.5`)* | `success` · `13/13` jobs | [publish `51793589600`](https://github.com/devy52/kalibrag/actions/runs/51793589600) · [smoke `51793897348`](https://github.com/devy52/kalibrag/actions/runs/51793897348) |
 | `0.4.5` | local `dev/v0.4.5` | Local `.venv` Python 3.14.7 + `Qwen3.5-9B-UD-Q4_K_XL` prompt `2.5.0` (carried into `0.4.6`) | `526 passed, 6 skipped` | [`qwen35-9b-250-results.json`](qwen35-9b-250-results.json) |
 | `0.4.6` | local `dev/v0.4.6` | Local `.venv` Python 3.14.7 + Python 3.12.14 `ragas 0.4.4` + `Qwen3.5-9B` stage latency (carried into `0.5.0`) | `538 passed, 0 skipped` (3.12) | [Phase 9 verification](#v046-phase-9-verification-local-devv046) |
-| `0.5.0` | local `dev/v0.5.0` | Local `.venv` Python 3.14.7 + `Qwen3.5-9B` 3-case temporal holdout (unpushed/unpublished) | `540 passed, 6 skipped` | [Phase 10 verification](#v050-phase-10-verification-local-devv050) |
+| `0.5.0` | local `dev/v0.5.0` | Local `.venv` Python 3.14.7 + `Qwen3.5-9B` 3-case temporal holdout (carried into `0.6.0`) | `540 passed, 6 skipped` | [Phase 10 verification](#v050-phase-10-verification-local-devv050) |
+| `0.6.0` | local `dev/v0.6.0` | Local `.venv` Python 3.14.7 + outside-repo Python 3.12.14 wheel demo smoke (unpushed/unpublished) | `555 passed, 6 skipped` | [v0.6.0 verification](#v060-pre-10-ergonomics--schema-verification-local-devv060) |
 
 ## Local `0.4.0` release preparation
 

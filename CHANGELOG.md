@@ -3,6 +3,15 @@
 All notable changes to `kalibrag` are documented here. The project follows
 semantic versioning, with pre-1.0 behavior changes called out explicitly.
 
+## 0.6.0 (2026-12-27, unreleased local on `dev/v0.6.0`)
+
+> Note: Public TestPyPI remains on `0.4.3` (`0.4.4` yanked; `0.4.5`, `0.4.6`, `0.5.0`, and `0.6.0` local-only on `dev/v0.6.0` pending release approval). `PROOF_PROMPT_VERSION` remains `"2.5.0"`.
+
+- **Zero-clone `kalibrag demo` (`BF-014`, `8613c82`, [`ADR-022`](docs/DECISIONS.md)):** Bundled the 5-row zero-key offline demo (`config.yaml`, `dataset.jsonl`, `recorded_responses.json`) under `kalibrag/data/demo/` via `[tool.setuptools.package-data]` and `MANIFEST.in`; added `kalibrag/demo.py` (`RecordedDemoJudge`, `materialize_demo_files()`, `run_demo()` using `importlib.resources`), `kalibrag demo [--dir <path>] [--keep] [--overwrite]` in `kalibrag/cli.py`, and outside-checkout `kalibrag demo` verification in `.github/workflows/testpypi-smoke.yml`.
+- **Standalone `build_normalized_context` metadata guard (`6ae59e5`):** Added `prepare_shared_eval_inputs()` (exported in `kalibrag.__all__`) returning `(shared_ctx, safe_meta)` with a shallow metadata copy and `include_graph_facts_in_prompt = False` to prevent graph-fact re-injection in standalone `RagEvaluator` calls without mutating caller metadata; updated `build_normalized_context()` docstring and reused `prepare_shared_eval_inputs()` in `kalibrag.compare()`.
+- **Pre-`1.0` config, schema & deprecation audit (`6d369a6`, [`ADR-023`](docs/DECISIONS.md)):** Added `RUN_STORE_SCHEMA_VERSION = "1.0"` (`"schema_version": "1.0"`) to `RunStore.save()` with legacy `v0.3.x`–`v0.5.0` read compatibility (`"0.x-legacy"`) and corrupt-payload validation (`ValueError`); added self-describing `"schema_version": "v3"` to `FileCache.set()` (`cache_key()` unchanged); generalized `EvalConfig` bool-rejection validator to cover both `repeats` and `max_concurrency`; displayed `Schema` in `kalibrag runs show`; recorded final pre-`1.0` persistence and CLI exit-code contracts in `docs/ONTOLOGY.md` and `docs/ARCHITECTURE.md`.
+- **Docs & media sync:** Updated `README.md`, `docs/ROADMAP_1_0.md`, `docs/CODEBASE_MAP.md`, `docs/VALIDATION_PLAN.md`, `docs/TASKS.md`, `tools/render_validation.py`, and `tools/render-demo.ps1` (`960×540`); regenerated `docs/assets/kalibrag-validation.svg` and `docs/assets/kalibrag-demo.gif`.
+
 ## 0.5.0 (2026-12-26, unreleased local on `dev/v0.5.0`)
 
 > Note: Public TestPyPI remains on `0.4.3` (`0.4.4` yanked; `0.4.5`, `0.4.6`, and `0.5.0` local-only on `dev/v0.5.0` pending release approval). `PROOF_PROMPT_VERSION` remains `"2.5.0"`.

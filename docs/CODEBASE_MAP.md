@@ -17,12 +17,12 @@ kalibrag/
 │   │   ├── metric_disagreement.yml     # Metric scoring/proof disagreement form
 │   │   └── performance_issue.yml       # Concurrency, rate-limit, and latency issue form
 │   └── workflows/
-│       ├── ci.yml                      # GitHub Actions CI matrix (Python 3.10–3.13, optional extras, security/packaging audits)
+│       ├── ci.yml                      # GitHub Actions CI matrix (Python 3.10–3.14, optional extras, security/packaging audits)
 │       ├── publish.yml                 # PyPI & TestPyPI Trusted Publishing workflow (`workflow_dispatch` manual trigger only)
 │       ├── stale-needs-repro.yml       # Auto-warns (7d) and closes (14d) issues labeled `needs-repro`
-│       └── testpypi-smoke.yml          # Cross-OS (Ubuntu/Windows/macOS x Python 3.10–3.13) & real-framework TestPyPI smoke matrix
+│       └── testpypi-smoke.yml          # Cross-OS (Ubuntu/Windows/macOS x Python 3.10–3.14) & real-framework TestPyPI smoke matrix
 ├── SECURITY.md                         # Private vulnerability disclosure policy & public issue redaction rules
-├── pyproject.toml                      # Package metadata (`kalibrag 0.5.0`), dependencies, `[audit]`/`[dev]`/`[ragas]`/`[text-metrics]` extras, pytest config
+├── pyproject.toml                      # Package metadata (`kalibrag 0.6.0`), dependencies, `[audit]`/`[dev]`/`[ragas]`/`[text-metrics]` extras, pytest config
 ├── constraints.txt                     # Python 3.12 dev, Ragas and text metric constraints
 ├── requirements-benchmarks.txt         # Separate comparison dependencies
 ├── MANIFEST.in                         # Sdist packaging manifest (tests, fixtures, example assets)
@@ -40,7 +40,9 @@ kalibrag/
 ├── kalibrag/                           # Primary Python library implementation
 │   ├── __init__.py                     # Built-in registration & public exports
 │   ├── api.py                          # Python SDK: evaluate(), aevaluate(), compare(), EvaluationResult, ComparisonResult
-│   ├── cli.py                          # CLI (`kalibrag`): --version, validate, run, assert, compare, diff, runs (list/show/delete), cache
+│   ├── cli.py                          # CLI (`kalibrag`): --version, validate, run, assert, compare, diff, runs (list/show/delete), cache, demo
+│   ├── demo.py                         # Packaged zero-clone offline demo runner (`RecordedDemoJudge`, `materialize_demo_files`, `run_demo`)
+│   ├── data/demo/                      # Wheel-bundled offline demo assets (`config.yaml`, `dataset.jsonl`, `recorded_responses.json`)
 │   ├── py.typed                        # PEP 561 type marker
 │   ├── pytest_plugin.py                # Pytest CI helpers: assert_* and async aassert_* (faithful, rag_quality, graph_grounded)
 │   ├── adapters/
@@ -82,7 +84,7 @@ kalibrag/
 │       ├── ensemble_judge.py           # EnsembleJudge + Cohen's kappa & Krippendorff's alpha
 │       └── litellm_judge.py            # LiteLLMJudge (`temperature=0.0`, `8192 -> 16384` thinking escalation, JSON salvage, scoring modes)
 ├── docs/                               # Canonical Python library documentation suite (including living `BETA_FEEDBACK.md` triage log, `BETA_FEEDBACK_IMPLEMENTATION.md` phased plan, & `ROADMAP_1_0.md` GA roadmap)
-└── tests/                              # Unit, integration, metric-correctness, operational-resilience, telemetry-threshold, & release suites (`test_audit_repairs.py`, `test_v034_hardening.py`, `test_v035_beta_readiness.py`, `test_v036_telemetry_thresholds.py`, `test_v036_reposage_feedback.py`, `test_v037_beta_feedback.py`, `test_v038_expected_points.py`, `test_v045_audit_repairs.py`, `test_v046_phase9.py`, `test_v050_phase10.py`, `test_integration_reliability.py`, `test_metric_correctness.py`, `test_operational_resilience.py`)
+└── tests/                              # Unit, integration, metric-correctness, operational-resilience, telemetry-threshold, & release suites (`test_audit_repairs.py`, `test_v034_hardening.py`, `test_v035_beta_readiness.py`, `test_v036_telemetry_thresholds.py`, `test_v036_reposage_feedback.py`, `test_v037_beta_feedback.py`, `test_v038_expected_points.py`, `test_v045_audit_repairs.py`, `test_v046_phase9.py`, `test_v050_phase10.py`, `test_v060_pre10.py`, `test_integration_reliability.py`, `test_metric_correctness.py`, `test_operational_resilience.py`)
 ```
 
 ## Live verification

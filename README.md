@@ -5,21 +5,23 @@
 A reusable evaluation framework for RAG, agentic, and LLM systems. Write one
 adapter and one dataset per project instead of a new eval suite every time.
 
-From a source checkout (`git clone https://github.com/devy52/kalibrag.git && cd kalibrag` — pip/TestPyPI wheels do not bundle `examples/`), replay the five recorded examples (3 faithful, 1 contradicted, 1 honest abstention) without an API key. These scores verify the fixture and CLI.
+Run the five-row offline showcase (3 faithful, 1 contradicted, 1 honest abstention) immediately after `pip install` — zero `git clone` and zero API keys:
 
 ```console
-$ kalibrag run --config examples/rag_example/config.yaml --isolated
+$ kalibrag demo
+KalibRAG Offline Demo (5 examples: 3 faithful, 1 contradicted, 1 honest abstention; zero API keys)
 Aggregate scores:
   latency_ms: 0.0ms
   faithfulness: 0.800
   context_precision: 0.800
   answer_relevancy: 1.000
-Report written to report.md
 ```
+
+Pass `--dir ./kalibrag-demo` (or `--keep`) to write `config.yaml`, `dataset.jsonl`, and `report.md`. From a source checkout (`git clone https://github.com/devy52/kalibrag.git && cd kalibrag`), you can also run `kalibrag run --config examples/rag_example/config.yaml --isolated`.
 
 ## Contents
 
-- [Upgrading from 0.3.9 to 0.5.0](#upgrading-from-039-to-050)
+- [Upgrading from 0.3.9 to 0.6.0](#upgrading-from-039-to-060)
 - [Why](#why)
 - [Install](#install)
 - [Live checks](#live-checks)
@@ -43,9 +45,13 @@ Report written to report.md
 - [Contributing](#contributing)
 - [License](#license)
 
-## Upgrading from 0.3.9 to 0.5.0
+## Upgrading from 0.3.9 to 0.6.0
 
-- **`v0.5.0` (local `dev/v0.5.0`, Phase 10):** Resolves all deferred post-`0.4.0` beta items (`BF-007`, `BF-009`, `BF-010`) with zero prompt changes (`PROOF_PROMPT_VERSION = "2.5.0"` unchanged):
+- **`v0.6.0` (local `dev/v0.6.0`, Pre-`1.0` Ergonomics & Schema Audit):** Final pre-`1.0` contract cleanup before the `v0.9.0` API freeze (`PROOF_PROMPT_VERSION = "2.5.0"` unchanged):
+  - **Zero-clone `kalibrag demo` (`BF-014`, `ADR-022`):** Bundles the 5-row recorded showcase inside `kalibrag/data/demo/` (via `importlib.resources`). Run `kalibrag demo` anywhere with zero `git clone`, zero API keys, and zero stray files (`--dir <path>`, `--keep`, `--overwrite` write reproducible files).
+  - **Standalone `build_normalized_context` metadata guard:** Adds `prepare_shared_eval_inputs()` (exported at `kalibrag.prepare_shared_eval_inputs`) returning `(shared_ctx, safe_meta)` with `include_graph_facts_in_prompt = False` on a shallow copy so standalone `RagEvaluator` calls cannot accidentally re-inject `metadata["graph_facts_retrieved"]`. Reused by `kalibrag.compare()`.
+  - **Pre-`1.0` schema & config audit (`ADR-023`):** Adds `schema_version = "1.0"` to `RunStore.save()` (legacy `v0.3.x`–`v0.5.0` snapshots load cleanly as `"0.x-legacy"`; corrupt snapshots raise `ValueError`), adds self-describing `schema_version = "v3"` to `FileCache.set()` entries (`cache_key()` unchanged), generalizes the boolean coercion guard in `EvalConfig` to `max_concurrency` alongside `repeats`, and prints `Schema` in `kalibrag runs show`.
+- **`v0.5.0` (local, Phase 10):** Resolves all deferred post-`0.4.0` beta items (`BF-007`, `BF-009`, `BF-010`) with zero prompt changes (`PROOF_PROMPT_VERSION = "2.5.0"` unchanged):
   - **Variance-aware diffing (`BF-007`, `ADR-019`):** Opt-in `repeats: int = 1` (`EvalConfig`, `evaluate()`, `aevaluate()`, CLI `--repeats`) bypasses cache when `> 1` and records `repeat_stats` + `repeat_summary`. `classify_regressions()` / `summarize_metric_significance()` and CLI `diff`/`compare` `--noise-tolerance` + `--bootstrap` label sub-noise unit deltas `"within_noise"` while keeping `example_error` and finite→`NaN` regressions fail-closed.
   - **Temporal contradiction diagnostic (`BF-009`, `ADR-020`):** Advisory `rag_diagnostics.contradiction_breakdown` splits `CONTRADICTED` claims into `stale_context_conflict` vs. `direct_fabrication_or_conflict` (`stale_contradiction_rate`, `direct_contradiction_rate`) from optional temporal `context_metadata` and `reference_date`.
   - **GraphRAG bridge-hop coverage (`BF-010`, `ADR-021`):** Deterministic `bridge_hop_coverage` metric in `GraphEvaluator` (exported as `kalibrag.compute_bridge_hop_coverage`) measuring intermediate bridge-entity edge connectivity across `gold_paths` of length `>= 3`.
@@ -82,39 +88,39 @@ python -m venv .venv
 # Windows PowerShell: .venv\Scripts\Activate.ps1
 # macOS/Linux:        source .venv/bin/activate
 python -m pip install "pydantic>=2,<3" "pyyaml>=6,<7" "litellm>=1,<2" "python-dotenv>=1,<2"
-python -m pip install --index-url https://test.pypi.org/simple/ --no-deps kalibrag==0.5.0
+python -m pip install --index-url https://test.pypi.org/simple/ --no-deps kalibrag==0.6.0
 # Or with uv:
-# uv pip install --default-index https://test.pypi.org/simple/ --no-deps kalibrag==0.5.0
+# uv pip install --default-index https://test.pypi.org/simple/ --no-deps kalibrag==0.6.0
 ```
 
 ### Local wheel / constrained Python 3.12 verification profile
 
-Install `0.5.0` from a checkout containing the locally built wheel. The Ragas and text extras are included in this verification profile for Python 3.12.
+Install `0.6.0` from a checkout containing the locally built wheel. The Ragas and text extras are included in this verification profile for Python 3.12.
 
 ```bash
-python -m pip install -c constraints.txt "dist/kalibrag-0.5.0-py3-none-any.whl[ragas,text-metrics]"
+python -m pip install -c constraints.txt "dist/kalibrag-0.6.0-py3-none-any.whl[ragas,text-metrics]"
 python -m pip check
 ```
 
-Verify the installation and run the zero-key recorded-judge example before pointing at your own pipeline:
+Verify the installation and run the zero-key offline demo before pointing at your own pipeline:
 
 ```bash
 python -c "import kalibrag; print(kalibrag.__version__)"
 kalibrag --version
 kalibrag --help
-kalibrag run --config examples/rag_example/config.yaml --isolated
+kalibrag demo
 ```
 
-![KalibRAG terminal demo showing the version, seven commands and recorded scores](docs/assets/kalibrag-demo.gif)
+![KalibRAG terminal demo showing the version, eight commands and recorded scores](docs/assets/kalibrag-demo.gif)
 
 For additional Ragas-backed RAG metrics on top of the built-in ones, see
 [Optional: Ragas-backed evaluator](#optional-ragas-backed-rag-evaluator).
 
 ## Live checks
 
-![Pass counts for KalibRAG 0.5.0 prompt 2.5.0, 2.4.0, and 2.3.1 live checks](docs/assets/kalibrag-validation.svg)
+![Pass counts for KalibRAG 0.6.0 prompt 2.5.0, 2.4.0, and 2.3.1 live checks](docs/assets/kalibrag-validation.svg)
 
-### Current — Prompt `2.5.0` (`v0.4.1`–`v0.5.0`)
+### Current — Prompt `2.5.0` (`v0.4.1`–`v0.6.0`)
 
 | Judge and suite | `single_pass` | `decoupled` | Record |
 |---|---:|---:|---|
@@ -191,7 +197,7 @@ Each step says exactly what file to create and what goes in it.
 
 ### 1. Install kalibrag into your project's environment
 
-While in beta, `kalibrag` is distributed on **TestPyPI** only — follow the exact beta install steps in [Install](#install) above (`kalibrag==0.5.0` with `--no-deps` after installing runtime dependencies from PyPI), or install from a local source checkout:
+While in beta, `kalibrag` is distributed on **TestPyPI** only — follow the exact beta install steps in [Install](#install) above (`kalibrag==0.6.0` with `--no-deps` after installing runtime dependencies from PyPI), or install from a local source checkout:
 
 ```bash
 pip install -e /path/to/kalibrag
@@ -769,6 +775,11 @@ Python API because the legacy JSON array shape stays unchanged.
 ## CLI
 
 ```bash
+# Zero-clone offline demo
+kalibrag demo                                          # run 5-row zero-key showcase in temp dir (no stray files)
+kalibrag demo --dir ./kalibrag-demo                    # save config.yaml, dataset.jsonl, and report.md (--overwrite to replace)
+kalibrag demo --keep                                   # save demo files into ./kalibrag-demo
+
 # Core execution
 kalibrag run --config config.yaml                      # score a run and write report (no RunStore JSON saved by default)
 kalibrag run --config config.yaml --save-run           # score a run, write report, and persist RunStore snapshot
@@ -802,6 +813,7 @@ Runtime override flags shared across `run`, `assert`, and `compare`:
 - `--faithfulness-mode {strict,proportional,penalized}` and `--hallucination-penalty FLOAT` (`[0.0, 1.0]`)
 - `--concurrency INT` (`>= 1`), `--async` (`Runner.arun` coroutine engine), `--rpm FLOAT`, `--tpm FLOAT`
 - `--isolated`, `--no-cache`, `--save-run`, and `--no-save-run` (`run`)
+- `--repeats INT` (`>= 1`, bypasses cache when `> 1` for variance estimation), `--noise-tolerance FLOAT`, and `--bootstrap` (`diff` / `compare`)
 - **Exit codes**: `0` = success, `1` = `assert` threshold/error-budget failure, `2` = configuration error, `3` = `run` example-error gate failure (any errored example not permitted by `max_error_rate`) or execution error.
 
 ## Caching & Isolated Execution
@@ -1009,11 +1021,11 @@ There is no frozen 1.x compatibility promise yet.
 
 ## Status
 
-**`kalibrag` is in beta — published to [TestPyPI](https://test.pypi.org/project/kalibrag/) only** (production PyPI deferred until exiting beta; latest public TestPyPI release is `0.4.3`, `0.4.4` yanked, `0.4.5`/`0.4.6`/`0.5.0` local-only on `dev/v0.5.0` pending approval).
-`v0.5.0` (Phase 10) completes all tracked beta-feedback items (`BF-001`–`BF-023` resolved locally): variance-aware diffing (`BF-007`, `ADR-019`), advisory temporal contradiction breakdown (`BF-009`, `ADR-020`), and GraphRAG `bridge_hop_coverage` (`BF-010`, `ADR-021`), building on `v0.4.6` (Phase 9) and `v0.4.5` (SonarCloud + 4-wave audit + DX/fixtures).
+**`kalibrag` is in beta — published to [TestPyPI](https://test.pypi.org/project/kalibrag/) only** (production PyPI deferred until exiting beta; latest public TestPyPI release is `0.4.3`, `0.4.4` yanked, `0.4.5`/`0.4.6`/`0.5.0`/`0.6.0` local-only on `dev/v0.6.0` pending approval).
+`v0.6.0` completes the final pre-`1.0` ergonomics and contract-audit window: zero-clone `kalibrag demo` (`BF-014`, `ADR-022`), `prepare_shared_eval_inputs()` standalone metadata guard, and versioned `RunStore` (`1.0`, `"0.x-legacy"` read fallback) / `FileCache` (`v3`) schemas (`ADR-023`), building on `v0.5.0` (Phase 10, `BF-001`–`BF-023` resolved locally), `v0.4.6` (Phase 9), and `v0.4.5` (SonarCloud + 4-wave audit + DX/fixtures).
 Prompt `2.5.0` ([`ADR-018`](docs/DECISIONS.md#adr-018)): Fireworks holdout **`16/16`** per mode ([JSON](docs/v041-prompt250-unseen-results.json)); local `Qwen3.5-9B` ([JSON](docs/qwen35-9b-250-results.json)) **`8/8`** checks & **`8/8`** exact verdicts in both modes; historical local `Qwen3 4B` ([JSON](docs/qwen-250-results.json)) **`7/8`** / **`6/8`** (`single_pass`) vs **`8/8`** / **`8/8`** (`decoupled`).
 Per [`ADR-017`](docs/DECISIONS.md#adr-017), `single_pass` remains default for cost/latency and `decoupled` is recommended for local 4B judges and accuracy-sensitive runs.
-See [VALIDATION_PLAN.md](docs/VALIDATION_PLAN.md#release-evidence-matrix) for versioned CI/TestPyPI/smoke matrix provenance. Next phases (`v0.6.0` → `v1.0.0`) are tracked in [ROADMAP_1_0.md](docs/ROADMAP_1_0.md).
+See [VALIDATION_PLAN.md](docs/VALIDATION_PLAN.md#release-evidence-matrix) for versioned CI/TestPyPI/smoke matrix provenance. Next phases (`v0.7.0` → `v1.0.0`) are tracked in [ROADMAP_1_0.md](docs/ROADMAP_1_0.md).
 
 KalibRAG includes six evaluation tracks (`rag`, `graph`,
 `retrieval`, `text_similarity`, `generic`, plus optional `ragas`), three
