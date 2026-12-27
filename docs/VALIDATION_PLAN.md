@@ -16,10 +16,11 @@ This document defines the automated verification, critical edge-case coverage, c
   - `RAGBench N=60` ITT: `kalibrag` **`0.7167`** (`auc=0.7365`, `ece=0.2202`, `brier=0.2288`, `err=5.0%`), `zero_shot` `0.6833`, `ragas` `0.6000`, `trulens` `0.6000`, `ragchecker` `0.6000`, `deepeval` `0.4000` (`err=23.3%`).
   - `RGB Pooled N=60` ITT: `ragas` **`0.8333`** (`info_integration 0.933` vs `0.533`), `kalibrag` `0.8000` (best `auc=0.8739`, `ece=0.1533`, `brier=0.1587`, `negative_rejection 0.867`), `zero_shot` `0.7333`, `trulens` `0.6500`, `deepeval` `0.5333`.
   - `FRAMES Arm B N=25` ITT: `kalibrag` **`1.0000`**, `zero_shot` **`1.0000`**, `ragas` `0.5600`, `trulens` `0.5600`, `deepeval` `0.4800`.
-- **Step 3 — [Calibration rerun](v070-calibration-results.json)** on 0.7.0 with Fireworks, 16,384 tokens and 10 workers. Shadow comparisons and the local judge retain the 0.6.0 runtime. Failed judgments count as misses and are excluded from probability metrics per [ADR-024](DECISIONS.md#adr-024).
-  - Fireworks holdout `single_pass` 24/24 (100.00% ITT, 0 errors, $0.040812) and `decoupled` 23/24 (95.83% ITT, 1 errors, $0.038984).
-  - Fireworks RAGBench `single_pass` 44/60 (73.33% ITT, 2 errors, $0.277311) and `decoupled` 42/60 (70.00% ITT, 1 errors, $0.373177).
-  - Local `Qwen3.5-9B-UD-Q4_K_XL` `holdout_24` (CPU, `--reasoning off`, server stopped cleanly): `23/24` both modes (`single_pass` `118,437.0ms`/doc, `3/4` temporal diag; `decoupled` `96,844.1ms`/doc, `4/4` temporal diag, `28,779` vs `39,807` tokens).
+- **Step 3 — [Calibration rerun](v070-calibration-results.json)** on `0.7.0` (Fireworks: `16,384` tokens, `10` workers; local `Qwen3.5-9B-UD-Q4_K_XL`: `2,048` tokens, `--reasoning off`, server stopped cleanly). Shadow comparisons retain the `0.6.0` runtime. Failed judgments count as misses and are excluded from probability metrics per [ADR-024](DECISIONS.md#adr-024).
+  - Fireworks holdout `single_pass` 24/24 (100.00% ITT, 0 errors, $0.040812) and `decoupled` 23/24 (95.83% ITT, 1 error, $0.038984).
+  - Fireworks RAGBench `single_pass` 44/60 (73.33% ITT, 2 errors, $0.277311) and `decoupled` 42/60 (70.00% ITT, 1 error, $0.373177).
+  - Local `Qwen3.5-9B-UD-Q4_K_XL` `holdout_24` (rerun on `0.7.0`, `max_tokens=2048`): `23/24` both modes (`single_pass` `110,097.1ms`/doc, `39,807` tokens, `3/4` temporal diag; `decoupled` `100,639.6ms`/doc, `28,779` tokens, `4/4` temporal diag, `extraction 23,814.8ms`, `verification 78,780.4ms`, `1` fallback `31,846.2ms`).
+  - Local `Qwen3.5-9B-UD-Q4_K_XL` 8-case prompt `2.5.0` suite ([`qwen35-9b-250-results.json`](qwen35-9b-250-results.json), rerun on `0.7.0`, `max_tokens=2048`): `8/8` checks & `8/8` exact verdicts in both `single_pass` (`9,407` + `3,134` tokens) and `decoupled` (`5,931` + `1,974` tokens).
   - Small calibration splits yielded ambiguous conformal sets. See the per-mode valid counts and split sizes in the JSON.
 - **Step 4 — Local `v0.7.0` verification & build (Windows Python `3.12.14` with RAGAS `0.4.4`):**
   - `pytest -q`: **`571 passed, 0 skipped in 53.42s`** (includes byte-identical SVG verification for both `kalibrag-benchmark.svg` and `kalibrag-validation.svg`).
@@ -35,8 +36,8 @@ This document defines the automated verification, critical edge-case coverage, c
 
 | Local `0.7.0` artifact | Bytes | SHA-256 |
 |---|---:|---|
-| `kalibrag-0.7.0-py3-none-any.whl` | `194788` | `788e5ab58cd8714451c74d4393e8ad0bfb52e81355ce6e3b6ada17adb16eb29e` |
-| `kalibrag-0.7.0.tar.gz` | `454462` | `de506d47c3f335460bd24a0d4af06f7124c4b97100e7fe3b04ae43d885d77516` |
+| `kalibrag-0.7.0-py3-none-any.whl` | `194784` | `0c13d9864270556bfdb081fa79b99bab5674f24e03089c9310ad9ed946e853bd` |
+| `kalibrag-0.7.0.tar.gz` | `454574` | `964affae80d9ed8c12692742690166c66b6443619bc9867eff91e7b240ddcf52` |
 
 ## `v0.6.0` Pre-`1.0` Ergonomics & Schema Verification *(local `dev/v0.6.0`)*
 

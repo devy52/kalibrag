@@ -71,7 +71,7 @@ def render() -> str:
 
     groups_250 = [
         ("Unseen holdout 24", "DeepSeek Flash · v0.7.0", _holdout24_counts("fireworks_deepseek_v4p1_flash")),
-        ("Unseen holdout 24", "Local Qwen3.5 9B · v0.6.0", _holdout24_counts("local_qwen35_9b")),
+        ("Unseen holdout 24", "Local Qwen3.5 9B · v0.7.0", _holdout24_counts("local_qwen35_9b")),
         (
             "8-pair holdout",
             "DeepSeek Flash · 2.5.0",
