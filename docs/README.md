@@ -6,6 +6,10 @@ Documentation for `kalibrag`, a `pip`-installable Python evaluation library, CLI
 
 ---
 
+## Local 0.7.0 beta
+
+See the [validation record](VALIDATION_PLAN.md), [scoring decision](DECISIONS.md#adr-024) and [reproduction instructions](TESTS-INSTRUCTIONS.md#benchmark-070). The [calibration results](v070-calibration-results.json) identify the runtime per judge. The [shadow comparison](v070-benchmark-results.json) retains the original pre-bump runtime.
+
 ## Canonical Document Index
 
 | Document | Scope |
@@ -24,7 +28,7 @@ Documentation for `kalibrag`, a `pip`-installable Python evaluation library, CLI
 | [**TESTS-INSTRUCTIONS**](TESTS-INSTRUCTIONS.md) | Local test, coverage, `pyright`, and build verification commands |
 | [**VALIDATION_PLAN**](VALIDATION_PLAN.md) | Meta-evaluation, regression checks and [candidate results](VALIDATION_PLAN.md#bf-006-modal-checks) and [development results](VALIDATION_PLAN.md#fireworks-live-verification) |
 | [**BETA_FEEDBACK**](BETA_FEEDBACK.md) | Living beta tester issue triage log (`BF-001`–`BF-013`) |
-| [**BETA_FEEDBACK_IMPLEMENTATION**](BETA_FEEDBACK_IMPLEMENTATION.md) | Living phased implementation plan (`v0.3.6` → `v0.4.0` → [Next Phases `v0.4.1`–`v0.5.0+`](BETA_FEEDBACK_IMPLEMENTATION.md#next-phases-v041--v050)) |
+| [**BETA_FEEDBACK_IMPLEMENTATION**](BETA_FEEDBACK_IMPLEMENTATION.md) | Living phased implementation plan (`v0.3.6` → `v0.4.0` → [Next Phases `v0.4.4`–`v0.5.0+`](BETA_FEEDBACK_IMPLEMENTATION.md#next-phases-v044--v050)) |
 | [**ROADMAP_1_0**](ROADMAP_1_0.md) | Detailed milestone roadmap, API freeze contract, and production PyPI launch plan (`v0.4.5` → `v1.0.0`) |
 
 ---

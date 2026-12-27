@@ -245,15 +245,32 @@ def compute_calibration_summary(
 
 def merge_framework_results(base: dict[str, Any], incoming: dict[str, Any]) -> dict[str, Any]:
     """Merge an isolated framework shadow JSON payload into a base shadow payload."""
+    for key in ("model", "api_base", "max_tokens", "temperature", "prompt_version", "kalibrag_version"):
+        if key not in base or key not in incoming or base[key] != incoming[key]:
+            raise ValueError(f"Incompatible shadow run: {key}")
+    hashes = incoming.get("dataset_sha256")
+    if not hashes or any(base.get("dataset_sha256", {}).get(k) != v for k, v in hashes.items()):
+        raise ValueError("Incompatible dataset hash")
     merged = deepcopy(base)
     for key, val in incoming.items():
         if key.endswith("_version") and val is not None:
+            if merged.get(key) not in (None, val):
+                raise ValueError(f"Incompatible framework version: {key}")
             merged[key] = val
 
     merged_datasets = merged.setdefault("datasets", {})
     for ds_name, ds_incoming in (incoming.get("datasets") or {}).items():
-        target = merged_datasets.setdefault(ds_name, {"n": ds_incoming.get("n", 0), "frameworks": {}, "pairwise": {}})
+        source_name = "frames_50" if ds_name.startswith("frames_") else next(
+            (k for k, v in _DATASET_KEY_MAP.items() if v == ds_name), ds_name
+        )
+        if source_name not in hashes or ds_name not in merged_datasets:
+            raise ValueError(f"Missing matching dataset provenance for {ds_name}")
+        target = merged_datasets[ds_name]
+        if target["n"] != ds_incoming["n"]:
+            raise ValueError(f"Incompatible sample count for {ds_name}")
         target_fws = target.setdefault("frameworks", {})
+        if target_fws.keys() & ds_incoming["frameworks"].keys():
+            raise ValueError(f"Overlapping framework results for {ds_name}")
         for fw, stats in (ds_incoming.get("frameworks") or {}).items():
             target_fws[fw] = deepcopy(stats)
         target_pw = target.setdefault("pairwise", {})
@@ -269,7 +286,7 @@ def merge_framework_results(base: dict[str, Any], incoming: dict[str, Any]) -> d
 
 def _installed_versions() -> dict[str, str]:
     versions: dict[str, str] = {"kalibrag_version": kalibrag.__version__}
-    for pkg in _OPTIONAL_PACKAGES:
+    for pkg in (*_OPTIONAL_PACKAGES, "litellm"):
         try:
             ver = importlib.metadata.version(pkg)
             versions[f"{pkg.replace('-', '_')}_version"] = ver
@@ -289,6 +306,16 @@ def _load_checkpoint(path: Path) -> dict[str, Any]:
     if path.is_file():
         return json.loads(path.read_text(encoding="utf-8"))
     return {}
+
+
+def _checkpoint_path(directory: Path, kind: str, rows: list[dict[str, Any]],
+                     model: str, api_base: str | None, max_tokens: int, variant: str) -> Path:
+    if not rows or len({str(row["id"]) for row in rows}) != len(rows):
+        raise ValueError("Expected nonempty dataset with unique IDs")
+    identity = [kind, rows, model, api_base, max_tokens, variant, DEFAULT_TEMPERATURE,
+                PROOF_PROMPT_VERSION, _installed_versions()]
+    digest = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+    return directory / f"{kind}_{digest}.json"
 
 
 def _run_compare_dataset(
@@ -318,7 +345,7 @@ def _run_compare_dataset(
         }
 
     for fw in frameworks:
-        ckpt_path = checkpoint_dir / f"shadow_{ds_name}_{fw}.json"
+        ckpt_path = _checkpoint_path(checkpoint_dir, "shadow", rows, judge_model, api_base, max_tokens, fw)
         ckpt = _load_checkpoint(ckpt_path)
         lock = threading.Lock()
         pending = [r for r in rows if str(r["id"]) not in ckpt]
@@ -437,10 +464,14 @@ def run_shadow_suite(
 ) -> dict[str, Any]:
     """Execute the live cross-framework shadow benchmark suite and write JSON output."""
     manifest = verify_dataset_manifest(bench_dir)
+    if not frameworks or not datasets:
+        raise ValueError("Provide at least one framework and dataset")
     payload: dict[str, Any] = {
         **_installed_versions(),
+        "report_version": kalibrag.__version__,
         "prompt_version": PROOF_PROMPT_VERSION,
         "model": judge_model,
+        "max_tokens": max_tokens,
         "api_base": api_base,
         "temperature": DEFAULT_TEMPERATURE,
         "generated_at_utc": time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime()),
@@ -465,7 +496,7 @@ def run_shadow_suite(
         )
         payload["datasets"].update(ds_results)
 
-    if merge_into is not None and merge_into.is_file():
+    if merge_into is not None:
         base = json.loads(merge_into.read_text(encoding="utf-8"))
         payload = merge_framework_results(base, payload)
         _save_json_atomic(merge_into, payload)
@@ -493,28 +524,36 @@ def _summarize_holdout_rows(
         cat = str(meta.get("category") or meta.get("dataset_config") or "all")
         entry = results_by_id.get(item_id) or {}
         raw_score = (entry.get("scores") or {}).get("faithfulness")
-        if entry.get("error") or not isinstance(raw_score, (int, float)):
+        cat_stats[cat]["total"] += 1
+        expected_diag = meta.get("expected_diagnostic")
+        diag_total += int(bool(expected_diag))
+        if (entry.get("error") or type(raw_score) not in (int, float)
+                or not 0 <= raw_score <= 1):
             error_count += 1
-            pred_score = 0.0
-        else:
-            pred_score = float(raw_score)
+            continue
+        pred_score = float(raw_score)
         scores.append(pred_score)
         labels.append(label)
-        cat_stats[cat]["total"] += 1
         if (1 if pred_score >= DEFAULT_FAITHFULNESS_THRESHOLD else 0) == label:
             cat_stats[cat]["passed"] += 1
 
-        expected_diag = meta.get("expected_diagnostic")
         if expected_diag:
-            diag_total += 1
             rd = ((entry.get("metadata") or {}).get("rag_diagnostics") or {})
             bd = rd.get("contradiction_breakdown") or {}
             if isinstance(bd, dict) and int(bd.get(expected_diag, 0)) > 0:
                 diag_correct += 1
 
+    if not rows:
+        raise ValueError("Empty dataset")
+    calibration = compute_calibration_summary(scores, labels) if scores else dict.fromkeys(
+        ("roc_auc", "raw_ece", "raw_brier", "faithful_mean", "hallu_mean",
+         "separation_gap", "isotonic", "conformal", "ppi")
+    )
+    passed = sum(group["passed"] for group in cat_stats.values())
+    calibration.update(n=len(rows), n_scored=len(scores), itt_accuracy=round(passed / len(rows), 4))
     return {
         "error_count": error_count,
-        "calibration": compute_calibration_summary(scores, labels),
+        "calibration": calibration,
         "by_category": dict(sorted(cat_stats.items())),
         "temporal_diagnostics": (
             {"correct": diag_correct, "total": diag_total} if diag_total > 0 else None
@@ -537,6 +576,8 @@ def run_calibration_suite(
     output_path: Path,
 ) -> dict[str, Any]:
     """Run ``single_pass`` vs. ``decoupled`` calibration/latency evaluation with checkpointing."""
+    if not modes or not set(modes) <= {"single_pass", "decoupled"}:
+        raise ValueError("Specify single_pass and/or decoupled")
     datasets_to_run: list[tuple[str, list[dict[str, Any]], str]] = [
         ("unseen_holdout_24", load_holdout_examples(holdout_path), sha256_file(holdout_path))
     ]
@@ -545,6 +586,10 @@ def run_calibration_suite(
         datasets_to_run.append((extra_dataset.stem, extra_rows, sha256_file(extra_dataset)))
 
     existing = _load_checkpoint(output_path)
+    if existing and ("judges" not in existing
+                     or existing.get("kalibrag_version") != kalibrag.__version__
+                     or existing.get("prompt_version") != PROOF_PROMPT_VERSION):
+        raise ValueError("Incompatible calibration output. Choose a fresh --output path.")
     if not existing:
         existing = {
             "kalibrag_version": kalibrag.__version__,
@@ -556,8 +601,15 @@ def run_calibration_suite(
         judge_label,
         {"model": judge_model, "api_base": api_base, "temperature": DEFAULT_TEMPERATURE, "datasets": {}},
     )
-    judge_entry["model"] = judge_model
-    judge_entry["api_base"] = api_base
+    if judge_entry.get("temperature") != DEFAULT_TEMPERATURE:
+        raise ValueError("Incompatible temperature")
+    if judge_entry["datasets"] and judge_entry.get("max_tokens") != max_tokens:
+        raise ValueError("Incompatible token budget")
+    judge_entry["max_tokens"] = max_tokens
+    judge_entry["kalibrag_version"] = kalibrag.__version__
+    judge_entry["generated_at_utc"] = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime())
+    if judge_entry["model"] != judge_model or judge_entry["api_base"] != api_base:
+        raise ValueError("Incompatible judge configuration")
 
     jcfg: dict[str, Any] = {"temperature": DEFAULT_TEMPERATURE, "max_tokens": max_tokens, "timeout": 300}
     if api_base:
@@ -565,13 +617,16 @@ def run_calibration_suite(
     if api_key:
         jcfg["api_key"] = api_key
 
+    if len({name for name, _, _ in datasets_to_run}) != len(datasets_to_run):
+        raise ValueError("Duplicate calibration dataset name")
     for ds_name, rows, ds_sha in datasets_to_run:
         ds_bucket = judge_entry.setdefault("datasets", {}).setdefault(
             ds_name, {"sha256": ds_sha, "n": len(rows), "modes": {}}
         )
-        ds_bucket["sha256"] = ds_sha
+        if ds_bucket["sha256"] != ds_sha:
+            raise ValueError("Incompatible dataset hash")
         for mode in modes:
-            ckpt_path = checkpoint_dir / f"cal_{judge_label}_{ds_name}_{mode}.json"
+            ckpt_path = _checkpoint_path(checkpoint_dir, "cal", rows, judge_model, api_base, max_tokens, mode)
             ckpt = _load_checkpoint(ckpt_path)
             lock = threading.Lock()
             pending = [r for r in rows if str(r["id"]) not in ckpt]
@@ -598,7 +653,8 @@ def run_calibration_suite(
                 return item_id, {
                     "id": item_id,
                     "scores": pe.get("scores", {}),
-                    "error": pe.get("error"),
+                    # Avoid embedding full provider responses in public results.
+                    "error": str(pe["error"]).split(": ModelResponse(")[0] if pe.get("error") else None,
                     "judge_usage": res.judge_usage,
                     "judge_latency": res.judge_latency,
                     "metadata": {
@@ -675,7 +731,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--extra-dataset", type=Path, default=None)
     parser.add_argument("--frameworks", default=",".join(DEFAULT_FRAMEWORKS))
     parser.add_argument("--datasets", default=",".join(DEFAULT_DATASETS))
-    parser.add_argument("--judge-model", default="accounts/fireworks/models/deepseek-v4p1-flash")
+    parser.add_argument("--judge-model", default=None)
     parser.add_argument("--api-base", default=None)
     parser.add_argument("--api-key-env", default="FIREWORKS_API_KEY")
     parser.add_argument("--judge-label", default="fireworks_deepseek_v4p1_flash")
@@ -683,7 +739,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--max-tokens", type=int, default=DEFAULT_MAX_TOKENS)
     parser.add_argument("--checkpoint-dir", type=Path, default=Path("_local_archive/v070_checkpoints"))
-    parser.add_argument("--output", type=Path, default=Path("docs/v070-benchmark-results.json"))
+    parser.add_argument("--output", type=Path, default=None)
     parser.add_argument("--merge-into", type=Path, default=None)
     return parser
 
@@ -715,6 +771,12 @@ def main() -> int:
         if args.api_key_env.upper() == "NONE"
         else (os.environ.get(args.api_key_env) or None)
     )
+    if not api_key:
+        raise ValueError(f"Missing {args.api_key_env}. Use --api-key-env NONE for local inference.")
+    if args.judge_model is None:
+        model = "accounts/fireworks/models/deepseek-v4p1-flash"
+        args.judge_model = model if args.mode == "shadow" else f"fireworks_ai/{model}"
+        args.api_base = args.api_base or "https://api.fireworks.ai/inference/v1"
     if args.mode == "shadow":
         frameworks = [f.strip() for f in args.frameworks.split(",") if f.strip()]
         datasets = [d.strip() for d in args.datasets.split(",") if d.strip()]
@@ -728,13 +790,13 @@ def main() -> int:
             checkpoint_dir=args.checkpoint_dir,
             workers=args.workers,
             max_tokens=args.max_tokens,
-            output_path=args.output,
+            output_path=args.output or Path("_local_archive/v070-shadow.json"),
             merge_into=args.merge_into,
         )
         return 0
 
     modes = [m.strip() for m in args.modes.split(",") if m.strip()]
-    run_calibration_suite(
+    results = run_calibration_suite(
         judge_label=args.judge_label,
         judge_model=args.judge_model,
         api_base=args.api_base,
@@ -745,8 +807,13 @@ def main() -> int:
         checkpoint_dir=args.checkpoint_dir,
         workers=args.workers,
         max_tokens=args.max_tokens,
-        output_path=args.output,
+        output_path=args.output or Path("_local_archive/v070-calibration.json"),
     )
+    for dataset in results["judges"][args.judge_label]["datasets"].values():
+        for mode in modes:
+            stats = dataset["modes"].get(mode)
+            if stats and stats["error_count"] == dataset["n"]:
+                raise RuntimeError(f"No usable scores for {mode}. Inspect the output errors.")
     return 0
 
 

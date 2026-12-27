@@ -53,7 +53,7 @@ def render(data: dict) -> str:
     deepeval_ver = data.get("deepeval_version", "unknown")
     rc_ver = data.get("ragchecker_version", "unknown")
     temp = data.get("temperature", 0.0)
-    title_ver = "0.7.0"
+    title_ver = data.get("report_version", data["kalibrag_version"])
 
     rows = [
         ("ragbench", "RAGBench (N=60)", None),
@@ -72,7 +72,7 @@ def render(data: dict) -> str:
         f'  <text x="28" y="32" fill="{INK}" font-family="{FONT}" font-size="13" font-weight="600">'
         f"KALIBRAG {title_ver} · SHADOW BENCHMARKS (ITT ACCURACY %)</text>",
         f'  <text x="28" y="50" fill="{MUTED}" font-family="{FONT}" font-size="10.2">'
-        f"Prompt {prompt_ver} · DeepSeek v4p1 Flash (temp={temp}) · ragas {ragas_ver} · trulens 2.17.2 · deepeval {deepeval_ver}</text>",
+        f"Engine {data['kalibrag_version']} · Prompt {prompt_ver} · DeepSeek v4p1 Flash (temp={temp}) · ragas {ragas_ver} · trulens 2.17.2 · deepeval {deepeval_ver}</text>",
         "",
         "  <!-- Legend -->",
         f'  <g transform="translate(28, 63)" font-family="{FONT}" font-size="10.2" fill="{TEXT}">',

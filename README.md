@@ -85,16 +85,13 @@ kalibrag is that harness, with the track-specific logic as swappable pieces.
 
 ## Install
 
-`kalibrag` is **TestPyPI-only while in beta** (production PyPI waits until exiting beta). Install runtime dependencies from PyPI first and then install `kalibrag` from TestPyPI with `--no-deps` (PyPA recommends avoiding `--extra-index-url` so pip does not resolve dependencies from TestPyPI):
+The 0.7.0 beta is local. From this checkout, install it in a virtual environment. The last public beta recorded here is 0.4.3 on TestPyPI.
 
 ```bash
 python -m venv .venv
 # Windows PowerShell: .venv\Scripts\Activate.ps1
 # macOS/Linux:        source .venv/bin/activate
-python -m pip install "pydantic>=2,<3" "pyyaml>=6,<7" "litellm>=1,<2" "python-dotenv>=1,<2"
-python -m pip install --index-url https://test.pypi.org/simple/ --no-deps kalibrag==0.7.0
-# Or with uv:
-# uv pip install --default-index https://test.pypi.org/simple/ --no-deps kalibrag==0.7.0
+python -m pip install .
 ```
 
 ### Local wheel / constrained Python 3.12 verification profile
@@ -128,8 +125,8 @@ For additional Ragas-backed RAG metrics on top of the built-in ones, see
 
 | Judge and suite | `single_pass` | `decoupled` | Record |
 |---|---:|---:|---|
-| Fireworks DeepSeek v4p1 Flash · Disjoint 24-row unseen holdout (`v0.7.0`) | **24/24** | **24/24** | [JSON](docs/v070-calibration-results.json) · [holdout](examples/v070_unseen_holdout.jsonl) |
-| Local Qwen3.5 9B (`Q4_K_XL`) · Disjoint 24-row unseen holdout (`v0.7.0`) | **23/24** | **23/24** | [JSON](docs/v070-calibration-results.json) · [runner](examples/v070_benchmark_suite.py) |
+| Fireworks DeepSeek v4p1 Flash · Disjoint 24-row unseen holdout (`v0.7.0`) | **24/24** | **23/24** | [JSON](docs/v070-calibration-results.json) · [holdout](examples/v070_unseen_holdout.jsonl) |
+| Local Qwen3.5 9B (`Q4_K_XL`) · Disjoint 24-row unseen holdout (0.6.0 runtime) | **23/24** | **23/24** | [JSON](docs/v070-calibration-results.json) · [runner](examples/v070_benchmark_suite.py) |
 | Fireworks DeepSeek v4p1 Flash · Disjoint 8-pair holdout | 16/16 | 16/16 | [JSON](docs/v041-prompt250-unseen-results.json) · [script](examples/prompt250_holdout.py) |
 | Local Qwen3.5 9B (`Q4_K_XL`) · Checks & exact verdicts | **8/8** | **8/8** | [JSON](docs/qwen35-9b-250-results.json) |
 | Local Qwen3 4B · Checks passed (`modal` + deadline/approval) *(historical)* | 7/8 | 8/8 | [JSON](docs/qwen-250-results.json) |
@@ -139,18 +136,18 @@ For additional Ragas-backed RAG metrics on top of the built-in ones, see
 
 | Judge / Dataset | Mode | Err | ITT Acc | ROC-AUC | ECE (raw→iso) | Brier (raw→iso) | Conf Cov / Sing | PPI 95% CI (cov) | Cost (USD) / Tok | Mean Lat / Doc |
 |---|---|---:|---:|---:|---|---|---|---|---|---|
-| Cloud `deepseek-v4p1-flash` · `holdout_24` | `single_pass` | 0 | **1.000** | **1.000** | `0.012→0.004` | `0.002→0.0002` | `1.0` / `0.0` | `[0.214, 0.793]` (`True`) | `$0.0465` / `65,437` | `13.8s` |
-| Cloud `deepseek-v4p1-flash` · `holdout_24` | `decoupled` | 0 | **1.000** | **1.000** | `0.020→0.002` | `0.003→0.0001` | `1.0` / `0.0` | `[0.202, 0.781]` (`True`) | `$0.0394` / `49,427` | `12.9s` |
-| Cloud `deepseek-v4p1-flash` · `ragbench_60` | `single_pass` | 3 | **0.750** | **0.733** | `0.192→0.030` | `0.232→0.173` | `1.0` / `0.0` | `[0.290, 0.775]` (`True`) | `$0.2518` / `305,986` | `24.1s` |
-| Cloud `deepseek-v4p1-flash` · `ragbench_60` | `decoupled` | 7 | 0.717 | 0.659 | `0.249→0.043` | `0.276→0.207` | `1.0` / `0.0` | `[0.206, 0.690]` (`True`) | `$0.3342` / `353,347` | `34.0s` |
-| Local `Qwen3.5-9B` · `holdout_24` | `single_pass` | 0 | **0.958** | **0.951** | `0.054→0.071` | `0.043→0.010` | `1.0` / `0.0` | `[0.218, 0.900]` (`True`) | unpriced / `39,807` | `118.4s` |
-| Local `Qwen3.5-9B` · `holdout_24` | `decoupled` | 0 | **0.958** | 0.948 | `0.052→0.071` | `0.044→0.010` | `1.0` / `0.0` | `[0.242, 0.911]` (`True`) | unpriced / `28,779` | `96.8s` |
+| Cloud `deepseek-v4p1-flash` · `holdout_24` | `single_pass` | 0 | 1.000 | 1.000 | `0.0139→0.0000` | `0.00232→0.00000` | `1.00` / `0.00` | `[0.199, 0.780]` (`True`) | `$0.0408` / `60,670` | `11.1s` |
+| Cloud `deepseek-v4p1-flash` · `holdout_24` | `decoupled` | 1 | 0.958 | 1.000 | `0.0170→0.0023` | `0.00320→0.00006` | `1.00` / `0.00` | `[0.238, 0.839]` (`True`) | `$0.0390` / `49,095` | `9.2s` |
+| Cloud `deepseek-v4p1-flash` · `ragbench_60` | `single_pass` | 2 | 0.733 | 0.770 | `0.2053→0.0597` | `0.23150→0.19502` | `1.00` / `0.00` | `[0.263, 0.720]` (`True`) | `$0.2773` / `327,258` | `23.6s` |
+| Cloud `deepseek-v4p1-flash` · `ragbench_60` | `decoupled` | 1 | 0.700 | 0.695 | `0.2949→0.0824` | `0.27559→0.18955` | `1.00` / `0.00` | `[0.329, 0.823]` (`True`) | `$0.3732` / `385,344` | `36.7s` |
+| Local `Qwen3.5-9B` · `holdout_24` | `single_pass` | 0 | 0.958 | 0.951 | `0.0000→0.0714` | `0.00000→0.01020` | `1.00` / `0.00` | `[0.218, 0.900]` (`True`) | unpriced / `39,807` | `118.4s` |
+| Local `Qwen3.5-9B` · `holdout_24` | `decoupled` | 0 | 0.958 | 0.948 | `0.0139→0.0714` | `0.00232→0.01020` | `1.00` / `0.00` | `[0.242, 0.911]` (`True`) | unpriced / `28,779` | `96.8s` |
 
-- **Holdout category & temporal diagnostics (`BF-009`):** Cloud passed `8/8` on `abstention`, `multi_hop`, `temporal`, and `4/4` temporal diagnostics in both modes. Local `Qwen3.5-9B` passed `8/8` `abstention`, `8/8` `multi_hop`, `7/8` `temporal` (both modes), and `3/4` (`single_pass`) vs `4/4` (`decoupled`) temporal diagnostics.
-- **Stage latency (`BF-021`, `decoupled`):** Cloud `holdout_24` mean `extraction=7.2s`, `verification=5.6s`; local `Qwen3.5-9B` mean `extraction=23.0s`, `verification=75.7s` (`1` `faithfulness_fallback` call `32.8s`).
-- **Observed limitations:** On `ragbench_60`, `decoupled` incurred more truncation errors (`7` vs `3`) on long inputs, lowering ITT (`0.717` vs `0.750`) and increasing cost (`$0.3342` vs `$0.2518`). With small class-conditional calibration splits (`n_cal=12` on `holdout_24`, `n_cal=30` on `ragbench_60`), finite-sample conformal (`alpha=0.10`) conservatively produces `1.0` coverage with ambiguous sets (`singleton_rate=0.0`); larger calibration slices are needed for singleton sets.
+- **Holdout category & temporal diagnostics (`BF-009`):** Cloud passed `8/8` each on abstention and multi-hop in both modes. Single-pass passed `8/8` temporal cases and `4/4` diagnostics. One malformed decoupled response reduced those to `7/8` and `3/4`. Local `Qwen3.5-9B` passed `8/8` `abstention`, `8/8` `multi_hop`, `7/8` `temporal` (both modes), and `3/4` (`single_pass`) vs `4/4` (`decoupled`) temporal diagnostics.
+- **Stage latency (`BF-021`, `decoupled`):** Cloud `holdout_24` mean `extraction=5.3s`, `verification=3.8s`; local `Qwen3.5-9B` mean `extraction=23.0s`, `verification=75.7s` (`1` `faithfulness_fallback` call `32.8s`).
+- **How to read the matrix.** Fireworks ran on 0.7.0 with a 16,384-token limit. Local Qwen results are from 0.6.0 with the same frozen prompt. Errors count as misses for ITT. AUC and calibration use successful judgments only. ECE and Brier compare raw and isotonic scores on the same evaluation split. The small calibration sets yielded ambiguous conformal predictions. [Reproduction steps](docs/TESTS-INSTRUCTIONS.md#benchmark-070) · [Scoring decision](docs/DECISIONS.md#adr-024).
 
-On local `Qwen3.5-9B-UD-Q4_K_XL` (`2.5.0`, `--reasoning off`), both `single_pass` and `decoupled` passed **`8/8`** checks and **`8/8`** exact intended verdicts (`decoupled` used `7,905` total tokens across 16 calls vs `12,541` tokens across 8 calls for `single_pass`). On the smaller historical `Qwen3 4B` (`2.5.0`), `single_pass` fixed the manager-approval bypass verdict (`UNGROUNDED` → `CONTRADICTED`), still missed `new_strengthening` (`might→will`: `1.0` / `SUPPORTED`), and returned `UNGROUNDED` (score `0.0`) on `modal` (`may→will`) where `CONTRADICTED` was expected. Per [ADR-017](docs/DECISIONS.md#adr-017), `single_pass` stays the default for cost/latency and `decoupled` is recommended for small local judges (e.g. 4B) and accuracy-sensitive runs. For cross-framework comparison, see the [shadow benchmarks below](#shadow-benchmarks) (measured on `v0.7.0`, prompt `2.5.0`).
+On local `Qwen3.5-9B-UD-Q4_K_XL` (`2.5.0`, `--reasoning off`), both `single_pass` and `decoupled` passed **`8/8`** checks and **`8/8`** exact intended verdicts (`decoupled` used `7,905` total tokens across 16 calls vs `12,541` tokens across 8 calls for `single_pass`). On the smaller historical `Qwen3 4B` (`2.5.0`), `single_pass` fixed the manager-approval bypass verdict (`UNGROUNDED` → `CONTRADICTED`), still missed `new_strengthening` (`might→will`: `1.0` / `SUPPORTED`), and returned `UNGROUNDED` (score `0.0`) on `modal` (`may→will`) where `CONTRADICTED` was expected. Per [ADR-017](docs/DECISIONS.md#adr-017), `single_pass` stays the default for cost/latency and `decoupled` is recommended for small local judges (e.g. 4B) and accuracy-sensitive runs. For cross-framework comparison, see the [shadow benchmarks below](#shadow-benchmarks) (measured before the version bump on `v0.6.0`, prompt `2.5.0`).
 
 ### Earlier Prompt Comparisons (`2.4.0` & `2.3.1`)
 
@@ -171,7 +168,7 @@ Each fraction counts cases passing every applicable check. Ragas ran on two case
 
 ![KalibRAG 0.7.0 shadow benchmark ITT accuracy comparison across 5 frameworks](docs/assets/kalibrag-benchmark.svg)
 
-Measured uncached on prompt `2.5.0` against Fireworks `accounts/fireworks/models/deepseek-v4p1-flash` (`temperature=0.0`) using isolated Python `3.12.14` environments (`ragas 0.4.4`, `trulens 2.17.2`, `deepeval 4.3.7`, and isolated `ragchecker 0.1.9` / `refchecker 0.2.17` on `RAGBench N=60`; dataset SHA-256 hashes verified against `dataset_manifest.json`). Results use full intent-to-treat (**ITT**) subsets unless labeled `Common`. Inspect the [per-dataset JSON](docs/v070-benchmark-results.json), reproduce via [`examples/v070_benchmark_suite.py`](examples/v070_benchmark_suite.py), or regenerate the chart with `tools/render_benchmark.py`.
+These separate shadow comparisons were run on 0.6.0 for the 0.7.0 report. The shadow scorer already counts errors as misses. Measurements were uncached on prompt `2.5.0` against Fireworks `accounts/fireworks/models/deepseek-v4p1-flash` (`temperature=0.0`) using isolated Python `3.12.14` environments (`ragas 0.4.4`, `trulens 2.17.2`, `deepeval 4.3.7`, and isolated `ragchecker 0.1.9` / `refchecker 0.2.17` on `RAGBench N=60`; dataset SHA-256 hashes verified against `dataset_manifest.json`). Results use full intent-to-treat (**ITT**) subsets unless labeled `Common`. Inspect the [per-dataset JSON](docs/v070-benchmark-results.json), reproduce via [`examples/v070_benchmark_suite.py`](examples/v070_benchmark_suite.py), or regenerate the chart with `tools/render_benchmark.py`.
 
 ### Current — Prompt `2.5.0` Shadow Comparison (`v0.7.0`, `deepseek-v4p1-flash`)
 
@@ -218,7 +215,7 @@ Each step says exactly what file to create and what goes in it.
 
 ### 1. Install kalibrag into your project's environment
 
-While in beta, `kalibrag` is distributed on **TestPyPI** only — follow the exact beta install steps in [Install](#install) above (`kalibrag==0.7.0` with `--no-deps` after installing runtime dependencies from PyPI), or install from a local source checkout:
+For the local 0.7.0 beta, follow [Install](#install) or use an editable checkout for development.
 
 ```bash
 pip install -e /path/to/kalibrag
@@ -945,7 +942,7 @@ less provider-agnostic, in exchange for peer-reviewed metric implementations.
 
 **Tested RC2 dependencies** — On Windows with Python 3.12, all eight Ragas
 tests passed with `ragas==0.4.4` and `langchain-community==0.3.31`.
-Use the [constrained installation](#local-release-candidate) to reproduce this
+Use the [constrained installation](#local-wheel--constrained-python-312-verification-profile) to reproduce this
 combination. If an import fails, check the installed versions with
 `python -m pip show ragas langchain-community` and run `python -m pip check`.
 
@@ -1044,7 +1041,7 @@ There is no frozen 1.x compatibility promise yet.
 
 **`kalibrag` is in beta — published to [TestPyPI](https://test.pypi.org/project/kalibrag/) only** (production PyPI deferred until exiting beta; latest public TestPyPI release is `0.4.3`, `0.4.4` yanked, `0.4.5`–`0.7.0` local-only on `dev/v0.7.0` pending approval).
 `v0.7.0` refreshes all headline shadow benchmarks (`docs/v070-benchmark-results.json`, 6 frameworks on prompt `2.5.0`), adds the disjoint 24-row unseen holdout (`examples/v070_unseen_holdout.jsonl`), records the cloud `deepseek-v4p1-flash` vs. local `Qwen3.5-9B` calibration/conformal/PPI/stage-latency matrix (`docs/v070-calibration-results.json`), and regenerates all README SVGs byte-identically from committed JSON artifacts.
-Prompt `2.5.0` ([`ADR-018`](docs/DECISIONS.md#adr-018)): `v0.7.0` 24-row unseen holdout **`24/24`** cloud / **`23/24`** local `Qwen3.5-9B` in both modes; earlier 8-pair Fireworks holdout **`16/16`** per mode ([JSON](docs/v041-prompt250-unseen-results.json)); local `Qwen3.5-9B` ([JSON](docs/qwen35-9b-250-results.json)) **`8/8`** both modes.
+Prompt `2.5.0` ([`ADR-018`](docs/DECISIONS.md#adr-018)): `v0.7.0` 24-row unseen holdout cloud **`24/24`** single-pass and **`23/24`** decoupled, local **`23/24`** `Qwen3.5-9B` in both modes; earlier 8-pair Fireworks holdout **`16/16`** per mode ([JSON](docs/v041-prompt250-unseen-results.json)); local `Qwen3.5-9B` ([JSON](docs/qwen35-9b-250-results.json)) **`8/8`** both modes.
 Per [`ADR-017`](docs/DECISIONS.md#adr-017), `single_pass` remains default for cost/latency and `decoupled` is recommended for small local judges (e.g. 4B) and accuracy-sensitive runs.
 See [VALIDATION_PLAN.md](docs/VALIDATION_PLAN.md#release-evidence-matrix) for versioned CI/TestPyPI/smoke matrix provenance. Next phases (`v0.8.0` → `v1.0.0`) are tracked in [ROADMAP_1_0.md](docs/ROADMAP_1_0.md).
 

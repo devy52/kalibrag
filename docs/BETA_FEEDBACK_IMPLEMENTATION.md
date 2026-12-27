@@ -225,7 +225,7 @@ For each change, update both beta files and [TASKS](TASKS.md) together. Record d
 
 The 0.4.0rc1 source includes A22 and the BF-005 fix from `a9c050d`. The old 0.3.9 distributions contain the earlier judge and RAG evaluator. Keep those artifacts separate. Build the candidate from a local commit and verify its wheel and sdist outside the checkout. Keep artifact hashes and the source commit in the local audit bundle. This step excludes Git tags, remote pushes and uploads.
 
-The [migration notes](../README.md#upgrading-from-039-to-the-local-040rc2-candidate) cover cache misses, failed incomplete proofs, stricter validation, labeled retrieval misses, changed automatic IDs and optional dependency changes. Final promotion still needs compatibility review, independent beta feedback and the cross-platform matrix. The rc1 artifacts remain tied to `a0d6f54`.
+The [migration notes](../README.md#upgrading-from-039-to-070) cover cache misses, failed incomplete proofs, stricter validation, labeled retrieval misses, changed automatic IDs and optional dependency changes. Final promotion still needs compatibility review, independent beta feedback and the cross-platform matrix. The rc1 artifacts remain tied to `a0d6f54`.
 
 - ~~[x] Reproduce and repair A22. Verify the four threshold cases and the Ragas-enabled 483-test suite without skips.~~
 - ~~[x] Run [fresh Fireworks controls](VALIDATION_PLAN.md#local-040rc1-verification) using unchanged prompt 2.2.0. Single pass passed 8/8, decoupled 7/8 on full checks, Ragas 2/2.~~

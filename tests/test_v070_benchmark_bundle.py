@@ -137,6 +137,15 @@ def test_merge_framework_results_preserves_existing() -> None:
             }
         },
     }
+    identity = dict(model="test", api_base=None, max_tokens=8192, temperature=0.0,
+                    prompt_version="2.5.0", kalibrag_version="0.7.0",
+                    dataset_sha256={"ragbench_60": "abc"})
+    base.update(identity)
+    incoming.update(identity)
+    for change in ({"model": "other"}, {"dataset_sha256": {"ragbench_60": "xyz"}},
+                   {"max_tokens": 10}, {"prompt_version": "other"}):
+        with pytest.raises(ValueError, match="Incompatible"):
+            suite.merge_framework_results(base, {**incoming, **change})
     merged = suite.merge_framework_results(base, incoming)
     assert merged["ragchecker_version"] == "0.1.9"
     assert merged["ragas_version"] == "0.4.4"
@@ -178,3 +187,69 @@ def test_render_benchmark_is_byte_identical() -> None:
     assert rendered_val == (REPO_ROOT / "docs" / "assets" / "kalibrag-validation.svg").read_text(
         encoding="utf-8"
     )
+
+def test_calibration_errors_never_earn_credit() -> None:
+    suite = _load_module("v070_itt", SUITE_PATH)
+    rows = [{"id": str(i), "ground_truth_label": i % 2} for i in range(8)]
+    failed = suite._summarize_holdout_rows(rows, {})
+    assert failed["calibration"]["itt_accuracy"] == 0
+    assert failed["calibration"]["raw_brier"] is None
+    assert failed["by_category"]["all"] == {"passed": 0, "total": 8}
+    results: dict[str, dict[str, object]] = {str(i): {"scores": {"faithfulness": score}}
+               for i, score in enumerate([0, 1, float("nan"), True, -1, 2, 0, None])}
+    results["6"]["error"] = "failed"
+    summary = suite._summarize_holdout_rows(rows, results)
+    assert summary["error_count"] == 6
+    assert summary["calibration"]["itt_accuracy"] == 0.25
+    assert summary["calibration"]["raw_brier"] == 0
+    assert summary["calibration"]["n_scored"] == 2
+
+
+def test_checkpoint_identity(tmp_path: Path) -> None:
+    suite = _load_module("v070_checkpoint", SUITE_PATH)
+    args = [tmp_path, "cal", [{"id": "1", "input": "a"}], "model", None, 8192, "single_pass"]
+    original = suite._checkpoint_path(*args)
+    assert original == suite._checkpoint_path(*args)
+    for i, replacement in enumerate(["shadow", [{"id": "1", "input": "b"}], "new",
+                                     "https://example.org", 4096, "decoupled"], start=1):
+        changed = args.copy()
+        changed[i] = replacement
+        assert original != suite._checkpoint_path(*changed)
+    with pytest.raises(ValueError, match="unique"):
+        suite._checkpoint_path(tmp_path, "cal", [{"id": "1"}] * 2, "model", None, 8, "decoupled")
+
+
+def test_release_calibration_totals() -> None:
+    """Cross-check saved ITT and error counts independently of the runner."""
+    data = json.loads((REPO_ROOT / "docs/v070-calibration-results.json").read_text(encoding="utf-8"))
+    for judge in data["judges"].values():
+        for dataset in judge["datasets"].values():
+            for mode in dataset["modes"].values():
+                n = dataset["n"]
+                assert len({row["id"] for row in mode["rows"]}) == n
+                valid = [row for row in mode["rows"] if not row["error"]]
+                assert len(valid) == n - mode["error_count"] == mode["calibration"]["n_scored"]
+                passed = sum(group["passed"] for group in mode["by_category"].values())
+                assert mode["calibration"]["itt_accuracy"] == round(passed / n, 4)
+                assert passed <= len(valid)
+
+
+def test_calibration_rejects_incompatible_output(tmp_path: Path) -> None:
+    suite = _load_module("v070_incompatible", SUITE_PATH)
+    output = tmp_path / "results.json"
+    identity = {"kalibrag_version": suite.kalibrag.__version__,
+                "prompt_version": suite.PROOF_PROMPT_VERSION}
+    for payload in [
+        {**identity, "datasets": {}},
+        {**identity, "judges": {"cloud": {"model": "another", "api_base": None,
+                                        "datasets": {}, "temperature": 0.0}}},
+    ]:
+        output.write_text(json.dumps(payload), encoding="utf-8")
+        with pytest.raises(ValueError, match="Incompatible"):
+            suite.run_calibration_suite(
+                judge_label="cloud", judge_model="test", api_base=None, api_key=None,
+                holdout_path=REPO_ROOT / "examples/v070_unseen_holdout.jsonl",
+                extra_dataset=None, modes=["single_pass"], checkpoint_dir=tmp_path,
+                workers=1, max_tokens=8192, output_path=output,
+            )
+        assert json.loads(output.read_text(encoding="utf-8")) == payload

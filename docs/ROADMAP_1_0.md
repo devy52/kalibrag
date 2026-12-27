@@ -112,6 +112,7 @@ flowchart LR
   2. **Open-Weight vs. Cloud Judge Calibration Matrix:** Evaluate `single_pass` vs. `decoupled` paired with `IsotonicCalibrator`, `ConformalCalibrator`, and `ppi_confidence_interval` on local `Qwen3.5-9B-UD-Q4_K_XL` and a frontier cloud judge, publishing exact USD cost, stage latency (`BF-021`), coverage, ITT accuracy, ROC-AUC, ECE, and Brier score.
   3. **Reproducible Benchmark Bundle:** Commit runner scripts, exact dataset SHA-256 manifests, and per-case JSON outputs. Regenerate both `docs/assets/kalibrag-benchmark.svg` and `docs/assets/kalibrag-validation.svg` directly from those JSON artifacts.
 - **Non-goals:** No prompt tweaking against benchmark test splits (`ADR-017` freeze discipline).
+- **Release verification:** Fireworks calibration rerun on 0.7.0 with a 16,384-token budget. Shadow and local results retain the pre-bump 0.6.0 provenance. See [ADR-024](DECISIONS.md#adr-024).
 - **Exit gate:** Every benchmark table and SVG in `README.md` traces 1:1 to a committed `v0.7.0` JSON artifact and regenerates byte-identically offline.
 
 ---

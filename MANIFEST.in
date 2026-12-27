@@ -22,3 +22,11 @@ prune kalibrag/data/__pycache__
 prune kalibrag/data/demo/__pycache__
 
 global-exclude *.py[cod]
+
+# Offline benchmark regression fixtures and chart sources
+include tools/render_benchmark.py tools/render_validation.py
+include docs/assets/kalibrag-benchmark.svg docs/assets/kalibrag-validation.svg
+include docs/v070-*-results.json
+include docs/bf006-results.json docs/bf006-independent-16pair-results.json
+include docs/qwen-240-results.json docs/qwen-250-results.json
+include docs/qwen35-9b-250-results.json docs/v041-prompt250-unseen-results.json

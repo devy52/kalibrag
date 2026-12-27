@@ -80,3 +80,15 @@ llama-server -m Qwen3-4B-Instruct-2507-Q4_K_M.gguf --host 127.0.0.1 --port 18085
 python examples/fireworks_eval.py --live --local --suite evidence --mode decoupled
 python examples/fireworks_eval.py --live --local --suite evidence --mode single_pass
 ```
+
+<a id="benchmark-070"></a>
+## Reproducing the 0.7.0 calibration run
+
+Use Python 3.12 with the constrained RAGAS and text extras for the full test suite. Run `python -m pytest -q -rs` and verify that the six optional tests ran. The dry run uses the bundled holdout offline. The second command incurs Fireworks charges and needs `FIREWORKS_API_KEY` plus the frozen RAGBench file in the local archive. Verify its SHA-256 against [the recorded hashes](v070-benchmark-results.json). Omit `--extra-dataset` to evaluate only the holdout.
+
+```bash
+python examples/v070_benchmark_suite.py --mode dry-run
+python examples/v070_benchmark_suite.py --mode calibration --workers 10 --max-tokens 16384 --extra-dataset _local_archive/benchmarks_v034/ragbench_60.jsonl --checkpoint-dir _local_archive/new070 --output _local_archive/new070/cal.json
+```
+
+Use a fresh directory for independent runs. Reusing the directory resumes matching checkpoints, including recorded failures. Keep partial failures in ITT. See [ADR-024](DECISIONS.md#adr-024). Inspect errors before promoting results into docs. Keep the local Qwen run and its original provenance. Regenerate both SVGs with `python tools/render_benchmark.py` and `python tools/render_validation.py`.

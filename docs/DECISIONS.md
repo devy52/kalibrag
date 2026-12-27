@@ -274,7 +274,7 @@
 - **Status** — Accepted for local testing. Final promotion is pending.
 - **Context** — The 0.3.9 artifacts predate the post-tag abstention fix and the audit changes. Reusing that version would make old and repaired installations indistinguishable.
 - **Decision** — Use 0.4.0rc1 for the candidate. Retain cache v3, explicit errors on incomplete locked verification, nonempty evaluation inputs, zero credit for labeled retrieval misses and stable IDs that exclude measurements. Keep RAGChecker out of the install profiles pending dependency compatibility. Validate threshold mappings before label formatting to match configuration errors.
-- **Consequences** — Follow the [upgrade checklist](../README.md#upgrading-from-039-to-the-local-040rc2-candidate) and rerun affected baselines. Package identity, test evidence and external sign-off remain separate checks. The prompt-development rerun supplies regression evidence only.
+- **Consequences** — Follow the [upgrade checklist](../README.md#upgrading-from-039-to-070) and rerun affected baselines. Package identity, test evidence and external sign-off remain separate checks. The prompt-development rerun supplies regression evidence only.
 
 ## ADR-015
 
@@ -295,6 +295,7 @@
 - **Scope** — The comparison handles lowercase may/might to will, may to must, and must/should in either direction. It ignores multiple locked claims and separate retrieved passages. It is deliberately narrow. Paraphrases, dropped conditions and deadlines require separate validation. Only changed prompts incur new cache misses.
 - **Release** — Preserve rc1 and build the follow-up locally as 0.4.0rc2. See [live checks](VALIDATION_PLAN.md#bf-006-modal-checks).
 
+<a id="adr-017"></a>
 ## ADR-017: Keep `single_pass` Prompt `2.4.0` Default for `v0.4.0`; Recommend `decoupled` for Local 4B & Accuracy-Sensitive Runs
 
 - **Date:** 2026-12-21
@@ -318,6 +319,7 @@
   - Users running small local judges (e.g. 4B) must opt into `evaluator_config: {extraction_mode: decoupled}` and pay ~2× judge calls for higher verdict fidelity.
   - Known `single_pass` 4B misses remain visible as tracked `v0.4.1` work rather than hidden behind overfit prompt patches.
 
+<a id="adr-018"></a>
 ## ADR-018: Tighten `single_pass` Prompt `2.5.0` Verdict-Boundary Wording (General Rules Only)
 
 - **Date:** 2026-12-21
@@ -447,3 +449,24 @@
   - All new `RunStore` snapshots declare `"schema_version": "1.0"` and new `FileCache` entries declare `"schema_version": "v3"`.
   - Pre-`0.6.0` run snapshots continue to load, inspect (`runs show`), and diff (`kalibrag diff`) cleanly without rewriting files on disk.
   - `EvalConfig` rejects boolean values for both `repeats` and `max_concurrency`.
+
+<a id="adr-024"></a>
+## ADR-024 — Failed judgments and benchmark provenance
+
+- **Date**: 2026-12-28
+- **Status**: `accepted`
+- **Context**: Assigning zero to a failed judgment rewarded failures on negative examples and distorted calibration. Checkpoints indexed by example ID could reuse results after a model or input change.
+- **Options Considered**:
+  1. Substitute zero for every failure and reuse results by ID.
+  2. Drop failures from every metric and restart each run from scratch.
+  3. Count failures as misses for intent-to-treat (ITT) accuracy, calibrate on valid scores and resume only matching runs.
+- **Trade-off Matrix**:
+
+| Criterion | Zero substitution | Drop failures | Separate denominators |
+|---|---|---|---|
+| ITT accuracy | Can reward failures | Hides failures | Counts each failure as a miss |
+| Probability metrics | Includes invented scores | Valid scores only | Valid scores only |
+| Resuming runs | Risks stale results | Repeats all calls | Reuses matching checkpoints |
+
+- **Decision**: Adopt option 3. Keep every attempted example in ITT and category totals. Compute calibration, ROC-AUC, conformal coverage and PPI on valid judgments (`n_scored`). Key checkpoints by ordered inputs, model, endpoint, temperature, token budget, mode or framework, prompt and installed versions. Separate shadow and calibration outputs and preserve each run's original runtime version.
+- **Consequences**: Report error counts alongside scores. Probability metrics can use different subsets across judges. A calibration mode with no valid judgments has undefined probability metrics and fails CLI validation. Changing the configuration can require a fresh paid run.

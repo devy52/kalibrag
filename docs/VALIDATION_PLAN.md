@@ -16,23 +16,27 @@ This document defines the automated verification, critical edge-case coverage, c
   - `RAGBench N=60` ITT: `kalibrag` **`0.7167`** (`auc=0.7365`, `ece=0.2202`, `brier=0.2288`, `err=5.0%`), `zero_shot` `0.6833`, `ragas` `0.6000`, `trulens` `0.6000`, `ragchecker` `0.6000`, `deepeval` `0.4000` (`err=23.3%`).
   - `RGB Pooled N=60` ITT: `ragas` **`0.8333`** (`info_integration 0.933` vs `0.533`), `kalibrag` `0.8000` (best `auc=0.8739`, `ece=0.1533`, `brier=0.1587`, `negative_rejection 0.867`), `zero_shot` `0.7333`, `trulens` `0.6500`, `deepeval` `0.5333`.
   - `FRAMES Arm B N=25` ITT: `kalibrag` **`1.0000`**, `zero_shot` **`1.0000`**, `ragas` `0.5600`, `trulens` `0.5600`, `deepeval` `0.4800`.
-- **Step 3 — Cloud vs. local `Qwen3.5-9B` calibration matrix (`ff39b61`, [`v070-calibration-results.json`](v070-calibration-results.json)):**
-  - Cloud `deepseek-v4p1-flash` `holdout_24`: `24/24` both modes (`single_pass` `$0.046532`, `13,791.5ms`/doc; `decoupled` `$0.039391`, `12,883.6ms`/doc, `4/4` temporal diagnostics).
-  - Cloud `deepseek-v4p1-flash` `ragbench_60`: `single_pass` `0.7500` ITT (`3` errs, `$0.251784`, `ece 0.1919→0.0298`) vs `decoupled` `0.7167` (`7` errs, `$0.334222`, `ece 0.2487→0.0433`).
+- **Step 3 — [Calibration rerun](v070-calibration-results.json)** on 0.7.0 with Fireworks, 16,384 tokens and 10 workers. Shadow comparisons and the local judge retain the 0.6.0 runtime. Failed judgments count as misses and are excluded from probability metrics per [ADR-024](DECISIONS.md#adr-024).
+  - Fireworks holdout `single_pass` 24/24 (100.00% ITT, 0 errors, $0.040812) and `decoupled` 23/24 (95.83% ITT, 1 errors, $0.038984).
+  - Fireworks RAGBench `single_pass` 44/60 (73.33% ITT, 2 errors, $0.277311) and `decoupled` 42/60 (70.00% ITT, 1 errors, $0.373177).
   - Local `Qwen3.5-9B-UD-Q4_K_XL` `holdout_24` (CPU, `--reasoning off`, server stopped cleanly): `23/24` both modes (`single_pass` `118,437.0ms`/doc, `3/4` temporal diag; `decoupled` `96,844.1ms`/doc, `4/4` temporal diag, `28,779` vs `39,807` tokens).
-  - Note: class-conditional split conformal (`alpha=0.10`) on small splits (`n_cal=12` / `n_cal=30`) conservatively returns `coverage=1.0` / `singleton_rate=0.0`.
-- **Step 4 — Local `v0.7.0` verification & build (Windows Python `3.14.7`, `.venv`):**
-  - `pytest -q`: **`561 passed, 6 skipped in 44.65s`** (includes byte-identical SVG verification for both `kalibrag-benchmark.svg` and `kalibrag-validation.svg`).
+  - Small calibration splits yielded ambiguous conformal sets. See the per-mode valid counts and split sizes in the JSON.
+- **Step 4 — Local `v0.7.0` verification & build (Windows Python `3.12.14` with RAGAS `0.4.4`):**
+  - `pytest -q`: **`571 passed, 0 skipped in 53.42s`** (includes byte-identical SVG verification for both `kalibrag-benchmark.svg` and `kalibrag-validation.svg`).
   - `ruff check kalibrag tests examples/v070_benchmark_suite.py tools/render_benchmark.py tools/render_validation.py`: **`All checks passed!`**
   - `pyright`: **`0 errors, 0 warnings, 0 informations`**
   - `bandit -r kalibrag -ll -ii`: **`No issues identified`** (`0` Medium/High, `4` Low, `12093` LOC)
   - `twine check --strict dist/*`: **`PASSED`** (wheel & sdist)
   - `check-wheel-contents dist/kalibrag-0.7.0-py3-none-any.whl`: **`OK`**
 
+  - Installed the wheel and sdist into separate fresh Python 3.12.14 environments. Both reported `kalibrag 0.7.0` and passed `kalibrag demo`.
+  - Verified all 133 installed packages with `uv pip check`. Core `pip-audit -r requirements.txt` reported no known vulnerabilities. The optional RAGAS environment still contains Pillow 13.0.0, flagged by `pip-audit` for CVE-2026-137940 with no fix version listed. Recheck before recommending the optional profile.
+  - Fireworks usage across 168 attempted judgments totaled $0.730284. Three empty RAGBench responses and one malformed holdout response counted as misses. All ITT totals were independently checked against the frozen labels.
+
 | Local `0.7.0` artifact | Bytes | SHA-256 |
 |---|---:|---|
-| `kalibrag-0.7.0-py3-none-any.whl` | `193627` | `27fb28189d6dccd7721ad30b1e11aa5a1746b268500ead9378d9a16bfba95c34` |
-| `kalibrag-0.7.0.tar.gz` | `400768` | `9c769ea504b1f7a5186943ce8b848072e14d75d81c26a640d1e6ce6c6d81840e` |
+| `kalibrag-0.7.0-py3-none-any.whl` | `194788` | `788e5ab58cd8714451c74d4393e8ad0bfb52e81355ce6e3b6ada17adb16eb29e` |
+| `kalibrag-0.7.0.tar.gz` | `454462` | `de506d47c3f335460bd24a0d4af06f7124c4b97100e7fe3b04ae43d885d77516` |
 
 ## `v0.6.0` Pre-`1.0` Ergonomics & Schema Verification *(local `dev/v0.6.0`)*
 
@@ -115,7 +119,7 @@ General verdict-boundary clarification in `_PROOF_FAITHFULNESS_PROMPT` (`PROOF_P
 | `0.4.6` | local `dev/v0.4.6` | Local `.venv` Python 3.14.7 + Python 3.12.14 `ragas 0.4.4` + `Qwen3.5-9B` stage latency (carried into `0.5.0`) | `538 passed, 0 skipped` (3.12) | [Phase 9 verification](#v046-phase-9-verification-local-devv046) |
 | `0.5.0` | local `dev/v0.5.0` | Local `.venv` Python 3.14.7 + `Qwen3.5-9B` 3-case temporal holdout (carried into `0.6.0`) | `540 passed, 6 skipped` | [Phase 10 verification](#v050-phase-10-verification-local-devv050) |
 | `0.6.0` | local `dev/v0.6.0` | Local `.venv` Python 3.14.7 + outside-repo Python 3.12.14 wheel demo smoke (carried into `0.7.0`) | `555 passed, 6 skipped` | [v0.6.0 verification](#v060-pre-10-ergonomics--schema-verification-local-devv060) |
-| `0.7.0` | local `dev/v0.7.0` | Local `.venv` Python 3.14.7 + Fireworks 6-framework shadow + `Qwen3.5-9B` calibration matrix (unpushed/unpublished) | `561 passed, 6 skipped` | [v0.7.0 verification](#v070-empirical-benchmark--calibration-refresh-local-devv070) |
+| `0.7.0` | local `dev/v0.7.0` | Python 3.12.14 with RAGAS and Fireworks calibration plus pre-bump shadow and Qwen results (unpushed/unpublished) | `571 passed, 0 skipped` | [v0.7.0 verification](#v070-empirical-benchmark--calibration-refresh-local-devv070) |
 
 ## Local `0.4.0` release preparation
 

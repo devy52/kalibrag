@@ -36,7 +36,7 @@ kalibrag/
 ├── examples/
 │   ├── fireworks_eval.py               # Live Fireworks evaluation runner
 │   ├── prompt250_holdout.py            # Disjoint 8-pair prompt 2.5.0 holdout runner (sdist-included, exits 1 on failure)
-│   ├── v070_benchmark_suite.py         # Reproducible v0.7.0 shadow benchmark & calibration/conformal/PPI runner
+│   ├── v070_benchmark_suite.py         # Shadow and calibration runner with input/configuration hashes and ITT failure accounting (ADR-024)
 │   ├── v070_unseen_holdout.jsonl       # Disjoint 24-row unseen holdout (multi_hop, abstention, temporal)
 │   └── rag_example/                    # Zero-key quickstart (`config.yaml`, `dataset.jsonl`, `my_adapter.py`, `recorded_judge.py`)
 ├── kalibrag/                           # Primary Python library implementation
