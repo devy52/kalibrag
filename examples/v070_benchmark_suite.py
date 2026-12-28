@@ -814,21 +814,54 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _resolve_cli_path(raw: Path, *, label: str) -> Path:
+    """Resolve a CLI path and reject traversal outside the working directory or repo root."""
+    if "\x00" in str(raw):
+        raise ValueError(f"Invalid {label} path containing NUL byte.")
+    cwd = Path.cwd().resolve()
+    repo_root = Path(__file__).resolve().parents[1]
+    resolved = raw.expanduser().resolve()
+    if not (resolved.is_relative_to(cwd) or resolved.is_relative_to(repo_root)):
+        raise ValueError(
+            f"{label} path {raw!s} resolves outside working directory ({cwd}) and repo root ({repo_root})."
+        )
+    return resolved
+
+
 def main() -> int:
     """CLI entrypoint supporting offline dry-run, live shadow suite, and calibration suite."""
     load_dotenv(override=False)
     args = _build_parser().parse_args()
+    bench_dir = _resolve_cli_path(args.bench_dir, label="bench_dir")
+    holdout_path = _resolve_cli_path(args.holdout, label="holdout")
+    extra_dataset = (
+        _resolve_cli_path(args.extra_dataset, label="extra_dataset")
+        if args.extra_dataset is not None
+        else None
+    )
+    checkpoint_dir = _resolve_cli_path(args.checkpoint_dir, label="checkpoint_dir")
+    output_arg = (
+        _resolve_cli_path(args.output, label="output")
+        if args.output is not None
+        else None
+    )
+    merge_into = (
+        _resolve_cli_path(args.merge_into, label="merge_into")
+        if args.merge_into is not None
+        else None
+    )
 
     if args.verify_ragchecker:
-        matched = verify_ragchecker_comparison(_load_checkpoint(args.verify_ragchecker))
+        verify_path = _resolve_cli_path(args.verify_ragchecker, label="verify_ragchecker")
+        matched = verify_ragchecker_comparison(_load_checkpoint(verify_path))
         print(f"RAGChecker comparison verified: {matched} matched judgments")
         return 0
 
     if args.mode == "dry-run":
-        holdout = load_holdout_examples(args.holdout)
+        holdout = load_holdout_examples(holdout_path)
         manifest_info = (
-            verify_dataset_manifest(args.bench_dir)
-            if (args.bench_dir / "dataset_manifest.json").is_file()
+            verify_dataset_manifest(bench_dir)
+            if (bench_dir / "dataset_manifest.json").is_file()
             else {}
         )
         synthetic_scores = [0.95, 0.85, 0.9, 0.7, 0.1, 0.2, 0.05, 0.3]
@@ -856,17 +889,17 @@ def main() -> int:
         frameworks = [f.strip() for f in args.frameworks.split(",") if f.strip()]
         datasets = [d.strip() for d in args.datasets.split(",") if d.strip()]
         run_shadow_suite(
-            bench_dir=args.bench_dir,
+            bench_dir=bench_dir,
             datasets=datasets,
             frameworks=frameworks,
             judge_model=args.judge_model,
             api_base=args.api_base,
             api_key=api_key,
-            checkpoint_dir=args.checkpoint_dir,
+            checkpoint_dir=checkpoint_dir,
             workers=args.workers,
             max_tokens=args.max_tokens,
-            output_path=args.output or Path("_local_archive/v070-shadow.json"),
-            merge_into=args.merge_into,
+            output_path=output_arg or _resolve_cli_path(Path("_local_archive/v070-shadow.json"), label="output"),
+            merge_into=merge_into,
         )
         return 0
 
@@ -876,13 +909,13 @@ def main() -> int:
         judge_model=args.judge_model,
         api_base=args.api_base,
         api_key=api_key,
-        holdout_path=args.holdout,
-        extra_dataset=args.extra_dataset,
+        holdout_path=holdout_path,
+        extra_dataset=extra_dataset,
         modes=modes,
-        checkpoint_dir=args.checkpoint_dir,
+        checkpoint_dir=checkpoint_dir,
         workers=args.workers,
         max_tokens=args.max_tokens,
-        output_path=args.output or Path("_local_archive/v070-calibration.json"),
+        output_path=output_arg or _resolve_cli_path(Path("_local_archive/v070-calibration.json"), label="output"),
     )
     for dataset in results["judges"][args.judge_label]["datasets"].values():
         for mode in modes:

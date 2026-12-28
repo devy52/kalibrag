@@ -64,7 +64,7 @@ class _Bucket:
     def peek_wait(self, amount: float, now: float) -> float:
         """Compute required wait time at `now` without mutating bucket state."""
         req = _validate_non_negative_finite("amount", amount)
-        if req == 0.0:
+        if req <= 0.0:
             return 0.0
         elapsed = max(0.0, now - self.last_refill)
         available = min(self.capacity, self.tokens + elapsed * self.refill_rate)
@@ -77,7 +77,7 @@ class _Bucket:
     def commit(self, amount: float, now: float, dispatch_time: float) -> None:
         """Deduct `amount` relative to `now` without double-counting scheduled wait time."""
         req = _validate_non_negative_finite("amount", amount)
-        if req == 0.0:
+        if req <= 0.0:
             return
         self._refill(now)
         if self.tokens >= req:

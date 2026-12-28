@@ -93,10 +93,70 @@ def _redact_secret_value(value: Any) -> Any:
 
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 _OPEN_THINK_TAIL_RE = re.compile(r"<think>.*$", re.DOTALL | re.IGNORECASE)
-_CLOSED_FENCE_RE = re.compile(r"^```(?:[a-zA-Z0-9_-]+[ \t]*\r?\n)?\s*(.*?)```$", re.DOTALL)
-_LOOKS_COMPLETE_CLAIMS_JSON_RE = re.compile(r'\]\s*(?:,\s*"[^"]*"\s*:\s*[^}]*)*\}\s*$')
+_FENCE_LANG_RE = re.compile(r"^[a-zA-Z0-9_-]+[ \t]*\r?\n")
 _STRING_FIELD_RE_TMPL = r'"{name}"\s*:\s*"((?:[^"\\]|\\.)*)"'
 _VERDICT_FIELD_RE = re.compile(r'"verdict"\s*:\s*"(SUPPORTED|UNGROUNDED|CONTRADICTED)"', re.IGNORECASE)
+
+
+def _looks_complete_claims_json(text: str) -> bool:
+    """Return True when ``text`` ends like a closed JSON object following a ``]``.
+
+    Implemented as a single linear scan instead of a nested-quantifier regex so
+    adversarial inputs (e.g. repeated ``,"":`` fragments) cannot trigger ReDoS.
+    """
+    trimmed = text.rstrip()
+    if not trimmed.endswith("}"):
+        return False
+    body = trimmed[:-1]
+    close_bracket = body.rfind("]")
+    if close_bracket == -1:
+        return False
+    tail = body[close_bracket + 1 :]
+    if "}" in tail:
+        return False
+    pos = 0
+    length = len(tail)
+    while pos < length and tail[pos].isspace():
+        pos += 1
+    if pos == length:
+        return True
+    # Require comma-separated `"key": <value>` fields with no unclosed string or nested '}'.
+    while pos < length:
+        if tail[pos] != ",":
+            return False
+        pos += 1
+        while pos < length and tail[pos].isspace():
+            pos += 1
+        if pos >= length or tail[pos] != '"':
+            return False
+        key_end = tail.find('"', pos + 1)
+        if key_end == -1:
+            return False
+        pos = key_end + 1
+        while pos < length and tail[pos].isspace():
+            pos += 1
+        if pos >= length or tail[pos] != ":":
+            return False
+        pos += 1
+        in_str = False
+        escaped = False
+        while pos < length:
+            ch = tail[pos]
+            if in_str:
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == '"':
+                    in_str = False
+            elif ch == '"':
+                in_str = True
+            elif ch == ",":
+                break
+            pos += 1
+        if in_str:
+            return False
+    return True
 
 DEFAULT_MAX_TOKENS = 8192
 THINKING_ESCALATION_MAX_TOKENS = 16384
@@ -650,7 +710,7 @@ class LiteLLMJudge(BaseJudgeBackend):
         JSON and free-form reasoning prose without a JSON `"claims"` array are rejected."""
         cleaned = cls._strip_think_and_fences(raw, strip_think=True)
         # Complete-looking JSON ending with `] ... }` that failed json.loads is malformed, not truncated.
-        if _LOOKS_COMPLETE_CLAIMS_JSON_RE.search(cleaned):
+        if _looks_complete_claims_json(cleaned):
             return []
         match = re.search(r'"claims"\s*:\s*\[', cleaned)
         if not match:
@@ -852,7 +912,7 @@ class LiteLLMJudge(BaseJudgeBackend):
         # Complete-looking `"claims": [...]` JSON that failed parsing must fail closed instead
         # of dropping malformed claims or falling through to an unverified `"score"` scalar.
         cleaned_for_salvage = cls._strip_think_and_fences(raw, strip_think=True)
-        if re.search(r'"claims"\s*:\s*\[', cleaned_for_salvage) and _LOOKS_COMPLETE_CLAIMS_JSON_RE.search(
+        if re.search(r'"claims"\s*:\s*\[', cleaned_for_salvage) and _looks_complete_claims_json(
             cleaned_for_salvage
         ):
             raise ValueError(
@@ -919,9 +979,13 @@ class LiteLLMJudge(BaseJudgeBackend):
     @staticmethod
     def _strip_code_fence(text: str) -> str:
         stripped = text.strip()
-        matched = _CLOSED_FENCE_RE.match(stripped)
-        if matched and "```" not in matched.group(1):
-            return matched.group(1).strip()
+        if stripped.startswith("```") and stripped.endswith("```") and len(stripped) >= 6:
+            inner = stripped[3:-3]
+            lang = _FENCE_LANG_RE.match(inner)
+            if lang:
+                inner = inner[lang.end() :]
+            if "```" not in inner:
+                return inner.strip()
         if stripped.startswith("```"):
             lines = stripped.splitlines()
             if len(lines) >= 2 and lines[0].lstrip().startswith("```"):

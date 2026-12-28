@@ -215,13 +215,13 @@ def pearson_r(x: Sequence[float], y: Sequence[float]) -> Optional[float]:
     dy = [yi - mean_y for yi in ys]
     scale_x = max(abs(d) for d in dx)
     scale_y = max(abs(d) for d in dy)
-    if scale_x == 0.0 or scale_y == 0.0:
+    if math.isclose(scale_x, 0.0) or math.isclose(scale_y, 0.0):
         return None
     nx = [d / scale_x for d in dx]
     ny = [d / scale_y for d in dy]
     num = sum(a * b for a, b in zip(nx, ny))
     denom = math.sqrt(sum(a * a for a in nx)) * math.sqrt(sum(b * b for b in ny))
-    if denom == 0.0 or not math.isfinite(denom):
+    if math.isclose(denom, 0.0) or not math.isfinite(denom):
         return None
     return max(-1.0, min(1.0, round(num / denom, 6)))
 

@@ -291,3 +291,18 @@ def test_isolated_ragchecker_row_integrity() -> None:
     ]:
         with pytest.raises(ValueError, match=error):
             suite._merge_ragchecker_scores(target, {"comparison_rows": rows})
+
+
+def test_resolve_cli_path_blocks_traversal() -> None:
+    """CLI path resolver accepts cwd/repo paths and rejects escapes or NUL bytes."""
+    suite = _load_module("v070_cli_path", SUITE_PATH)
+    rel_resolved = suite._resolve_cli_path(Path("docs/v070-benchmark-results.json"), label="test")
+    assert rel_resolved == (Path.cwd() / "docs" / "v070-benchmark-results.json").resolve()
+    repo_target = REPO_ROOT / "docs" / "v070-benchmark-results.json"
+    assert suite._resolve_cli_path(repo_target, label="test") == repo_target.resolve()
+    with pytest.raises(ValueError, match="NUL"):
+        suite._resolve_cli_path(Path("bad\x00name.json"), label="test")
+    outside = REPO_ROOT.parent / "__outside_kalibrag_test__.json"
+    with pytest.raises(ValueError, match="outside"):
+        suite._resolve_cli_path(outside, label="test")
+
