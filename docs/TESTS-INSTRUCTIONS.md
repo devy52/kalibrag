@@ -38,6 +38,8 @@ Verify isolated wheel and sdist builds and pre-publish packaging/security audits
 
 ### Release verification with all optional tests
 
+After the constrained install and `pip check` succeed, CI runs Pyright, the zero-skip test suite and finally `pip-audit`. Each check can fail the job. A failed type check or test does not suppress the remaining checks unless the run is cancelled. An advisory can still block the job even when all tests pass.
+
 From the repository root, use a separate Python 3.12 environment for RAGAS 0.4.4 and text metrics. All six optional tests must run. The optional dependency Pillow 13.0.0 has an open advisory (CVE-2026-137940). Keep this profile isolated and recheck for a patched release.
 
 ```powershell
