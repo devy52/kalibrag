@@ -1,0 +1,28 @@
+version: 2
+updates:
+  # Monitor Python requirements and pyproject.toml weekly for security and dependency updates.
+  # Note: optional pillow==13.0.0 (CVE-2026-137940, ADR-026) is also checked weekly via pip/constraints.txt;
+  # remove the temporary CI exception in .github/workflows/ci.yml once pillow>13.0.0 ships upstream.
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "UTC"
+    labels:
+      - "dependencies"
+    open-pull-requests-limit: 5
+
+  # Keep GitHub Actions workflows pinned to current Node 24-compatible major versions.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "UTC"
+    labels:
+      - "dependencies"
+      - "ci"
+    open-pull-requests-limit: 5

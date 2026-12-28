@@ -40,6 +40,11 @@ This document defines the automated verification, critical edge-case coverage, c
 | `kalibrag-0.7.0-py3-none-any.whl` | `195572` | `2bfbd8d5d2476d0402ef400c398b3cb131ddb22f34d8664cb1b4137dbf6e84ff` |
 | `kalibrag-0.7.0.tar.gz` | `459459` | `96311a6ab8c1808ff9d04c0bf41743f19b7ce9c9075eda0d2833d6fa830469a0` |
 
+| Published TestPyPI `0.7.0` artifact | Bytes | SHA-256 |
+|---|---:|---|
+| `kalibrag-0.7.0-py3-none-any.whl` | `194212` | `8d56fa07e24d614eede66ce8f18d91cc83d0115d317cb277d731c77079f98596` |
+| `kalibrag-0.7.0.tar.gz` | `452694` | `21c9492202094d6e913eaa13237645b25ae38fc3634d53a9c80588b3a2a012cb` |
+
 ## `v0.6.0` Pre-`1.0` Ergonomics & Schema Verification *(local `dev/v0.6.0`)*
 
 - **Step 1 — Zero-clone `kalibrag demo` (`8613c82`, `BF-014`, `ADR-022`):** Packaged `kalibrag/data/demo/{config.yaml,dataset.jsonl,recorded_responses.json}` + `kalibrag/demo.py` (`RecordedDemoJudge`, `materialize_demo_files()`, `run_demo()` via `importlib.resources`) and `kalibrag demo [--dir <path>] [--keep] [--overwrite]`. Added outside-checkout `kalibrag demo` smoke checks to `.github/workflows/testpypi-smoke.yml`. Verified in a clean Python `3.12.14` venv outside the repo checkout (`check_wheel_contents` `OK`, `kalibrag.exe demo` zero stray files, `demo --dir` + `assert --isolated` passed).
@@ -121,7 +126,7 @@ General verdict-boundary clarification in `_PROOF_FAITHFULNESS_PROMPT` (`PROOF_P
 | `0.4.6` | local `dev/v0.4.6` | Local `.venv` Python 3.14.7 + Python 3.12.14 `ragas 0.4.4` + `Qwen3.5-9B` stage latency (carried into `0.5.0`) | `538 passed, 0 skipped` (3.12) | [Phase 9 verification](#v046-phase-9-verification-local-devv046) |
 | `0.5.0` | local `dev/v0.5.0` | Local `.venv` Python 3.14.7 + `Qwen3.5-9B` 3-case temporal holdout (carried into `0.6.0`) | `540 passed, 6 skipped` | [Phase 10 verification](#v050-phase-10-verification-local-devv050) |
 | `0.6.0` | local `dev/v0.6.0` | Local `.venv` Python 3.14.7 + outside-repo Python 3.12.14 wheel demo smoke (carried into `0.7.0`) | `555 passed, 6 skipped` | [v0.6.0 verification](#v060-pre-10-ergonomics--schema-verification-local-devv060) |
-| `0.7.0` | PR #3 (`dev/v0.7.0`) | Python 3.12.14 + CI (`3.10`–`3.14`) with `0.7.0` shadow, Fireworks calibration, local Qwen3.5 9B, and `ADR-026` 30-day Pillow exception (`expires 2027-01-27`) | `575 passed, 0 skipped` | [v0.7.0 verification](#v070-empirical-benchmark--calibration-refresh-local-devv070) |
+| `0.7.0` | `13df530` | TestPyPI publish (`core/text-metrics/audit`) + 15-cell OS × Python `3.10`–`3.14` + real frameworks + `main` CI (`3.10`–`3.14`, `ADR-026` 30-day Pillow exception expiring `2027-01-27`) | `success` · `16/16` jobs · `575 passed, 0 skipped` | [publish `52228422359`](https://github.com/devy52/kalibrag/actions/runs/52228422359) · [smoke `52228766360`](https://github.com/devy52/kalibrag/actions/runs/52228766360) · [CI `52228372172`](https://github.com/devy52/kalibrag/actions/runs/52228372172) |
 
 ## Local `0.4.0` release preparation
 

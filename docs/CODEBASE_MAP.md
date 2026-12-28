@@ -7,6 +7,7 @@
 ```text
 kalibrag/
 ├── .github/
+│   ├── dependabot.yml                  # Weekly pip and github-actions dependency monitoring (tracks ADR-026 Pillow advisory)
 │   ├── ISSUE_TEMPLATE/
 │   │   ├── beta_feedback.yml           # General-purpose beta test feedback form (`triage`, `beta-feedback`)
 │   │   ├── bug_report.yml              # Structured bug report form (version, OS, severity, framework, repro, redacted logs)
