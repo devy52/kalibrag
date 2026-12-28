@@ -12,11 +12,11 @@ This document defines the automated verification, critical edge-case coverage, c
   - `ragbench_60`: `5bbc0279ac33721716eff2d243a45b809c6b98f6c2a1f096587c952c46a4d7ff`
   - `rgb_60`: `d5d4104fa0c41cfdeeaf9b5dc124d767fc327f64bc2bff4e6c19e17f4734198a`
   - `frames_50`: `10a0519e868561edcacfd3d87ec12e474310c27016f376cc762deca403bd1886`
-- **Step 2 — 6-framework shadow benchmark refresh (`a46bb88`, [`v070-benchmark-results.json`](v070-benchmark-results.json)):** Uncached Fireworks `accounts/fireworks/models/deepseek-v4p1-flash` (`temperature=0.0`, isolated Python `3.12.14` venvs; `SECRET_SCAN=CLEAN`): `ragas==0.4.4`, `deepeval==4.3.7`, `trulens-core==2.17.2`, `trulens-providers-openai==2.17.2`, isolated `ragchecker==0.1.9` / `refchecker==0.2.17` (`RAGBench N=60`).
-  - `RAGBench N=60` ITT: `kalibrag` **`0.7167`** (`auc=0.7365`, `ece=0.2202`, `brier=0.2288`, `err=5.0%`), `zero_shot` `0.6833`, `ragas` `0.6000`, `trulens` `0.6000`, `ragchecker` `0.6000`, `deepeval` `0.4000` (`err=23.3%`).
-  - `RGB Pooled N=60` ITT: `ragas` **`0.8333`** (`info_integration 0.933` vs `0.533`), `kalibrag` `0.8000` (best `auc=0.8739`, `ece=0.1533`, `brier=0.1587`, `negative_rejection 0.867`), `zero_shot` `0.7333`, `trulens` `0.6500`, `deepeval` `0.5333`.
-  - `FRAMES Arm B N=25` ITT: `kalibrag` **`1.0000`**, `zero_shot` **`1.0000`**, `ragas` `0.5600`, `trulens` `0.5600`, `deepeval` `0.4800`.
-- **Step 3 — [Calibration rerun](v070-calibration-results.json)** on `0.7.0` (Fireworks: `16,384` tokens, `10` workers; local `Qwen3.5-9B-UD-Q4_K_XL`: `2,048` tokens, `--reasoning off`, server stopped cleanly). Shadow comparisons retain the `0.6.0` runtime. Failed judgments count as misses and are excluded from probability metrics per [ADR-024](DECISIONS.md#adr-024).
+- **Step 2 — 6-framework shadow benchmark refresh ([`v070-benchmark-results.json`](v070-benchmark-results.json), rerun on `kalibrag 0.7.0`):** Uncached Fireworks `accounts/fireworks/models/deepseek-v4p1-flash` (`temperature=0.0`, `max_tokens=8192`, isolated Python `3.12.14` venvs: `litellm==1.80.0` for 5-framework venv, `litellm==1.115.1` for isolated `ragchecker==0.1.9` / `refchecker==0.2.17`; `SECRET_SCAN=CLEAN`).
+  - `RAGBench N=60` ITT: `kalibrag` **`0.6833`** (`55/60`, `acc=0.7455`, `auc=0.7467`, `ece=0.1921`, `brier=0.2296`, `err=8.3%`), `zero_shot` **`0.6833`** (`60/60`, `err=0.0%`), `ragas` `0.6000` (`err=6.7%`), `trulens` `0.5833` (`err=0.0%`), `ragchecker` `0.5833` (`err=5.0%`), `deepeval` `0.3667` (`err=31.7%`).
+  - `RGB Pooled N=60` ITT: `kalibrag` **`0.8000`** (`60/60`, `auc=0.8739`, `ece=0.1533`, `brier=0.1587`, `negative_rejection 0.867`), `ragas` `0.7833` (`info_integration 0.867` vs `0.533`), `zero_shot` `0.7500`, `trulens` `0.6500`, `deepeval` `0.4500`.
+  - `FRAMES Arm B N=25` ITT: `kalibrag` **`1.0000`**, `zero_shot` **`1.0000`**, `trulens` `0.8400`, `ragas` `0.5200`, `deepeval` `0.4000`. (`FRAMES Arm A`: `kalibrag`/`zero_shot`/`trulens`/`deepeval` `25/25`, `ragas` `23/25`.)
+- **Step 3 — [Calibration rerun](v070-calibration-results.json)** on `0.7.0` (Fireworks: `16,384` tokens, `10` workers; local `Qwen3.5-9B-UD-Q4_K_XL`: `2,048` tokens, `--reasoning off`, server stopped cleanly). Failed judgments count as misses and are excluded from probability metrics per [ADR-024](DECISIONS.md#adr-024).
   - Fireworks holdout `single_pass` 24/24 (100.00% ITT, 0 errors, $0.040812) and `decoupled` 23/24 (95.83% ITT, 1 error, $0.038984).
   - Fireworks RAGBench `single_pass` 44/60 (73.33% ITT, 2 errors, $0.277311) and `decoupled` 42/60 (70.00% ITT, 1 error, $0.373177).
   - Local `Qwen3.5-9B-UD-Q4_K_XL` `holdout_24` (rerun on `0.7.0`, `max_tokens=2048`): `23/24` both modes (`single_pass` `110,097.1ms`/doc, `39,807` tokens, `3/4` temporal diag; `decoupled` `100,639.6ms`/doc, `28,779` tokens, `4/4` temporal diag, `extraction 23,814.8ms`, `verification 78,780.4ms`, `1` fallback `31,846.2ms`).
@@ -36,8 +36,8 @@ This document defines the automated verification, critical edge-case coverage, c
 
 | Local `0.7.0` artifact | Bytes | SHA-256 |
 |---|---:|---|
-| `kalibrag-0.7.0-py3-none-any.whl` | `194784` | `0c13d9864270556bfdb081fa79b99bab5674f24e03089c9310ad9ed946e853bd` |
-| `kalibrag-0.7.0.tar.gz` | `454574` | `964affae80d9ed8c12692742690166c66b6443619bc9867eff91e7b240ddcf52` |
+| `kalibrag-0.7.0-py3-none-any.whl` | `194811` | `55af7e52267f9a9b8fdeb9f5fff4240dce98a3ff94efa5d6b0e71024d8cbad56` |
+| `kalibrag-0.7.0.tar.gz` | `454777` | `513399e3002a1caf9f68459f574ddd5556429c049eb373f3649431756def9c32` |
 
 ## `v0.6.0` Pre-`1.0` Ergonomics & Schema Verification *(local `dev/v0.6.0`)*
 
@@ -120,7 +120,7 @@ General verdict-boundary clarification in `_PROOF_FAITHFULNESS_PROMPT` (`PROOF_P
 | `0.4.6` | local `dev/v0.4.6` | Local `.venv` Python 3.14.7 + Python 3.12.14 `ragas 0.4.4` + `Qwen3.5-9B` stage latency (carried into `0.5.0`) | `538 passed, 0 skipped` (3.12) | [Phase 9 verification](#v046-phase-9-verification-local-devv046) |
 | `0.5.0` | local `dev/v0.5.0` | Local `.venv` Python 3.14.7 + `Qwen3.5-9B` 3-case temporal holdout (carried into `0.6.0`) | `540 passed, 6 skipped` | [Phase 10 verification](#v050-phase-10-verification-local-devv050) |
 | `0.6.0` | local `dev/v0.6.0` | Local `.venv` Python 3.14.7 + outside-repo Python 3.12.14 wheel demo smoke (carried into `0.7.0`) | `555 passed, 6 skipped` | [v0.6.0 verification](#v060-pre-10-ergonomics--schema-verification-local-devv060) |
-| `0.7.0` | local `dev/v0.7.0` | Python 3.12.14 with RAGAS and Fireworks calibration plus pre-bump shadow and Qwen results (unpushed/unpublished) | `571 passed, 0 skipped` | [v0.7.0 verification](#v070-empirical-benchmark--calibration-refresh-local-devv070) |
+| `0.7.0` | local `dev/v0.7.0` | Python 3.12.14 with RAGAS plus `0.7.0` shadow, Fireworks calibration, and local Qwen3.5 9B reruns (unpushed/unpublished) | `571 passed, 0 skipped` | [v0.7.0 verification](#v070-empirical-benchmark--calibration-refresh-local-devv070) |
 
 ## Local `0.4.0` release preparation
 
