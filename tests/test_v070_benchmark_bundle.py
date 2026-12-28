@@ -117,25 +117,30 @@ def test_merge_framework_results_preserves_existing() -> None:
     """merge_framework_results merges isolated ragchecker without overwriting kalibrag."""
     suite = _load_module("v070_suite_merge", SUITE_PATH)
     base = {
-        "kalibrag_version": "0.6.0",
+        "litellm_version": "1.80.0",
         "ragas_version": "0.4.4",
-        "datasets": {
-            "ragbench": {
-                "n": 60,
-                "frameworks": {"kalibrag": {"itt_accuracy": 0.75}},
-                "pairwise": {},
-            }
-        },
+        "datasets": {"ragbench": {
+            "n": 3,
+            "frameworks": {"kalibrag": {"evaluated": 2, "itt_accuracy": 0.6667}},
+            "comparison_rows": {
+                "a": {"ground_truth_label": 1, "kalibrag": 1},
+                "b": {"ground_truth_label": 0, "kalibrag": 0},
+                "c": {"ground_truth_label": 0, "kalibrag": None},
+            },
+        }},
     }
     incoming = {
+        "litellm_version": "1.115.1",
         "ragchecker_version": "0.1.9",
-        "datasets": {
-            "ragbench": {
-                "n": 60,
-                "frameworks": {"ragchecker": {"itt_accuracy": 0.62}},
-                "pairwise": {"kalibrag_vs_ragchecker": {"accuracy_delta": 0.13}},
-            }
-        },
+        "datasets": {"ragbench": {
+            "n": 3,
+            "frameworks": {"ragchecker": {"evaluated": 2, "itt_accuracy": 0.3333}},
+            "comparison_rows": {
+                "c": {"ground_truth_label": 0, "ragchecker": None},
+                "b": {"ground_truth_label": 0, "ragchecker": 1},
+                "a": {"ground_truth_label": 1, "ragchecker": 1},
+            },
+        }},
     }
     identity = dict(model="test", api_base=None, max_tokens=8192, temperature=0.0,
                     prompt_version="2.5.0", kalibrag_version="0.7.0",
@@ -150,7 +155,17 @@ def test_merge_framework_results_preserves_existing() -> None:
     assert merged["ragchecker_version"] == "0.1.9"
     assert merged["ragas_version"] == "0.4.4"
     assert set(merged["datasets"]["ragbench"]["frameworks"]) == {"kalibrag", "ragchecker"}
-    assert "kalibrag_vs_ragchecker" in merged["datasets"]["ragbench"]["pairwise"]
+    pair = merged["datasets"]["ragbench"]["pairwise"]["kalibrag_vs_ragchecker"]
+    assert pair["common_evaluated"] == 2
+    assert pair["accuracy_delta"] == 0.5
+    assert merged["litellm_version"] == "1.80.0"
+    assert merged["ragchecker_litellm_version"] == "1.115.1"
+    with pytest.raises(ValueError, match="Overlapping"):
+        suite.merge_framework_results(merged, incoming)
+    with pytest.raises(ValueError, match="Incompatible framework"):
+        suite.merge_framework_results(base, {**incoming, "ragas_version": "other"})
+    with pytest.raises(ValueError, match="Incompatible framework"):
+        suite.merge_framework_results(base, {**incoming, "datasets": {}})
 
 
 def test_benchmark_suite_dry_run_exits_zero() -> None:
@@ -253,3 +268,26 @@ def test_calibration_rejects_incompatible_output(tmp_path: Path) -> None:
                 workers=1, max_tokens=8192, output_path=output,
             )
         assert json.loads(output.read_text(encoding="utf-8")) == payload
+
+
+def test_published_ragchecker_comparison() -> None:
+    suite = _load_module("v070_pair", SUITE_PATH)
+    payload = json.loads((REPO_ROOT / "docs/v070-benchmark-results.json").read_text(encoding="utf-8"))
+    assert suite.verify_ragchecker_comparison(payload) == 52
+    dataset = payload["datasets"]["ragbench"]
+    dataset["pairwise"]["kalibrag_vs_ragchecker"]["accuracy_delta"] = 0
+    with pytest.raises(ValueError, match="recorded statistics"):
+        suite.verify_ragchecker_comparison(payload)
+
+
+def test_isolated_ragchecker_row_integrity() -> None:
+    suite = _load_module("v070_row_integrity", SUITE_PATH)
+    target = {"n": 1, "comparison_rows": {"a": {"ground_truth_label": 1, "kalibrag": 1}}}
+    for rows, error in [
+        ({}, "matching"),
+        ({"b": {"ground_truth_label": 1}}, "matching"),
+        ({"a": {"ground_truth_label": 0}}, "label"),
+        ({"a": {"ground_truth_label": 1, "ragchecker": 1.1}}, "score"),
+    ]:
+        with pytest.raises(ValueError, match=error):
+            suite._merge_ragchecker_scores(target, {"comparison_rows": rows})

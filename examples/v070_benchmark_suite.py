@@ -243,6 +243,50 @@ def compute_calibration_summary(
     return summary
 
 
+def _merge_ragchecker_scores(target: dict[str, Any], incoming: dict[str, Any]) -> None:
+    """Join only labeled RAGBench scores, retaining no prompts or judge output."""
+    left = target.get("comparison_rows", {})
+    right = incoming.get("comparison_rows", {})
+    if not left or len(left) != target["n"] or left.keys() != right.keys():
+        raise ValueError("Expected matching RAGBench comparison rows. Regenerate both runs.")
+    records = []
+    for item_id, row in left.items():
+        other = right[item_id]
+        label = row["ground_truth_label"]
+        if label not in (0, 1) or label != other["ground_truth_label"]:
+            raise ValueError(f"Incompatible label for {item_id}")
+        row["ragchecker"] = other["ragchecker"]
+        record: dict[str, Any] = {"ground_truth_label": label}
+        for fw in ("kalibrag", "ragchecker"):
+            score = row[fw]
+            if score is not None and (type(score) not in (float, int) or not 0 <= score <= 1):
+                raise ValueError(f"Invalid score for {item_id}")
+            record[fw] = {"faithfulness": score}
+        records.append(record)
+    for fw in ("kalibrag", "ragchecker"):
+        stats = _compute_framework_stats(records, fw)
+        expected = target["frameworks"][fw]
+        if any(stats[k] != expected[k] for k in ("evaluated", "itt_accuracy")):
+            raise ValueError(f"Incompatible comparison totals for {fw}")
+    pairs = _compute_pairwise_comparisons(records, ["kalibrag", "ragchecker"])
+    if not pairs["kalibrag_vs_ragchecker"]["common_evaluated"]:
+        raise ValueError("No matched KalibRAG and RAGChecker judgments")
+    target["pairwise"].update(pairs)
+
+
+def verify_ragchecker_comparison(payload: dict[str, Any]) -> int:
+    """Replay the matched comparison offline using the published score columns."""
+    dataset = payload["datasets"]["ragbench"]
+    expected = dataset["pairwise"]["kalibrag_vs_ragchecker"]
+    replay = deepcopy(dataset)
+    replay["pairwise"] = {}
+    _merge_ragchecker_scores(replay, dataset)
+    actual = replay["pairwise"]["kalibrag_vs_ragchecker"]
+    if actual != expected:
+        raise ValueError("RAGChecker comparison differs from the recorded statistics")
+    return actual["common_evaluated"]
+
+
 def merge_framework_results(base: dict[str, Any], incoming: dict[str, Any]) -> dict[str, Any]:
     """Merge an isolated framework shadow JSON payload into a base shadow payload."""
     for key in ("model", "api_base", "max_tokens", "temperature", "prompt_version", "kalibrag_version"):
@@ -251,9 +295,17 @@ def merge_framework_results(base: dict[str, Any], incoming: dict[str, Any]) -> d
     hashes = incoming.get("dataset_sha256")
     if not hashes or any(base.get("dataset_sha256", {}).get(k) != v for k, v in hashes.items()):
         raise ValueError("Incompatible dataset hash")
+    isolated = (
+        set(incoming.get("datasets", {})) == {"ragbench"}
+        and set(incoming["datasets"]["ragbench"]["frameworks"]) == {"ragchecker"}
+    )
+    if isolated and not all(run.get("litellm_version") for run in (base, incoming)):
+        raise ValueError("Missing LiteLLM version for isolated RAGChecker run")
     merged = deepcopy(base)
     for key, val in incoming.items():
         if key.endswith("_version") and val is not None:
+            if isolated and key == "litellm_version":
+                key = "ragchecker_litellm_version"
             if merged.get(key) not in (None, val):
                 raise ValueError(f"Incompatible framework version: {key}")
             merged[key] = val
@@ -275,7 +327,13 @@ def merge_framework_results(base: dict[str, Any], incoming: dict[str, Any]) -> d
             target_fws[fw] = deepcopy(stats)
         target_pw = target.setdefault("pairwise", {})
         for pair_key, pw_stats in (ds_incoming.get("pairwise") or {}).items():
+            if pair_key in target_pw:
+                raise ValueError(f"Overlapping comparison: {pair_key}")
             target_pw[pair_key] = deepcopy(pw_stats)
+        if isolated:
+            if "kalibrag" not in target_fws:
+                raise ValueError("Missing KalibRAG reference framework")
+            _merge_ragchecker_scores(target, ds_incoming)
         if "by_ability" in ds_incoming:
             target_ab = target.setdefault("by_ability", {})
             for ab_name, ab_obj in ds_incoming["by_ability"].items():
@@ -432,6 +490,16 @@ def _run_compare_dataset(
             "frameworks": {fw: _compute_framework_stats(labeled, fw) for fw in frameworks},
             "pairwise": _compute_pairwise_comparisons(labeled, frameworks) if len(frameworks) >= 2 else {},
         }
+        if ds_name == "ragbench_60":
+            paired = [fw for fw in ("kalibrag", "ragchecker") if fw in frameworks]
+            if paired:
+                ds_obj["comparison_rows"] = {
+                    row["id"]: {
+                        "ground_truth_label": row["ground_truth_label"],
+                        **{fw: row[fw].get("faithfulness") for fw in paired},
+                    }
+                    for row in labeled
+                }
         if ds_name == "rgb_60":
             by_ab: dict[str, list[dict[str, Any]]] = defaultdict(list)
             for rec in labeled:
@@ -740,6 +808,8 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-tokens", type=int, default=DEFAULT_MAX_TOKENS)
     parser.add_argument("--checkpoint-dir", type=Path, default=Path("_local_archive/v070_checkpoints"))
     parser.add_argument("--output", type=Path, default=None)
+    parser.add_argument("--verify-ragchecker", type=Path, metavar="JSON",
+                        help="Recompute the RAGBench pairwise comparison offline and exit")
     parser.add_argument("--merge-into", type=Path, default=None)
     return parser
 
@@ -748,6 +818,11 @@ def main() -> int:
     """CLI entrypoint supporting offline dry-run, live shadow suite, and calibration suite."""
     load_dotenv(override=False)
     args = _build_parser().parse_args()
+
+    if args.verify_ragchecker:
+        matched = verify_ragchecker_comparison(_load_checkpoint(args.verify_ragchecker))
+        print(f"RAGChecker comparison verified: {matched} matched judgments")
+        return 0
 
     if args.mode == "dry-run":
         holdout = load_holdout_examples(args.holdout)

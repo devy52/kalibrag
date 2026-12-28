@@ -470,3 +470,23 @@
 
 - **Decision**: Adopt option 3. Keep every attempted example in ITT and category totals. Compute calibration, ROC-AUC, conformal coverage and PPI on valid judgments (`n_scored`). Key checkpoints by ordered inputs, model, endpoint, temperature, token budget, mode or framework, prompt and installed versions. Separate shadow and calibration outputs and preserve each run's original runtime version.
 - **Consequences**: Report error counts alongside scores. Probability metrics can use different subsets across judges. A calibration mode with no valid judgments has undefined probability metrics and fails CLI validation. Changing the configuration can require a fresh paid run.
+
+<a id="adr-025"></a>
+## ADR-025 — Reproducible isolated RAGChecker comparisons
+
+- **Date**: 2026-12-28
+- **Status**: `accepted`
+- **Context**: The five-framework benchmark used LiteLLM 1.80.0. Isolated RAGChecker used 1.115.1. A global version check rejected the merge, and aggregate scores alone cannot reconstruct matched comparisons.
+- **Options Considered**:
+  1. Require identical dependency environments.
+  2. Allow a scoped LiteLLM difference and pair labeled scores by ID.
+- **Trade-off Matrix**:
+
+| Criterion | Identical environments | Scoped merge |
+|---|---|---|
+| Compatibility | Rejects the recorded isolation | Preserves both LiteLLM versions |
+| Evidence | Aggregate metrics only | Saves IDs, labels and two score columns |
+| Review | Needs private checkpoints | Supports offline arithmetic checks |
+
+- **Decision**: Allow the separate LiteLLM version only for an incoming RAGChecker-only RAGBench run. Verify shared settings, hashes, sample counts, IDs, labels and aggregate totals. Use the existing pairwise scorer on jointly evaluated rows.
+- **Consequences**: Preserve input order from the base run. Keep failures in ITT. Aggregate-only files lack the required comparison rows. Review IDs and labels before sharing new data. [Reproduction instructions](TESTS-INSTRUCTIONS.md#shadow-070).

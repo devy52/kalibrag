@@ -4,7 +4,7 @@
 
 ## 1. Python Virtual Environment
 
-Always run Python checks using the project virtual environment at `.venv`:
+Use `.venv` for routine development and static checks. The default profile can skip six RAGAS tests. For release verification, use the separate Python 3.12 profile below.
 - **Python**: `.venv\Scripts\python.exe`
 - **Pytest**: `.venv\Scripts\pytest.exe`
 - **Pyright**: `.venv\Scripts\pyright.exe`
@@ -13,7 +13,7 @@ Always run Python checks using the project virtual environment at `.venv`:
 
 ## 2. Verification Commands
 
-Run the full package test suite:
+Run the development suite and inspect skips.
 ```powershell
 .\.venv\Scripts\python.exe -m pytest tests/ -rs -q
 ```
@@ -36,10 +36,16 @@ Verify isolated wheel and sdist builds and pre-publish packaging/security audits
 .\.venv\Scripts\check-wheel-contents.exe dist/*.whl
 ```
 
-Reproduce the jointly verified optional-dependency environment (`pip check` clean):
+### Release verification with all optional tests
+
+From the repository root, use a separate Python 3.12 environment for RAGAS 0.4.4 and text metrics. All six optional tests must run. The optional dependency Pillow 13.0.0 has an open advisory (CVE-2026-137940). Keep this profile isolated and recheck for a patched release.
+
 ```powershell
-pip install -c constraints.txt -e ".[dev,ragas,text-metrics]"
-pip check
+py -3.12 -m venv _local_archive/full-tests
+$full = ".\_local_archive\full-tests\Scripts\python.exe"
+& $full -m pip install -c constraints.txt -e ".[dev,ragas,text-metrics]"
+& $full -m pip check
+& $full -m pytest -q -rs
 ```
 
 ## Internal audit regressions
@@ -52,7 +58,7 @@ For the [BF-006 checks](VALIDATION_PLAN.md#bf-006-modal-checks), replace `--suit
 
 To refresh the README assets from the repository root, run `python tools/render_validation.py` after updating the live check records. On Windows with PowerShell 7 run `./tools/render-demo.ps1 -Cli .venv/Scripts/kalibrag.exe` using an installed checkout. Confirm the CLI version, complete command descriptions and the final four-second hold. Keep original cross-framework results separate until the same datasets and judges are rerun.
 
-Use the constrained Python 3.12 profile above. The first two checks below run locally. The last command sends synthetic prompts to Fireworks and incurs API charges. Provide `FIREWORKS_API_KEY` in the environment or an ignored root `.env` file. Run from the repository root.
+Use the constrained Python 3.12 profile above. Activate it first or replace `python` with `& $full` in PowerShell. The first two checks below run locally. The last command sends synthetic prompts to Fireworks and incurs API charges. Provide `FIREWORKS_API_KEY` in the environment or an ignored root `.env` file. Run from the repository root.
 
 ```powershell
 python -m pytest -v -rs tests/test_ragas_backed.py tests/test_v030_audit_fixes.py tests/test_v034_hardening.py -k ragas
@@ -92,3 +98,33 @@ python examples/v070_benchmark_suite.py --mode calibration --workers 10 --max-to
 ```
 
 Use a fresh directory for independent runs. Reusing the directory resumes matching checkpoints, including recorded failures. Keep partial failures in ITT. See [ADR-024](DECISIONS.md#adr-024). Inspect errors before promoting results into docs. Keep the local Qwen run and its original provenance. Regenerate both SVGs with `python tools/render_benchmark.py` and `python tools/render_validation.py`.
+
+<a id="shadow-070"></a>
+## Reproducing the isolated RAGChecker comparison
+
+**Offline check.** From a checkout with KalibRAG installed, recompute the matched statistics and check both frameworks' evaluated counts and ITT accuracy. The committed file contains the 60 IDs, binary labels and scores for this pair. A missing score is JSON `null`. The command requires neither the original prompts nor an API key.
+
+```bash
+python examples/v070_benchmark_suite.py --verify-ragchecker docs/v070-benchmark-results.json
+```
+
+Expected result for the recorded run is 52 matched judgments. This verifies the arithmetic on the saved scores. It cannot verify the judge responses independently.
+
+**Live rerun.** These commands incur Fireworks charges. Set `FIREWORKS_API_KEY` and supply the original frozen JSONL files and `dataset_manifest.json` in `_local_archive/benchmarks_v034`. These inputs are outside Git. Verify the SHA-256 digests against the [release evidence](VALIDATION_PLAN.md). Run from the checkout with Python 3.12 and uv. The following PowerShell commands use separate environments for the five main frameworks and RAGChecker. The pinned versions reproduce the recorded configuration. The dependency sets were checked with `uv pip install --dry-run`.
+
+```powershell
+uv venv --python 3.12 _local_archive/shadow-main
+uv venv --python 3.12 _local_archive/shadow-rc
+$main = ".\_local_archive\shadow-main\Scripts\python.exe"
+$rc = ".\_local_archive\shadow-rc\Scripts\python.exe"
+uv pip install --python $main -e . litellm==1.80.0 ragas==0.4.4 deepeval==4.3.7 trulens==2.17.2 trulens-providers-openai==2.17.2
+uv pip install --python $rc -e . litellm==1.115.1 ragchecker==0.1.9 refchecker==0.2.17
+$run = "_local_archive/shadow-070-new"
+& $main examples/v070_benchmark_suite.py --mode shadow --checkpoint-dir "$run/main" --output "$run/results.json"
+if ($LASTEXITCODE) { throw "Main benchmark failed" }
+& $rc examples/v070_benchmark_suite.py --mode shadow --datasets ragbench_60 --frameworks ragchecker --checkpoint-dir "$run/rc" --merge-into "$run/results.json"
+if ($LASTEXITCODE) { throw "RAGChecker merge failed" }
+& $main examples/v070_benchmark_suite.py --verify-ragchecker "$run/results.json"
+```
+
+Use a new `$run` for a fresh evaluation. Reusing it resumes cached calls. The second run updates the first JSON atomically. It needs the new comparison rows from the first run. Older aggregate-only outputs must be regenerated. Keep model, endpoint, temperature, token budget, prompt, KalibRAG version and dataset hashes identical. The isolated RAGChecker run records its LiteLLM version separately. Inspect error rates before promoting new numbers. Live scores may vary.

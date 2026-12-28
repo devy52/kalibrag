@@ -96,6 +96,8 @@ python -m pip install .
 
 ### Local wheel / constrained Python 3.12 verification profile
 
+The optional RAGAS profile includes Pillow 13.0.0, flagged for CVE-2026-137940 with no fix listed at verification time. Use an isolated environment for [full release testing](docs/TESTS-INSTRUCTIONS.md#release-verification-with-all-optional-tests).
+
 Install `0.7.0` from a checkout containing the locally built wheel. The Ragas and text extras are included in this verification profile for Python 3.12.
 
 ```bash
@@ -169,6 +171,12 @@ Each fraction counts cases passing every applicable check. Ragas ran on two case
 ![KalibRAG 0.7.0 shadow benchmark ITT accuracy comparison across 5 frameworks](docs/assets/kalibrag-benchmark.svg)
 
 These separate shadow comparisons were run on `0.7.0` (isolated Python `3.12.14` venvs; `litellm 1.80.0` for the 5-framework venv and `litellm 1.115.1` for isolated `ragchecker 0.1.9`). The shadow scorer already counts errors as misses. Measurements were uncached on prompt `2.5.0` against Fireworks `accounts/fireworks/models/deepseek-v4p1-flash` (`temperature=0.0`, `max_tokens=8192`) across `ragas 0.4.4`, `trulens 2.17.2`, `deepeval 4.3.7`, and isolated `ragchecker 0.1.9` / `refchecker 0.2.17` on `RAGBench N=60`; dataset SHA-256 hashes verified against `dataset_manifest.json`. Results use full intent-to-treat (**ITT**) subsets unless labeled `Common`. Inspect the [per-dataset JSON](docs/v070-benchmark-results.json), reproduce via [`examples/v070_benchmark_suite.py`](examples/v070_benchmark_suite.py), or regenerate the chart with `tools/render_benchmark.py`.
+
+[Reproduce the isolated RAGChecker comparison](docs/TESTS-INSTRUCTIONS.md#shadow-070). The saved RAGBench results include 60 labeled score pairs. Both judges returned scores on 52 examples. ITT includes all 60. Verify the matched metrics offline with the installed package from the checkout.
+
+```bash
+python examples/v070_benchmark_suite.py --verify-ragchecker docs/v070-benchmark-results.json
+```
 
 ### Current — Prompt `2.5.0` Shadow Comparison (`v0.7.0`, `deepseek-v4p1-flash`)
 
