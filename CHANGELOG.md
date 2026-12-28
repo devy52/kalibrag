@@ -3,9 +3,9 @@
 All notable changes to `kalibrag` are documented here. The project follows
 semantic versioning, with pre-1.0 behavior changes called out explicitly.
 
-## 0.7.0 (2026-12-28, unreleased local on `dev/v0.7.0`)
+## 0.7.0 (2026-12-28, TestPyPI beta)
 
-> Note: Public TestPyPI remains on `0.4.3` (`0.4.4` yanked; `0.4.5`–`0.7.0` local-only on `dev/v0.7.0` pending release approval). `PROOF_PROMPT_VERSION` remains frozen at `"2.5.0"` (`ADR-017`).
+> Note: Published to TestPyPI only (production PyPI deferred until `v1.0.0`). Carries `0.4.4` (yanked on TestPyPI)–`0.6.0`. `PROOF_PROMPT_VERSION` remains frozen at `"2.5.0"` (`ADR-017`). Optional CI tracks `pillow 13.0.0` `CVE-2026-137940` under a time-boxed 30-day exception expiring `2027-01-27` ([ADR-026](docs/DECISIONS.md#adr-026)).
 
 - Isolated RAGChecker merges retain both LiteLLM versions and recompute paired RAGBench metrics by ID. Added [offline verification](docs/TESTS-INSTRUCTIONS.md#shadow-070) and separate instructions for the full Python 3.12 test profile.
 - **Reproducible benchmark runner & disjoint 24-row unseen holdout (`3705bb0`):** Added `examples/v070_benchmark_suite.py` (SHA-256 manifest verification, resumable checkpoints, `IsotonicCalibrator` / `ConformalCalibrator` / `ppi_confidence_interval`, `BF-021` stage-latency aggregation, isolated framework merging, `--mode dry-run`), `examples/v070_unseen_holdout.jsonl` (`multi_hop`/`abstention`/`temporal`, 8 each, 4/4 label balance), `MANIFEST.in` entries, and `tests/test_v070_benchmark_bundle.py`.

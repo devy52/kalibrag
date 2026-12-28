@@ -38,7 +38,9 @@ Verify isolated wheel and sdist builds and pre-publish packaging/security audits
 
 ### Release verification with all optional tests
 
-After the constrained install and `pip check` succeed, CI runs Pyright, the zero-skip test suite and finally `pip-audit`. Each check can fail the job. A failed type check or test does not suppress the remaining checks unless the run is cancelled. An advisory can still block the job even when all tests pass.
+After the constrained install and `pip check` succeed, CI runs Pyright, the zero-skip test suite and finally `pip-audit`. Each check can fail the job. A failed type check or test does not suppress the remaining checks unless the run is cancelled.
+
+**Temporary advisory exception ([ADR-026](DECISIONS.md#adr-026), expires `2027-01-27`):** `optional-extras-verification` temporarily passes `--ignore-vuln CVE-2026-137940` solely for optional `ragas 0.4.4 -> pillow 13.0.0` (no upstream fix on PyPI yet). All other advisories and all core/static security checks remain blocking, and CI automatically fails after `2027-01-27` if unpatched. When a patched Pillow ships: update `constraints.txt`, remove `--ignore-vuln CVE-2026-137940` and the date check in `.github/workflows/ci.yml`, and rerun tests and audits. Do not extend automatically without an explicit risk reassessment.
 
 From the repository root, use a separate Python 3.12 environment for RAGAS 0.4.4 and text metrics. All six optional tests must run. The optional dependency Pillow 13.0.0 has an open advisory (CVE-2026-137940). Keep this profile isolated and recheck for a patched release.
 

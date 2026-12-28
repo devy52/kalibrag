@@ -490,3 +490,24 @@
 
 - **Decision**: Allow the separate LiteLLM version only for an incoming RAGChecker-only RAGBench run. Verify shared settings, hashes, sample counts, IDs, labels and aggregate totals. Use the existing pairwise scorer on jointly evaluated rows.
 - **Consequences**: Preserve input order from the base run. Keep failures in ITT. Aggregate-only files lack the required comparison rows. Review IDs and labels before sharing new data. [Reproduction instructions](TESTS-INSTRUCTIONS.md#shadow-070).
+
+<a id="adr-026"></a>
+## ADR-026 — Time-boxed optional CI exception for Pillow `CVE-2026-137940`
+
+- **Date**: 2026-12-28
+- **Status**: `accepted` (expires `2027-01-27`)
+- **Context**: Optional `ragas==0.4.4` requires `pillow>=10.4.0`, resolving `pillow==13.0.0` (latest release on PyPI). `pillow 13.0.0` matches `CVE-2026-137940` / `GHSA-rr9w-vmjp-9cg9` (`ImageMath` integer division/modulo exception, `CWE-190`, `MODERATE`, `last_affected: 13.0.0`, published `2026-12-22`), with no upstream fix available. `kalibrag` core does not depend on or invoke Pillow, and core `pip-audit` passes with `0` advisories.
+- **Options Considered**:
+  1. Block `v0.7.0` release indefinitely until Pillow publishes `>13.0.0`.
+  2. Permanently suppress `CVE-2026-137940` across CI.
+  3. Temporarily ignore only `CVE-2026-137940` in `optional-extras-verification` with an automated 30-day expiry (`2027-01-27`), keeping all other security checks strict.
+- **Trade-off Matrix**:
+
+| Criterion | Block indefinitely | Permanent suppression | Time-boxed exception (`30d`) |
+|---|---|---|---|
+| Release progress | Stalls `v0.7.0` | Unblocks | Unblocks `v0.7.0` |
+| Long-term security hygiene | Strict | High drift risk | Auto-fails CI after `2027-01-27` |
+| Scope | N/A | Overbroad | Single CVE in optional job only |
+
+- **Decision**: Adopt option 3. Only `CVE-2026-137940` is ignored in `.github/workflows/ci.yml` (`optional-extras-verification`), guarded by a date check that fails CI automatically after `2027-01-27`. During `v0.8.0`, enable weekly Dependabot monitoring for a patched Pillow release. No core dependencies change.
+- **Consequences**: All other security checks (`security-and-package-audit`, `bandit`, `CodeQL`, `SonarCloud`, `GitGuardian`, and every other advisory in `optional-extras-verification`) stay blocking. When Pillow `>13.0.0` ships: (1) bump the pin in `constraints.txt`, (2) remove `--ignore-vuln CVE-2026-137940` and the date guard from `.github/workflows/ci.yml`, (3) rerun all tests and audits, (4) merge only when green. If the exception expires without an upstream fix, reassess risk explicitly instead of extending automatically.

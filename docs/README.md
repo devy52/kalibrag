@@ -6,9 +6,9 @@ Documentation for `kalibrag`, a `pip`-installable Python evaluation library, CLI
 
 ---
 
-## Local 0.7.0 beta
+## `0.7.0` beta
 
-See the [validation record](VALIDATION_PLAN.md), [scoring decision](DECISIONS.md#adr-024), [calibration instructions](TESTS-INSTRUCTIONS.md#benchmark-070) and [offline RAGChecker verification](TESTS-INSTRUCTIONS.md#shadow-070). The [calibration results](v070-calibration-results.json) and [shadow comparison](v070-benchmark-results.json) now carry `0.7.0` runtime provenance.
+See the [validation record](VALIDATION_PLAN.md), [scoring decision](DECISIONS.md#adr-024), [isolated RAGChecker decision](DECISIONS.md#adr-025), [Pillow CVE exception](DECISIONS.md#adr-026), [calibration instructions](TESTS-INSTRUCTIONS.md#benchmark-070), and [offline RAGChecker verification](TESTS-INSTRUCTIONS.md#shadow-070). The [calibration results](v070-calibration-results.json) and [shadow comparison](v070-benchmark-results.json) carry `0.7.0` runtime provenance.
 
 ## Canonical Document Index
 

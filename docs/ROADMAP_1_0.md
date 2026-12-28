@@ -104,7 +104,7 @@ flowchart LR
 
 ---
 
-### `v0.7.0` — Full `1.0`-Grade Empirical Benchmark & Calibration Refresh *(completed locally on `dev/v0.7.0`)*
+### `v0.7.0` — Full `1.0`-Grade Empirical Benchmark & Calibration Refresh *(PR #3 → TestPyPI beta)*
 
 - **Target modules:** `tools/render_benchmark.py`, `tools/render_validation.py`, `examples/fireworks_eval.py`, `examples/prompt250_holdout.py`, `docs/VALIDATION_PLAN.md`, `README.md`, `docs/assets/*.svg`.
 - **Deliverables:**
@@ -123,7 +123,7 @@ flowchart LR
 - **Deliverables:**
   1. **Adversarial & Property-Based Testing (`hypothesis` in `[dev]`):** Fuzz `_parse_score`, `_parse_proof_payload`, `_salvage_truncated_claims`, `normalize_context`, `load_dataset` (CSV/JSONL/DataFrame), `compute_cypher_validity`, `TokenBucketRateLimiter`, `FileCache` concurrent corruption recovery, and `RunStore` path validation to ensure zero unhandled exceptions, ReDoS backtracking, or silent fail-open paths.
   2. **Scale & Resource Soak:** Benchmark `N >= 2,000` examples across sync (`Runner.run`) and async (`Runner.arun`, concurrency `16`–`32`), verifying bounded memory (`tracemalloc`), clean `SIGINT`/cancellation teardown, and deterministic `FileCache` hit rates.
-  3. **Supply-Chain & Security Audit:** `bandit -r kalibrag -ll -ii` (`0` Medium/High), `pip-audit` (`0` vulnerabilities), SonarCloud quality gate green (`0` bugs, `0` vulnerabilities, `0` unreviewed security hotspots), and secret-redaction checks across logs, errors, `RunStore`, `FileCache`, and OpenInference spans.
+  3. **Supply-Chain & Security Audit:** Enable weekly **Dependabot** monitoring for patched releases (tracking `ragas 0.4.4 -> pillow 13.0.0` `CVE-2026-137940`; temporary CI exception per [ADR-026](DECISIONS.md#adr-026) auto-expires `2027-01-27` — update `constraints.txt`, remove `--ignore-vuln`, and rerun all audits once patched, or reassess explicitly). `bandit -r kalibrag -ll -ii` (`0` Medium/High), `pip-audit` (`0` vulnerabilities), SonarCloud quality gate green (`0` bugs, `0` vulnerabilities, `0` unreviewed security hotspots), and secret-redaction checks across logs, errors, `RunStore`, `FileCache`, and OpenInference spans.
   4. **`1.0` Documentation & Migration Guide:** Complete user and contributor docs covering the `0.4.x` → `1.0.0` upgrade path, SemVer compatibility policy, custom `BaseAdapter` / `BaseEvaluator` / `BaseJudgeBackend` / `BaseReporter` extension cookbook, troubleshooting table, and full CLI/SDK reference.
 - **Non-goals:** No new runtime features or dependency additions to core install.
 - **Exit gate:** Core test coverage `>= 92%`; `0` fuzz counterexamples; automated CI verification of all local `docs/*.md` links and runnable README/doc snippets passes.

@@ -47,7 +47,7 @@ Pass `--dir ./kalibrag-demo` (or `--keep`) to write `config.yaml`, `dataset.json
 
 ## Upgrading from 0.3.9 to 0.7.0
 
-- **`v0.7.0` (local `dev/v0.7.0`, Full Empirical Benchmark & Calibration Refresh):** Refreshes all headline shadow benchmarks, unseen holdout calibration curves, and README SVGs from committed `v0.7.0` JSON artifacts (`PROOF_PROMPT_VERSION = "2.5.0"` frozen, zero prompt tuning):
+- **`v0.7.0` (TestPyPI beta, Full Empirical Benchmark & Calibration Refresh):** Refreshes all headline shadow benchmarks, unseen holdout calibration curves, and README SVGs from committed `v0.7.0` JSON artifacts (`PROOF_PROMPT_VERSION = "2.5.0"` frozen, zero prompt tuning):
   - **Reproducible runner & disjoint 24-row unseen holdout:** Added `examples/v070_benchmark_suite.py` (SHA-256 manifest verification, resumable checkpointing, `IsotonicCalibrator` / `ConformalCalibrator` / `ppi_confidence_interval`, isolated framework merging) and `examples/v070_unseen_holdout.jsonl` (`multi_hop` / `abstention` / `temporal`, 8 each, 4/4 label balance).
   - **6-framework shadow benchmark refresh ([`docs/v070-benchmark-results.json`](docs/v070-benchmark-results.json)):** Reran `RAGBench N=60`, `RGB N=60`, and `FRAMES N=50` uncached on Fireworks `deepseek-v4p1-flash` (`temperature=0.0`) across `kalibrag`, `zero_shot`, `ragas 0.4.4`, `trulens 2.17.2`, `deepeval 4.3.7`, plus isolated `ragchecker 0.1.9` on `RAGBench N=60`. Retires the `0.4.0rc2` / prompt `2.4.0` headline numbers.
   - **Cloud vs. local `Qwen3.5-9B` calibration matrix ([`docs/v070-calibration-results.json`](docs/v070-calibration-results.json)):** Evaluated `single_pass` vs. `decoupled` with raw→isotonic ECE/Brier, conformal coverage, PPI 95% CI, USD cost, and `BF-021` stage latency.
@@ -65,7 +65,7 @@ Pass `--dir ./kalibrag-demo` (or `--keep`) to write `config.yaml`, `dataset.json
 
 - **`v0.4.4` (`expected_point_checks` validation & docs):** Always resolves proof references even when `excerpt` is `None` (`A23`), flags `verdict_conflict`, `claim_text_mismatch`, `stale_excerpt`, and optional `proof_id`/`proof_sha256` mismatches (`stale_proof_ref`) instead of silently rendering `covered` (`A24`/`BF-017`), warns in `report.md` when labels-only `expected_points` heuristic matching is used (`BF-018`), returns exit `1` from `examples/prompt250_holdout.py` on any failed live row and includes it in sdist (`A25`), adds the `git clone` step for the zero-key demo (`BF-014`), and documents shared shadow-benchmark settings/truncation rates (`BF-020`).
 
-- **`extraction_mode` guidance ([ADR-017](docs/DECISIONS.md#adr-017)):** `single_pass` (prompt `2.4.0`) remains the default for cost and latency (one judge call per example). Use `evaluator_config: {extraction_mode: decoupled}` for local 4B judges and accuracy-sensitive evaluations (`8/8` vs `6/8` on local Qwen3 4B). Known `single_pass` limitations on local Qwen3 4B: (1) accepted `"will"` for `"might"` (`1.0` / `SUPPORTED`) on `new_strengthening`, and (2) marked a bypassed manager-approval probe `UNGROUNDED` instead of `CONTRADICTED` (score was still `0.0`). Targeted prompt improvements and broader independent testing are scheduled for `v0.4.1`.
+- **`extraction_mode` guidance ([ADR-017](docs/DECISIONS.md#adr-017)):** `single_pass` stays the default for cost and latency (one judge call per example). Use `evaluator_config: {extraction_mode: decoupled}` for small local judges (e.g., 4B) and accuracy-sensitive evaluations (`8/8` vs `6/8` on historical local Qwen3 4B prompt `2.5.0`; `8/8` both modes on local Qwen3.5 9B). Historically on prompt `2.4.0` / Qwen3 4B, `single_pass` accepted `"will"` for `"might"` and marked a bypassed manager-approval probe `UNGROUNDED` instead of `CONTRADICTED` (score still `0.0`).
 - Since rc1, standalone abstentions can retain incidental retrieved text in `context_quote` while `evidence_quote` stays null. Prompt 2.4.0 aligns single-pass and decoupled prompts on altered modals/obligations, shifted deadlines/boundaries, and dropped/bypassed conditions/approvals, and `_modal_review()` highlights single-token modal and deadline shifts when the rest of the statement matches. Rerun affected baselines.
 - Cache schema v3 ignores older entries. Expect fresh judge calls on first use. Existing files stay on disk.
 - In decoupled mode each locked claim requires one matching verdict. Incomplete verification follows `on_error`. Inspect errors before relying on aggregates. Re-run with `--no-cache` if the provider returned an invalid cached proof.
@@ -85,18 +85,21 @@ kalibrag is that harness, with the track-specific logic as swappable pieces.
 
 ## Install
 
-The 0.7.0 beta is local. From this checkout, install it in a virtual environment. The last public beta recorded here is 0.4.3 on TestPyPI.
+Install the **`0.7.0` beta** from [TestPyPI](https://test.pypi.org/project/kalibrag/0.7.0/) in a virtual environment (production PyPI is deferred until `v1.0.0`):
 
 ```bash
 python -m venv .venv
 # Windows PowerShell: .venv\Scripts\Activate.ps1
 # macOS/Linux:        source .venv/bin/activate
-python -m pip install .
+python -m pip install "pydantic>=2,<3" "pyyaml>=6,<7" "litellm>=1,<2" "python-dotenv>=1,<2"
+python -m pip install --index-url https://test.pypi.org/simple/ --no-deps kalibrag==0.7.0
 ```
+
+Or install from a local checkout with `python -m pip install .`.
 
 ### Local wheel / constrained Python 3.12 verification profile
 
-The optional RAGAS profile includes Pillow 13.0.0, flagged for CVE-2026-137940 with no fix listed at verification time. Use an isolated environment for [full release testing](docs/TESTS-INSTRUCTIONS.md#release-verification-with-all-optional-tests).
+The optional RAGAS profile includes Pillow 13.0.0, flagged for `CVE-2026-137940` (no upstream fix on PyPI yet; time-boxed CI exception expires `2027-01-27`, see [ADR-026](docs/DECISIONS.md#adr-026)). Use an isolated environment for [full release testing](docs/TESTS-INSTRUCTIONS.md#release-verification-with-all-optional-tests).
 
 Install `0.7.0` from a checkout containing the locally built wheel. The Ragas and text extras are included in this verification profile for Python 3.12.
 
@@ -1047,7 +1050,7 @@ There is no frozen 1.x compatibility promise yet.
 
 ## Status
 
-**`kalibrag` is in beta — published to [TestPyPI](https://test.pypi.org/project/kalibrag/) only** (production PyPI deferred until exiting beta; latest public TestPyPI release is `0.4.3`, `0.4.4` yanked, `0.4.5`–`0.7.0` local-only on `dev/v0.7.0` pending approval).
+**`kalibrag` is in beta — published to [TestPyPI](https://test.pypi.org/project/kalibrag/) only** (production PyPI deferred until `v1.0.0`; `0.7.0` supersedes `0.4.3` and carries `0.4.4`–`0.6.0`).
 `v0.7.0` refreshes all headline shadow benchmarks (`docs/v070-benchmark-results.json`, 6 frameworks on prompt `2.5.0`), adds the disjoint 24-row unseen holdout (`examples/v070_unseen_holdout.jsonl`), records the cloud `deepseek-v4p1-flash` vs. local `Qwen3.5-9B` calibration/conformal/PPI/stage-latency matrix (`docs/v070-calibration-results.json`), and regenerates all README SVGs byte-identically from committed JSON artifacts.
 Prompt `2.5.0` ([`ADR-018`](docs/DECISIONS.md#adr-018)): `v0.7.0` 24-row unseen holdout cloud **`24/24`** single-pass and **`23/24`** decoupled, local **`23/24`** `Qwen3.5-9B` in both modes; earlier 8-pair Fireworks holdout **`16/16`** per mode ([JSON](docs/v041-prompt250-unseen-results.json)); local `Qwen3.5-9B` ([JSON](docs/qwen35-9b-250-results.json)) **`8/8`** both modes.
 Per [`ADR-017`](docs/DECISIONS.md#adr-017), `single_pass` remains default for cost/latency and `decoupled` is recommended for small local judges (e.g. 4B) and accuracy-sensitive runs.
@@ -1067,7 +1070,7 @@ person alongside other work.
 
 Before proposing a feature or change, check the
 [Scope & Contribution Filter](docs/GUARDRAILS.md#3-scope--contribution-filter-issues-fixes--upgrades)
-for what is accepted, deferred to later phases (`v0.4.1`–`v0.5.0+`), or out of scope (no servers/UI/DBs, no required heavy deps, no silent fallbacks, no unvalidated prompt patches).
+for what is accepted, deferred to upcoming milestones (`v0.8.0`–`v1.0.0`), or out of scope (no servers/UI/DBs, no required heavy deps, no silent fallbacks, no unvalidated prompt patches).
 
 When filing a bug report or trying to break `kalibrag`, please include:
 1. `kalibrag --version`, Python version, judge model (`judge_model` / `api_base` host), and the output of `kalibrag validate --config <path>` (runs offline with 0 LLM calls).
