@@ -1,5 +1,9 @@
 # Install separately from the constrained test profile.
 -r requirements-dev.txt
 deepeval>=4.3,<5.0
-# RAGChecker 0.1.9 is excluded pending upstream RefChecker dependency updates.
-# Its current resolution reinstalls accelerate 0.31.0 and transformers 4.57.6.
+# RAGChecker 0.1.9 is excluded from this profile pending upstream RefChecker updates:
+# all refchecker versions (e.g., 0.2.17) require transformers>=4.41,<5.0 and
+# accelerate 0.31.0 (transformers 4.57.6), which conflicts with bert-score 0.3.13
+# (transformers 5.27.1). Keep RAGChecker in its own isolated benchmark venv.
+# TruLens (trulens 2.17.2 / trulens-eval 2.17.2) resolves cleanly alongside core
+# kalibrag and ragas 0.4.4.

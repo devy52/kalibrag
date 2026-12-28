@@ -81,6 +81,8 @@ class GenericEvaluator(BaseEvaluator):
         metadata: Optional[dict[str, Any]],
     ) -> dict[str, float]:
         """Synchronously evaluate generic quality and fluency metrics."""
+        if not output or not output.strip():
+            return {m: 0.0 for m in self.metrics if m in self.ALL_METRICS}
         scores: dict[str, float] = {}
         for metric_name, prompt in self._build_prompts(example_input, output, reference):
             scores[metric_name] = self.judge.score(prompt)
@@ -97,6 +99,8 @@ class GenericEvaluator(BaseEvaluator):
         """Asynchronously evaluate generic quality and fluency metrics via `judge.ascore`."""
         import asyncio
 
+        if not output or not output.strip():
+            return {m: 0.0 for m in self.metrics if m in self.ALL_METRICS}
         tasks = self._build_prompts(example_input, output, reference)
         if not tasks:
             return {}

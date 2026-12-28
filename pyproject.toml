@@ -1,6 +1,6 @@
 [project]
 name = "kalibrag"
-version = "0.4.3"
+version = "0.7.0"
 description = "KalibRAG: Claim-proof and subgraph-grounding evaluation for Standard RAG and GraphRAG systems."
 readme = "README.md"
 license = "MIT"
@@ -14,6 +14,7 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Topic :: Software Development :: Quality Assurance",
     "Topic :: Software Development :: Testing",
@@ -55,6 +56,7 @@ include = ["kalibrag*"]
 
 [tool.setuptools.package-data]
 kalibrag = ["py.typed"]
+"kalibrag.data.demo" = ["*.jsonl", "*.json", "*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

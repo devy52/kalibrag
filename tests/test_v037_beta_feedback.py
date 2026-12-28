@@ -62,8 +62,8 @@ def test_bf001_truncated_json_two_cut_points_surface_in_reports(tmp_path) -> Non
     MarkdownReporter().render(rows, str(md_path), run_info={"track": "rag"})
     md = md_path.read_text(encoding="utf-8")
 
-    # Summary reports 2 / 3 recovered rows.
-    assert "**Recovered proofs (truncated JSON):** 2 / 3" in md
+    # Summary reports 2 / 3 recovered rows with pass/fail outcome breakdown (BF-022).
+    assert "**Recovered proofs (truncated JSON):** 2 / 3 (pass: 1, fail: 1)" in md
     # Cut A and Cut B show exact recovery wording without implied denominator.
     sections = md.split("### Example ")
     assert len(sections) == 4  # preamble + 3 examples
@@ -101,6 +101,54 @@ def test_bf001_all_complete_proofs_omit_recovery_header(tmp_path) -> None:
     md = md_path.read_text(encoding="utf-8")
     assert "Recovered proofs" not in md
     assert "Recovered from incomplete JSON" not in md
+
+
+def test_bf022_recovered_proofs_per_bucket_breakdown(tmp_path) -> None:
+    """BF-022: break down salvaged_from_truncated_json rows by pass/fail and metadata arm/bucket."""
+    rows = [
+        {
+            "input": "Q1",
+            "output": "A1",
+            "scores": {"faithfulness": 1.0},
+            "metadata": {
+                "arm": "frames_a",
+                "faithfulness_proof": {"claims": [{"claim": "C1", "verdict": "SUPPORTED"}], "salvaged_from_truncated_json": True},
+            },
+        },
+        {
+            "input": "Q2",
+            "output": "A2",
+            "scores": {"faithfulness": 1.0},
+            "metadata": {
+                "arm": "frames_a",
+                "faithfulness_proof": {"claims": [{"claim": "C2", "verdict": "SUPPORTED"}]},
+            },
+        },
+        {
+            "input": "Q3",
+            "output": "A3",
+            "scores": {"faithfulness": 0.0},
+            "metadata": {
+                "arm": "frames_b",
+                "faithfulness_proof": {"claims": [{"claim": "C3", "verdict": "CONTRADICTED"}], "salvaged_from_truncated_json": True},
+            },
+        },
+        {
+            "input": "Q4",
+            "output": "A4",
+            "scores": {"faithfulness": 1.0},
+            "metadata": {
+                "faithfulness_proof": {"claims": [{"claim": "C4", "verdict": "SUPPORTED"}]},
+            },
+        },
+    ]
+    md_path = tmp_path / "bf022_report.md"
+    MarkdownReporter().render(rows, str(md_path), run_info={"track": "rag"})
+    md = md_path.read_text(encoding="utf-8")
+    assert (
+        "**Recovered proofs (truncated JSON):** 2 / 4 "
+        "(pass: 1, fail: 1; by arm: (unlabeled)=0/1, frames_a=1/2, frames_b=1/1)"
+    ) in md
 
 
 def test_bf005_abstention_evidence_quote_cleared_on_empty_and_unrelated_context() -> None:

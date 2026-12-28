@@ -39,6 +39,7 @@ from kalibrag.core.telemetry import export_openinference_jsonl, format_openinfer
 from kalibrag.evaluators.generic import GenericEvaluator
 from kalibrag.evaluators.graph import (
     GraphEvaluator,
+    compute_bridge_hop_coverage,
     compute_cypher_validity,
     compute_entity_coverage,
     compute_multi_hop_path_coverage,
@@ -47,6 +48,7 @@ from kalibrag.evaluators.graph import (
 from kalibrag.evaluators.rag import (
     RagEvaluator,
     build_normalized_context,
+    prepare_shared_eval_inputs,
     classify_rag_failure_mode,
     compute_normalized_context_sha256,
 )
@@ -117,10 +119,12 @@ __all__ = [
     "paired_bootstrap_test",
     "classify_rag_failure_mode",
     "build_normalized_context",
+    "prepare_shared_eval_inputs",
     "compute_normalized_context_sha256",
     "compute_entity_coverage",
     "compute_subgraph_connectivity",
     "compute_multi_hop_path_coverage",
+    "compute_bridge_hop_coverage",
     "compute_cypher_validity",
     "format_openinference_span",
     "export_openinference_jsonl",
@@ -131,4 +135,4 @@ __all__ = [
     "aassert_rag_quality",
     "aassert_graph_grounded",
 ]
-__version__ = "0.4.3"
+__version__ = "0.7.0"

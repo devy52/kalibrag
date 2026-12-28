@@ -69,11 +69,14 @@ def percentile(values: list[float], p: float) -> float:
     """
     if not values:
         raise ValueError("cannot compute a percentile of an empty list")
-    sorted_values = sorted(values)
+    if isinstance(p, bool) or not isinstance(p, (int, float)) or not math.isfinite(float(p)) or not 0.0 <= float(p) <= 100.0:
+        raise ValueError(f"percentile p must be a finite number in [0, 100]; got {p!r}")
+    clean = _validate_finite_sequence(values, "values")
+    sorted_values = sorted(clean)
     if len(sorted_values) == 1:
         return sorted_values[0]
 
-    rank = (p / 100) * (len(sorted_values) - 1)
+    rank = (float(p) / 100.0) * (len(sorted_values) - 1)
     lower_index = int(rank)
     upper_index = min(lower_index + 1, len(sorted_values) - 1)
     fraction = rank - lower_index
@@ -86,8 +89,9 @@ def failure_rate(values: list[float], failure_below: float) -> float:
     typical 'score >= bar' pass semantics."""
     if not values:
         raise ValueError("cannot compute a failure rate of an empty list")
-    failures = sum(1 for v in values if v < failure_below)
-    return failures / len(values)
+    clean = _validate_finite_sequence(values, "values")
+    failures = sum(1 for v in clean if v < failure_below)
+    return failures / len(clean)
 
 
 def roc_auc_score(y_true: Sequence[int], y_score: Sequence[float]) -> Optional[float]:
@@ -201,14 +205,23 @@ def pearson_r(x: Sequence[float], y: Sequence[float]) -> Optional[float]:
     n = len(xs)
     if n < 2:
         return None
+    if min(xs) == max(xs) or min(ys) == max(ys):
+        return None
 
+    # Center and scale by max absolute deviation to avoid IEEE-754 overflow on large floats.
     mean_x = sum(xs) / n
     mean_y = sum(ys) / n
-    num = sum((xi - mean_x) * (yi - mean_y) for xi, yi in zip(xs, ys))
-    var_x = sum((xi - mean_x) ** 2 for xi in xs)
-    var_y = sum((yi - mean_y) ** 2 for yi in ys)
-    denom = math.sqrt(var_x * var_y)
-    if denom == 0.0:
+    dx = [xi - mean_x for xi in xs]
+    dy = [yi - mean_y for yi in ys]
+    scale_x = max(abs(d) for d in dx)
+    scale_y = max(abs(d) for d in dy)
+    if math.isclose(scale_x, 0.0) or math.isclose(scale_y, 0.0):
+        return None
+    nx = [d / scale_x for d in dx]
+    ny = [d / scale_y for d in dy]
+    num = sum(a * b for a, b in zip(nx, ny))
+    denom = math.sqrt(sum(a * a for a in nx)) * math.sqrt(sum(b * b for b in ny))
+    if math.isclose(denom, 0.0) or not math.isfinite(denom):
         return None
     return max(-1.0, min(1.0, round(num / denom, 6)))
 

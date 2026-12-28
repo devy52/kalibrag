@@ -64,6 +64,8 @@ class JudgeUsageCollector:
         completion_tokens: Optional[int],
         total_tokens: Optional[int],
         cost_usd: Optional[float],
+        latency_ms: Optional[float] = None,
+        stage: Optional[str] = None,
     ) -> None:
         record = {
             "model": model,
@@ -72,6 +74,8 @@ class JudgeUsageCollector:
             "completion_tokens": completion_tokens,
             "total_tokens": total_tokens,
             "cost_usd": cost_usd,
+            "latency_ms": _clean_latency_ms(latency_ms),
+            "stage": stage,
         }
         with self._lock:
             self._records.append(record)
@@ -81,10 +85,42 @@ class JudgeUsageCollector:
             records = [dict(record) for record in self._records]
         return summarize_judge_usage(records)
 
+    def latency_summary(self) -> Optional[dict[str, Any]]:
+        """Summarize wall-clock judge latency grouped by stage for this example."""
+        with self._lock:
+            records = [dict(record) for record in self._records]
+        return summarize_judge_latency(records)
+
+
+def _clean_latency_ms(value: Any) -> Optional[float]:
+    """Return a finite non-negative float latency in ms, or None when invalid."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(num) or num < 0.0:
+        return None
+    return num
+
 
 _CURRENT_COLLECTOR: ContextVar[Optional[JudgeUsageCollector]] = ContextVar(
     "kalibrag_judge_usage_collector", default=None
 )
+_CURRENT_STAGE: ContextVar[Optional[str]] = ContextVar(
+    "kalibrag_judge_stage", default=None
+)
+
+
+@contextmanager
+def judge_stage_scope(stage: Optional[str]) -> Iterator[None]:
+    """Tag live judge calls inside this sync/async block with a logical stage name."""
+    token = _CURRENT_STAGE.set(stage)
+    try:
+        yield
+    finally:
+        _CURRENT_STAGE.reset(token)
 
 
 @contextmanager
@@ -106,6 +142,8 @@ def record_judge_usage(
     completion_tokens: Optional[int] = None,
     total_tokens: Optional[int] = None,
     cost_usd: Optional[float] = None,
+    latency_ms: Optional[float] = None,
+    stage: Optional[str] = None,
 ) -> None:
     """Record one provider response when a runner capture context is active."""
     collector = _CURRENT_COLLECTOR.get()
@@ -113,6 +151,7 @@ def record_judge_usage(
         return
     if cost_usd is not None and (not math.isfinite(cost_usd) or cost_usd < 0.0):
         cost_usd = None
+    effective_stage = stage if stage is not None else _CURRENT_STAGE.get()
     collector.record(
         model=model,
         usage_reported=usage_reported,
@@ -120,7 +159,97 @@ def record_judge_usage(
         completion_tokens=completion_tokens,
         total_tokens=total_tokens,
         cost_usd=cost_usd,
+        latency_ms=latency_ms,
+        stage=effective_stage,
     )
+
+
+def summarize_judge_latency(records: list[dict[str, Any]]) -> Optional[dict[str, Any]]:
+    """Summarize per-call wall-clock judge latencies grouped by stage for one example."""
+    timed: list[tuple[str, float]] = []
+    for record in records:
+        ms = _clean_latency_ms(record.get("latency_ms"))
+        if ms is None:
+            continue
+        stage_name = str(record.get("stage") or "default")
+        timed.append((stage_name, ms))
+    if not timed:
+        return None
+    by_stage: dict[str, list[float]] = {}
+    for stage_name, ms in timed:
+        by_stage.setdefault(stage_name, []).append(ms)
+    total_ms = sum(ms for _, ms in timed)
+    return {
+        "calls": len(timed),
+        "total_ms": round(total_ms, 3),
+        "mean_ms": round(total_ms / len(timed), 3),
+        "stages": {
+            name: {
+                "calls": len(vals),
+                "total_ms": round(sum(vals), 3),
+                "mean_ms": round(sum(vals) / len(vals), 3),
+            }
+            for name, vals in sorted(by_stage.items())
+        },
+    }
+
+
+def combine_judge_latency(
+    summaries: list[Optional[dict[str, Any]]],
+) -> Optional[dict[str, Any]]:
+    """Combine per-example judge latency summaries with doc-level p50/p95 stats."""
+    active: list[dict[str, Any]] = []
+    for summary in summaries:
+        if not isinstance(summary, dict):
+            continue
+        if int(summary.get("calls", 0)) <= 0:
+            continue
+        total_ms = _clean_latency_ms(summary.get("total_ms"))
+        if total_ms is None:
+            continue
+        active.append(summary)
+    if not active:
+        return None
+
+    from kalibrag.core.stats import percentile
+
+    doc_totals = [float(summary["total_ms"]) for summary in active]
+    total_calls = sum(int(summary["calls"]) for summary in active)
+    stage_doc_totals: dict[str, list[float]] = {}
+    stage_calls: dict[str, int] = {}
+    for summary in active:
+        stages = summary.get("stages")
+        if not isinstance(stages, dict):
+            continue
+        for stage_name, info in stages.items():
+            if not isinstance(info, dict):
+                continue
+            calls = int(info.get("calls", 0))
+            ms = _clean_latency_ms(info.get("total_ms"))
+            if calls <= 0 or ms is None:
+                continue
+            stage_doc_totals.setdefault(str(stage_name), []).append(ms)
+            stage_calls[str(stage_name)] = stage_calls.get(str(stage_name), 0) + calls
+
+    return {
+        "calls": total_calls,
+        "docs": len(active),
+        "total_ms": round(sum(doc_totals), 3),
+        "mean_ms": round(sum(doc_totals) / len(doc_totals), 3),
+        "p50_ms": round(percentile(doc_totals, 50), 3),
+        "p95_ms": round(percentile(doc_totals, 95), 3),
+        "stages": {
+            stage_name: {
+                "calls": stage_calls[stage_name],
+                "docs": len(vals),
+                "total_ms": round(sum(vals), 3),
+                "mean_ms": round(sum(vals) / len(vals), 3),
+                "p50_ms": round(percentile(vals, 50), 3),
+                "p95_ms": round(percentile(vals, 95), 3),
+            }
+            for stage_name, vals in sorted(stage_doc_totals.items())
+        },
+    }
 
 
 def summarize_judge_usage(records: list[dict[str, Any]]) -> dict[str, Any]:

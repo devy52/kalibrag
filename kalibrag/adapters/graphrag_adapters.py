@@ -78,15 +78,28 @@ def from_neo4j_records(
     graph_facts: list[str] = []
     relations: list[tuple[str, str, str]] = []
 
+    def _first_val(d: dict[str, Any], *keys: str) -> Any:
+        for k in keys:
+            if k in d and d[k] is not None and str(d[k]).strip() != "":
+                return d[k]
+        return None
+
     def _node_id(n: Any) -> str:
         if isinstance(n, str):
             return n.strip()
+        if isinstance(n, (int, float)) and not isinstance(n, bool):
+            return _clean_label(n)
         if isinstance(n, dict):
             raw_props = n.get("properties")
             props: dict[str, Any] = raw_props if isinstance(raw_props, dict) else {}
-            name_val = n.get("name") or n.get("id") or n.get("title") or props.get("name") or props.get("id")
+            name_val = _first_val(n, "name", "id", "title")
+            if name_val is None:
+                name_val = _first_val(props, "name", "id")
             return _clean_label(name_val)
-        return _clean_label(getattr(n, "id", None) or getattr(n, "name", None))
+        attr_val = getattr(n, "id", None)
+        if attr_val is None:
+            attr_val = getattr(n, "name", None)
+        return _clean_label(attr_val)
 
     def _node_type(n: Any) -> str:
         if isinstance(n, dict):
@@ -112,17 +125,21 @@ def from_neo4j_records(
             else:
                 continue
         elif isinstance(r, dict):
-            src_raw = r.get("source") or r.get("start_node") or r.get("head")
-            tgt_raw = r.get("target") or r.get("end_node") or r.get("tail")
+            src_raw = _first_val(r, "source", "from", "start", "start_node", "head")
+            tgt_raw = _first_val(r, "target", "to", "end", "end_node", "tail")
             rel_type = (
                 _clean_label(
-                    r.get("type") or r.get("relation") or r.get("predicate") or r.get("label")
+                    _first_val(r, "type", "relation", "predicate", "label")
                 )
                 or "RELATED_TO"
             )
         else:
             src_raw = getattr(r, "source", None)
+            if src_raw is None:
+                src_raw = getattr(r, "start_node", None)
             tgt_raw = getattr(r, "target", None)
+            if tgt_raw is None:
+                tgt_raw = getattr(r, "end_node", None)
             rel_type = _clean_label(getattr(r, "type", None)) or "RELATED_TO"
 
         src = _node_id(src_raw) if not isinstance(src_raw, str) else src_raw.strip()

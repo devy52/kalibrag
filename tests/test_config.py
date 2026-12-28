@@ -161,11 +161,9 @@ def test_from_yaml_handles_empty_file(tmp_path):
     required fields."""
     path = tmp_path / "config.yaml"
     path.write_text("")
-    try:
+    with pytest.raises(Exception) as exc_info:
         EvalConfig.from_yaml(str(path))
-        assert False, "expected a validation error for missing required fields"
-    except Exception as exc:
-        assert "track" in str(exc) or "field required" in str(exc).lower()
+    assert "track" in str(exc_info.value) or "field required" in str(exc_info.value).lower()
 
 
 def test_eval_config_save_run_defaults_to_opt_in_false():

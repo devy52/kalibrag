@@ -6,6 +6,91 @@
 
 This document defines the automated verification, critical edge-case coverage, cross-framework comparison diagnostics, and pre-publish packaging/security checks for `kalibrag`.
 
+## `v0.7.0` Empirical Benchmark & Calibration Refresh *(local `dev/v0.7.0`)*
+
+- **Step 1 — Reproducible runner & disjoint 24-row unseen holdout (`3705bb0`):** Added [`examples/v070_benchmark_suite.py`](../examples/v070_benchmark_suite.py) and [`examples/v070_unseen_holdout.jsonl`](../examples/v070_unseen_holdout.jsonl) (`multi_hop`/`abstention`/`temporal`, 8 each, 4/4 label balance; `PROOF_PROMPT_VERSION = "2.5.0"` frozen per `ADR-017`). Verified dataset SHA-256 hashes against `_local_archive/benchmarks_v034/dataset_manifest.json`:
+  - `ragbench_60`: `5bbc0279ac33721716eff2d243a45b809c6b98f6c2a1f096587c952c46a4d7ff`
+  - `rgb_60`: `d5d4104fa0c41cfdeeaf9b5dc124d767fc327f64bc2bff4e6c19e17f4734198a`
+  - `frames_50`: `10a0519e868561edcacfd3d87ec12e474310c27016f376cc762deca403bd1886`
+- **Step 2 — 6-framework shadow benchmark refresh ([`v070-benchmark-results.json`](v070-benchmark-results.json), rerun on `kalibrag 0.7.0`):** Uncached Fireworks `accounts/fireworks/models/deepseek-v4p1-flash` (`temperature=0.0`, `max_tokens=8192`, isolated Python `3.12.14` venvs: `litellm==1.80.0` for 5-framework venv, `litellm==1.115.1` for isolated `ragchecker==0.1.9` / `refchecker==0.2.17`; `SECRET_SCAN=CLEAN`).
+  - `RAGBench N=60` ITT: `kalibrag` **`0.6833`** (`55/60`, `acc=0.7455`, `auc=0.7467`, `ece=0.1921`, `brier=0.2296`, `err=8.3%`), `zero_shot` **`0.6833`** (`60/60`, `err=0.0%`), `ragas` `0.6000` (`err=6.7%`), `trulens` `0.5833` (`err=0.0%`), `ragchecker` `0.5833` (`err=5.0%`), `deepeval` `0.3667` (`err=31.7%`).
+  - `RGB Pooled N=60` ITT: `kalibrag` **`0.8000`** (`60/60`, `auc=0.8739`, `ece=0.1533`, `brier=0.1587`, `negative_rejection 0.867`), `ragas` `0.7833` (`info_integration 0.867` vs `0.533`), `zero_shot` `0.7500`, `trulens` `0.6500`, `deepeval` `0.4500`.
+  - `FRAMES Arm B N=25` ITT: `kalibrag` **`1.0000`**, `zero_shot` **`1.0000`**, `trulens` `0.8400`, `ragas` `0.5200`, `deepeval` `0.4000`. (`FRAMES Arm A`: `kalibrag`/`zero_shot`/`trulens`/`deepeval` `25/25`, `ragas` `23/25`.)
+  - **Isolated replay ([ADR-025](DECISIONS.md#adr-025)).** Reconstructed all 360 RAGBench evaluations from the original six sets of 60 checkpoints. The updated merge reproduced every prior summary field, including all 52 matched judgments, without new provider calls. The [offline check](TESTS-INSTRUCTIONS.md#shadow-070) uses the committed labels and score columns. Both isolated installation profiles passed dependency resolution in Python 3.12 dry runs.
+- **Step 3 — [Calibration rerun](v070-calibration-results.json)** on `0.7.0` (Fireworks: `16,384` tokens, `10` workers; local `Qwen3.5-9B-UD-Q4_K_XL`: `2,048` tokens, `--reasoning off`, server stopped cleanly). Failed judgments count as misses and are excluded from probability metrics per [ADR-024](DECISIONS.md#adr-024).
+  - Fireworks holdout `single_pass` 24/24 (100.00% ITT, 0 errors, $0.040812) and `decoupled` 23/24 (95.83% ITT, 1 error, $0.038984).
+  - Fireworks RAGBench `single_pass` 44/60 (73.33% ITT, 2 errors, $0.277311) and `decoupled` 42/60 (70.00% ITT, 1 error, $0.373177).
+  - Local `Qwen3.5-9B-UD-Q4_K_XL` `holdout_24` (rerun on `0.7.0`, `max_tokens=2048`): `23/24` both modes (`single_pass` `110,097.1ms`/doc, `39,807` tokens, `3/4` temporal diag; `decoupled` `100,639.6ms`/doc, `28,779` tokens, `4/4` temporal diag, `extraction 23,814.8ms`, `verification 78,780.4ms`, `1` fallback `31,846.2ms`).
+  - Local `Qwen3.5-9B-UD-Q4_K_XL` 8-case prompt `2.5.0` suite ([`qwen35-9b-250-results.json`](qwen35-9b-250-results.json), rerun on `0.7.0`, `max_tokens=2048`): `8/8` checks & `8/8` exact verdicts in both `single_pass` (`9,407` + `3,134` tokens) and `decoupled` (`5,931` + `1,974` tokens).
+  - Small calibration splits yielded ambiguous conformal sets. See the per-mode valid counts and split sizes in the JSON.
+- **Step 4 — Local `v0.7.0` verification & build (Windows Python `3.12.14` with RAGAS `0.4.4`):**
+  - `pytest -q`: **`573 passed, 0 skipped in 40.26s`** (includes byte-identical SVG verification for both `kalibrag-benchmark.svg` and `kalibrag-validation.svg`).
+  - `ruff check kalibrag tests examples/v070_benchmark_suite.py tools/render_benchmark.py tools/render_validation.py`: **`All checks passed!`**
+  - `pyright`: **`0 errors, 0 warnings, 0 informations`**
+  - `bandit -r kalibrag -ll -ii`: **`No issues identified`** (`0` Medium/High, `4` Low, `12093` LOC)
+  - `twine check --strict dist/*`: **`PASSED`** (wheel & sdist)
+  - `check-wheel-contents dist/kalibrag-0.7.0-py3-none-any.whl`: **`OK`**
+
+  - Installed the wheel and sdist into separate fresh Python 3.12.14 environments. Both reported `kalibrag 0.7.0` and passed `kalibrag demo`.
+  - Verified all 133 installed packages with `uv pip check`. Core `pip-audit -r requirements.txt` reported no known vulnerabilities. Optional `ragas 0.4.4 -> pillow 13.0.0` triggers `CVE-2026-137940` (no upstream fix yet), tracked under a time-boxed 30-day optional CI exception expiring `2027-01-27` ([ADR-026](DECISIONS.md#adr-026)).
+  - Fireworks usage across 168 attempted judgments totaled $0.730284. Three empty RAGBench responses and one malformed holdout response counted as misses. All ITT totals were independently checked against the frozen labels.
+
+| Local `0.7.0` artifact | Bytes | SHA-256 |
+|---|---:|---|
+| `kalibrag-0.7.0-py3-none-any.whl` | `195572` | `2bfbd8d5d2476d0402ef400c398b3cb131ddb22f34d8664cb1b4137dbf6e84ff` |
+| `kalibrag-0.7.0.tar.gz` | `459459` | `96311a6ab8c1808ff9d04c0bf41743f19b7ce9c9075eda0d2833d6fa830469a0` |
+
+## `v0.6.0` Pre-`1.0` Ergonomics & Schema Verification *(local `dev/v0.6.0`)*
+
+- **Step 1 — Zero-clone `kalibrag demo` (`8613c82`, `BF-014`, `ADR-022`):** Packaged `kalibrag/data/demo/{config.yaml,dataset.jsonl,recorded_responses.json}` + `kalibrag/demo.py` (`RecordedDemoJudge`, `materialize_demo_files()`, `run_demo()` via `importlib.resources`) and `kalibrag demo [--dir <path>] [--keep] [--overwrite]`. Added outside-checkout `kalibrag demo` smoke checks to `.github/workflows/testpypi-smoke.yml`. Verified in a clean Python `3.12.14` venv outside the repo checkout (`check_wheel_contents` `OK`, `kalibrag.exe demo` zero stray files, `demo --dir` + `assert --isolated` passed).
+- **Step 2 — Standalone `build_normalized_context` metadata guard (`6ae59e5`):** Added `prepare_shared_eval_inputs()` (exported in `kalibrag.__all__`), updated `build_normalized_context()` docstring, and reused `prepare_shared_eval_inputs()` in `kalibrag.compare()`. Verified `graph_evidence="none"` non-leakage/non-mutation and `graph_evidence="oracle"` non-duplication.
+- **Step 3 — Pre-`1.0` config, schema & deprecation audit (`6d369a6`, `ADR-023`):** Added `RUN_STORE_SCHEMA_VERSION = "1.0"` to `RunStore.save()` with legacy `v0.3.x`–`v0.5.0` read fallback (`"0.x-legacy"`) and corrupt-payload validation (`ValueError`); added `"schema_version": "v3"` to `FileCache.set()` (`cache_key()` unchanged); extended `EvalConfig` bool-rejection guard to `max_concurrency`; displayed `Schema` in `kalibrag runs show`; recorded final pre-`1.0` persistence and CLI exit-code contracts in [ONTOLOGY.md](ONTOLOGY.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
+- **Step 4 — Local `v0.6.0` verification & build (Windows Python `3.14.7`, `.venv`):**
+  - `pytest -q`: **`555 passed, 6 skipped in 44.34s`**
+  - `ruff check kalibrag tests tools/render_validation.py tools/render_benchmark.py`: **`All checks passed!`**
+  - `pyright`: **`0 errors, 0 warnings, 0 informations`**
+  - `bandit -r kalibrag -ll -ii`: **`No issues identified`** (`0` Medium/High, `4` Low, `12093` LOC)
+  - `twine check --strict dist/*`: **`PASSED`** (wheel & sdist)
+  - `check-wheel-contents dist/kalibrag-0.6.0-py3-none-any.whl`: **`OK`** (includes `kalibrag/demo.py` and `kalibrag/data/demo/*`)
+  - Markdown local file-link check: **`checked=411 missing=0`**
+
+| Local `0.6.0` artifact | Bytes | SHA-256 |
+|---|---:|---|
+| `kalibrag-0.6.0-py3-none-any.whl` | `192838` | `f08c2ee475c7c6f3e3584581e5e0029f2043a8b96b98167a9f3bee330dc3ad4c` |
+| `kalibrag-0.6.0.tar.gz` | `385296` | `49b35c8a65cad802cc4c3c7eecccfdd389fd99c30275395e08e1e0a96b4bad6a` |
+
+## `v0.5.0` Phase 10 Verification *(local `dev/v0.5.0`)*
+
+- **`BF-007` — Variance-aware diffing (`e62ee50`, `ADR-019`):** Opt-in `repeats: int = 1` (cache-bypassing when `> 1`), `repeat_stats` / `repeat_summary` (persisted in `RunStore` & excluded from auto-ID), `classify_regressions()`, `summarize_metric_significance()` (`paired_bootstrap_test` as `B - A`), and CLI `--repeats`/`--noise-tolerance`/`--bootstrap` (`95%% CI`). Verified in `tests/test_v050_phase10.py` (`537 passed, 6 skipped`, `ruff`/`pyright`/`bandit` clean).
+- **`BF-009` — Temporal contradiction breakdown (`64ab097`, `ADR-020`):** Advisory `rag_diagnostics.contradiction_breakdown` (`stale_context_conflict` vs `direct_fabrication_or_conflict`) from optional `context_metadata` and `reference_date`; `PROOF_PROMPT_VERSION = "2.5.0"`, primary `CONTRADICTED` verdicts, and `contradiction_rate` unchanged.
+  - **Live local `Qwen3.5-9B-UD-Q4_K_XL` 3-case temporal holdout** (`decoupled`, `llama.cpp b13559` CPU, `--reasoning off`, `temperature=0.0`):
+    - `stale-policy` (`15 MB`, `249.2s`): `CONTRADICTED` (cited 2026 chunk) → `stale_context_conflict` (`answer_aligned_with_superseded_chunk`, `stale_rate=1.0`).
+    - `pure-fabrication` (`250 MB`, `156.8s`): `CONTRADICTED` (cited both chunks) → `direct_fabrication_or_conflict` (`direct_conflict`, `direct_rate=1.0`).
+    - `current-policy` (`50 MB`, `175.1s`): `CONTRADICTED` *(observed judge limitation: with unlabelled mixed-revision context, judge cited superseded 2024 `15 MB` chunk)* → `stale_context_conflict` (`cited_stale_or_expired_chunk`, `stale_rate=1.0`). Diagnostic accuracy `3/3`.
+- **`BF-010` — GraphRAG entity-bridging hop coverage (`32a13c5`, `ADR-021`):** Deterministic `compute_bridge_hop_coverage()` (exported in `kalibrag.__all__`) and `"bridge_hop_coverage"` in `GraphEvaluator.ALL_METRICS`. Verified broken bridge vs lexical endpoint overlap, partial 3-hop chain (`0.5` vs `multi_hop_path_coverage=0.0`), `0`-indexed int / dict edges, empty/1-hop omission, and sync/async parity.
+
+## `v0.4.6` Phase 9 Verification *(local `dev/v0.4.6`)*
+
+- **Step 1 — `BF-021` live local `Qwen3.5-9B` stage-latency check** (`Qwen3.5-9B-UD-Q4_K_XL`, `llama.cpp b13559` CPU, `--reasoning off`, `temperature=0.0`, 2 docs, uncached):
+  - `single_pass`: `2` calls, `3,117` tokens, `faithfulness=0.5`, total `192,298.3ms`, mean `96,149.2ms/doc` (`p50=96,149.2ms`, `p95=98,210.3ms`), SUT `latency_ms=0.008ms`.
+  - `decoupled`: `4` calls, `2,081` tokens, `faithfulness=0.5`, total `179,095.9ms`, mean `89,548.0ms/doc` (`p50=89,548.0ms`, `p95=99,594.3ms`), `extraction` mean `20,053.0ms` / p95 `21,893.7ms`, `verification` mean `69,495.0ms` / p95 `77,700.6ms`, SUT `latency_ms=0.006ms`.
+  - Offline verification: `pytest -q` `532 passed, 6 skipped`, `ruff` clean, `pyright` `0` errors, `bandit` `0` Medium/High.
+- **Step 2 — GitHub Actions Node 24 & Python `3.14` (`6ca2741`):** Upgraded all 4 workflow files to verified `node24` tags (`actions/checkout@v7`, `actions/setup-python@v7`, `actions/upload-artifact@v7`, `actions/download-artifact@v8`, `actions/stale@v11`) and added Python `3.14` to `ci.yml` and `testpypi-smoke.yml`. Remote execution pending approved push/dispatch.
+- **Step 3A — Constrained Python `3.12.14` `.[dev,ragas,text-metrics]`:**
+  - `uv pip check`: `133` packages compatible.
+  - `pytest tests/ -q -rs`: **`538 passed, 0 skipped in 147.36s`**.
+  - Core `pip-audit -r requirements.txt`: **`No known vulnerabilities found`**.
+  - Optional `pip-audit` (frozen 132 non-editable pkgs): **`1` unfixed upstream transitive advisory** — `pillow==13.0.0` (pulled by `ragas==0.4.4`, `CVE-2026-137940` / `GHSA-rr9w-vmjp-9cg9`, `ImageMath` `INT32_MIN / -1` TIFF `SIGFPE`, `fix_versions=[]`; `13.0.0` is latest on PyPI). Not invoked by `kalibrag`; `.github/workflows/ci.yml` was not weakened with `--ignore-vuln`.
+- **Step 3B — Optional integration dry-run resolution (Python `3.12.14`, `uv` dry-run only — no multi-GB weights or live TruLens API runs):**
+  - `ragchecker` standalone: `121` pkgs (`ragchecker==0.1.9`, `refchecker==0.2.17`, `accelerate==0.31.0`, `transformers==4.57.6`, `torch==2.16.0`).
+  - `ragchecker` + `transformers>=5`: **unsatisfiable** (all `refchecker` versions pin `transformers>=4.41,<5.0`).
+  - `bert-score>=0.3` + core: `88` pkgs (`bert-score==0.3.13`, `transformers==5.27.1`, `torch==2.16.0`, `numpy==2.5.5`) — conflicts with `ragchecker`; keep `ragchecker` isolated.
+  - `trulens` + core + `ragas`: `216` pkgs (`trulens==2.17.2`, `trulens-eval==2.17.2`, `ragas==0.4.4`, `litellm==1.115.1`, `pydantic==2.14.4`).
+  - `trulens-eval` + core: `177` pkgs (`trulens-eval==2.17.2`, `litellm==1.115.1`, `pydantic==2.14.4`).
+- **Step 3C — Outside-checkout upgrade (`kalibrag==0.4.3` TestPyPI → local `dev/v0.4.6` wheel):**
+  - `RunStore.load('from-043')`, new run save, `kalibrag diff from-043 upgraded`, `validate`, `run --isolated`, and `assert --isolated` all passed (`exit 0`, zero regressions).
+  - `FileCache` recorded a clean **one-time miss** (`hits=0, misses=1`) on the `0.4.3` entry because Audit Wave 2 (`3b23e4e`) changed `cache_key` from pipe-delimited string concatenation to a canonical JSON array; repeat calls under the upgraded wheel hit cleanly (`hits=1, misses=0`).
+
 ## `v0.4.1` prompt `2.5.0` unseen holdout (Phase 7)
 
 General verdict-boundary clarification in `_PROOF_FAITHFULNESS_PROMPT` (`PROOF_PROMPT_VERSION = "2.5.0"`, [`ADR-018`](DECISIONS.md#adr-018)), evaluated uncached on Fireworks `deepseek-v4p1-flash` (`temperature=0.0`) over 8 disjoint unseen pairs (2 modality, 2 deadline, 2 condition/prerequisite, 2 scope/negation — [`v041-prompt250-unseen-results.json`](v041-prompt250-unseen-results.json), runnable script [`examples/prompt250_holdout.py`](../examples/prompt250_holdout.py)):
@@ -13,7 +98,10 @@ General verdict-boundary clarification in `_PROOF_FAITHFULNESS_PROMPT` (`PROOF_P
 - **`single_pass`:** **`8/8`** swaps marked `CONTRADICTED` (`faithfulness < 0.5`), **`8/8`** faithful controls at `1.0` (`48` calls, `38,276` tokens, `$0.0185`).
 - **`decoupled`:** **`8/8`** swaps marked `CONTRADICTED` (`faithfulness < 0.5`), **`8/8`** faithful controls at `1.0` (`64` calls, `43,065` tokens, `$0.0327`).
 - `_modal_review()` fired on only **`3/8`** swaps (`0` false fails).
-- **Local Qwen3 4B (`Qwen3-4B-Instruct-2507-Q4_K_M`, `llama.cpp b13559`, CPU, [`qwen-250-results.json`](qwen-250-results.json)):**
+- **Local Qwen3.5 9B (`Qwen3.5-9B-UD-Q4_K_XL`, `llama.cpp b13559`, CPU, `--reasoning off`, default local model going forward, [`qwen35-9b-250-results.json`](qwen35-9b-250-results.json)):**
+  - **`single_pass`:** **`8/8`** recorded checks / **`8/8`** exact intended verdicts (`modal_usage`: `6` calls, `9,407` tokens; `additional_usage`: `2` calls, `3,134` tokens).
+  - **`decoupled`:** **`8/8`** recorded checks / **`8/8`** exact intended verdicts (`modal_usage`: `12` calls, `5,931` tokens; `additional_usage`: `4` calls, `1,974` tokens).
+- **Local Qwen3 4B *(historical)* (`Qwen3-4B-Instruct-2507-Q4_K_M`, `llama.cpp b13559`, CPU, [`qwen-250-results.json`](qwen-250-results.json)):**
   - **`decoupled`:** **`8/8`** recorded checks / **`8/8`** exact intended verdicts (`modal_usage` for 6 modal cases: `12` calls, `5,505` tokens).
   - **`single_pass`:** **`7/8`** recorded checks / **`6/8`** exact intended verdicts (`modal_usage` for 6 modal cases: `6` calls, `9,133` tokens). Approval-bypass improved from `UNGROUNDED` (`2.4.0`) to `CONTRADICTED` (`2.5.0`), while `modal` (`may→will`) shifted verdict from `CONTRADICTED` to `UNGROUNDED` (score still `0.0`, passing the score threshold check but not exact-verdict agreement), and `new_strengthening` (`might→will`) remained `1.0`/`SUPPORTED`.
   - Keep `ADR-017` guidance (`decoupled` recommended for local 4B judges and accuracy-sensitive runs).
@@ -28,6 +116,12 @@ General verdict-boundary clarification in `_PROOF_FAITHFULNESS_PROMPT` (`PROOF_P
 | `0.4.1` | `33fa88b` | Local `.venv` Python 3.14.7 (`core/dev`) | `498 passed, 6 skipped` | [`v041-prompt250-unseen-results.json`](v041-prompt250-unseen-results.json) |
 | `0.4.2` | `f885338` | TestPyPI publish (`core/text-metrics/audit`) | `success` | [`50856542476`](https://github.com/devy52/kalibrag/actions/runs/50856542476) |
 | `0.4.3` | `b155ef9` | TestPyPI publish (`core/text-metrics/audit`) + 12-cell OS × Python 3.10–3.13 + real frameworks | `success` · `13/13` jobs | [publish `50866254962`](https://github.com/devy52/kalibrag/actions/runs/50866254962) · [smoke `50866773998`](https://github.com/devy52/kalibrag/actions/runs/50866773998) |
+| `0.4.4` | `d6d6e8a` | TestPyPI publish (`core/text-metrics/audit`) + 12-cell OS × Python 3.10–3.13 + real frameworks *(yanked on TestPyPI; carried into `0.4.5`)* | `success` · `13/13` jobs | [publish `51793589600`](https://github.com/devy52/kalibrag/actions/runs/51793589600) · [smoke `51793897348`](https://github.com/devy52/kalibrag/actions/runs/51793897348) |
+| `0.4.5` | local `dev/v0.4.5` | Local `.venv` Python 3.14.7 + `Qwen3.5-9B-UD-Q4_K_XL` prompt `2.5.0` (carried into `0.4.6`) | `526 passed, 6 skipped` | [`qwen35-9b-250-results.json`](qwen35-9b-250-results.json) |
+| `0.4.6` | local `dev/v0.4.6` | Local `.venv` Python 3.14.7 + Python 3.12.14 `ragas 0.4.4` + `Qwen3.5-9B` stage latency (carried into `0.5.0`) | `538 passed, 0 skipped` (3.12) | [Phase 9 verification](#v046-phase-9-verification-local-devv046) |
+| `0.5.0` | local `dev/v0.5.0` | Local `.venv` Python 3.14.7 + `Qwen3.5-9B` 3-case temporal holdout (carried into `0.6.0`) | `540 passed, 6 skipped` | [Phase 10 verification](#v050-phase-10-verification-local-devv050) |
+| `0.6.0` | local `dev/v0.6.0` | Local `.venv` Python 3.14.7 + outside-repo Python 3.12.14 wheel demo smoke (carried into `0.7.0`) | `555 passed, 6 skipped` | [v0.6.0 verification](#v060-pre-10-ergonomics--schema-verification-local-devv060) |
+| `0.7.0` | PR #3 (`dev/v0.7.0`) | Python 3.12.14 + CI (`3.10`–`3.14`) with `0.7.0` shadow, Fireworks calibration, local Qwen3.5 9B, and `ADR-026` 30-day Pillow exception (`expires 2027-01-27`) | `575 passed, 0 skipped` | [v0.7.0 verification](#v070-empirical-benchmark--calibration-refresh-local-devv070) |
 
 ## Local `0.4.0` release preparation
 

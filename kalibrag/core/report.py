@@ -10,7 +10,9 @@ Architecture Fit:
 
 from __future__ import annotations
 
+import hashlib
 import json
+import math
 import re
 from datetime import datetime, timezone
 from html import escape
@@ -29,6 +31,7 @@ PASS_THRESHOLD = 0.7  # used for pass/fail color coding and markers in html and 
 # Metrics that aren't 0.0-1.0 quality scores — raw measurements that need
 # different formatting and no pass/fail coloring against PASS_THRESHOLD.
 _RAW_VALUE_METRICS = {"latency_ms", "cost"}
+_NEUTRAL_INDICATOR_METRICS = {"abstained"}
 # Unit-scale error-rate metrics where 0.0 is ideal and high values are failures.
 _HIGHER_IS_WORSE_UNIT_METRICS = {
     "hallucination_rate",
@@ -44,7 +47,7 @@ def _bare_metric(name: str) -> str:
 
 def _is_passing_score(name: str, score: float) -> Optional[bool]:
     bare = _bare_metric(name)
-    if bare in _RAW_VALUE_METRICS:
+    if bare in _RAW_VALUE_METRICS or bare in _NEUTRAL_INDICATOR_METRICS:
         return None
     if bare in _HIGHER_IS_WORSE_UNIT_METRICS:
         return score <= _HIGHER_IS_WORSE_PASS_MAX
@@ -70,7 +73,7 @@ def _evaluate_threshold_summary(
     }
     bounds = [f"{label} {value}" for label, value in labels.items() if value is not None]
     if rule.max_failure_rate is not None and rule.failure_below is not None:
-        bounds.append(f"fail<{rule.failure_below:g} ≤ {rule.max_failure_rate:.0%}")
+        bounds.append(f"fail<{rule.failure_below:g} ≤ {rule.max_failure_rate * 100:g}%")
     failures = threshold_failures(rule, values, len(values) if row_count is None else row_count)
     return "; ".join(bounds), not failures
 
@@ -80,6 +83,8 @@ def _threshold_summaries(
 ) -> dict[str, tuple[str, bool]]:
     decisions: dict[str, tuple[str, bool]] = {}
     for rule in info.get("thresholds", []):
+        if hasattr(rule, "model_dump"):
+            rule = rule.model_dump()
         if not isinstance(rule, dict) or "metric" not in rule:
             continue
         name = rule["metric"]
@@ -107,7 +112,14 @@ def _extract_recovered_proof_info(row: dict[str, Any]) -> Optional[int]:
         if isinstance(key, str) and key.endswith(".faithfulness_proof"):
             candidates.append(value)
     for proof in candidates:
-        if not isinstance(proof, dict) or not proof.get("salvaged_from_truncated_json"):
+        if not isinstance(proof, dict):
+            continue
+        is_salvaged = bool(proof.get("salvaged_from_truncated_json"))
+        if not is_salvaged and isinstance(proof.get("ensemble"), dict):
+            members = proof["ensemble"].get("member_proofs")
+            if isinstance(members, list):
+                is_salvaged = any(isinstance(m, dict) and m.get("salvaged_from_truncated_json") for m in members)
+        if not is_salvaged:
             continue
         claims = proof.get("claims")
         if isinstance(claims, list):
@@ -146,13 +158,27 @@ def _clean_md_cell(value: Any) -> str:
     return text if text else "—"
 
 
+def _compute_proof_digest(claims: list[Any]) -> str:
+    """Return a canonical SHA-256 hex digest for a proof ``claims`` list."""
+    canonical = json.dumps(claims, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _excerpt_in_answer(excerpt: str, answer_text: str) -> bool:
+    """Return True when ``excerpt`` occurs in ``answer_text`` ignoring case and extra whitespace."""
+    norm_excerpt = " ".join(excerpt.lower().split())
+    norm_answer = " ".join(answer_text.lower().split())
+    return bool(norm_excerpt) and norm_excerpt in norm_answer
+
+
 def _evaluate_expected_points(row: dict[str, Any]) -> Optional[list[dict[str, Any]]]:
     """Compute external per-point coverage diagnostics from metadata without calling any judge.
 
     Supports:
-    - ``metadata["expected_points"]``: list[str] of checklist labels.
-    - Optional ``metadata["expected_point_checks"]``: dict[label, {"excerpt", "claim", "verdict"}].
-    Never mutates scores or prompts (`BF-011` / `BF-013`).
+    - ``metadata["expected_points"]``: list[str] of checklist labels (heuristic token matching).
+    - Optional ``metadata["expected_point_checks"]``: dict[label, dict] with optional
+      ``excerpt``, ``claim``, ``claim_id``, ``verdict``, ``proof_id``, and ``proof_sha256``.
+    Never mutates scores or prompts (`BF-011` / `BF-013` / `BF-017` / `A23` / `A24`).
     """
     metadata = row.get("metadata")
     if not isinstance(metadata, dict):
@@ -170,6 +196,8 @@ def _evaluate_expected_points(row: dict[str, Any]) -> Optional[list[dict[str, An
     answer_lower = answer_text.lower()
     proof = _extract_proof_dict(row)
     claims = proof.get("claims", []) if isinstance(proof, dict) and isinstance(proof.get("claims"), list) else []
+    actual_proof_id = str(proof.get("proof_id") or "").strip() if isinstance(proof, dict) else ""
+    actual_proof_sha256 = _compute_proof_digest(claims) if isinstance(proof, dict) else ""
 
     valid_verdicts = ("SUPPORTED", "UNGROUNDED", "CONTRADICTED")
     results: list[dict[str, Any]] = []
@@ -177,20 +205,37 @@ def _evaluate_expected_points(row: dict[str, Any]) -> Optional[list[dict[str, An
         explicit = checks.get(point)
         proof_status_override: Optional[str] = None
         if isinstance(explicit, dict):
+            is_heuristic = False
             raw_excerpt = explicit.get("excerpt")
             raw_claim = explicit.get("claim")
             raw_claim_id = explicit.get("claim_id")
+            raw_proof_id = explicit.get("proof_id")
+            raw_proof_sha256 = explicit.get("proof_sha256")
             excerpt = str(raw_excerpt).strip() if isinstance(raw_excerpt, str) and raw_excerpt.strip() else None
             claim_text = str(raw_claim).strip() if isinstance(raw_claim, str) and raw_claim.strip() else None
             claim_id = str(raw_claim_id).strip() if raw_claim_id is not None and str(raw_claim_id).strip() else None
+            expected_proof_id = (
+                str(raw_proof_id).strip() if raw_proof_id is not None and str(raw_proof_id).strip() else None
+            )
+            expected_proof_sha256 = (
+                str(raw_proof_sha256).strip().lower()
+                if raw_proof_sha256 is not None and str(raw_proof_sha256).strip()
+                else None
+            )
             explicit_verdict = str(explicit.get("verdict") or "").strip().upper()
             verdict = explicit_verdict
             in_answer = excerpt is not None
             in_proof = claim_text is not None or claim_id is not None
 
-            if in_answer and in_proof:
-                # Resolve referenced claim against faithfulness_proof["claims"]:
-                # prefer exact claim_id match, otherwise require a unique text match.
+            # Optional proof binding: reject stale annotations tied to a different proof snapshot.
+            if expected_proof_id is not None and expected_proof_id != actual_proof_id:
+                proof_status_override = "stale_proof_ref"
+            elif expected_proof_sha256 is not None and expected_proof_sha256 != actual_proof_sha256:
+                proof_status_override = "stale_proof_ref"
+
+            if proof_status_override is None and in_proof:
+                # Always resolve referenced proof claims even when excerpt is None (A23).
+                # Prefer exact claim_id match, otherwise require a unique case-insensitive text match.
                 if claim_id is not None:
                     matches = [
                         c for c in claims
@@ -212,13 +257,40 @@ def _evaluate_expected_points(row: dict[str, Any]) -> Optional[list[dict[str, An
                     proof_status_override = "ambiguous_proof_claim"
                 else:
                     matched = matches[0]
-                    if claim_text is None and matched.get("claim"):
-                        claim_text = str(matched.get("claim")).strip()
-                    if not verdict:
-                        verdict = str(matched.get("verdict") or "").strip().upper()
-                    if verdict not in valid_verdicts:
-                        proof_status_override = "invalid_verdict"
+                    matched_text = str(matched.get("claim") or "").strip()
+                    proof_verdict = str(matched.get("verdict") or "").strip().upper()
+                    if (
+                        claim_id is not None
+                        and claim_text is not None
+                        and claim_text.lower() != matched_text.lower()
+                    ):
+                        proof_status_override = "claim_text_mismatch"
+                        claim_text = f"{claim_text} (proof: {matched_text})" if matched_text else claim_text
+                    else:
+                        if claim_text is None and matched_text:
+                            claim_text = matched_text
+                        if explicit_verdict:
+                            if explicit_verdict not in valid_verdicts:
+                                proof_status_override = "invalid_verdict"
+                            elif proof_verdict in valid_verdicts and explicit_verdict != proof_verdict:
+                                proof_status_override = "verdict_conflict"
+                            elif proof_verdict not in valid_verdicts:
+                                proof_status_override = "invalid_verdict"
+                            else:
+                                verdict = proof_verdict
+                        else:
+                            verdict = proof_verdict
+                            if verdict not in valid_verdicts:
+                                proof_status_override = "invalid_verdict"
+
+            if proof_status_override is None and explicit_verdict and explicit_verdict not in valid_verdicts:
+                proof_status_override = "invalid_verdict"
+
+            if proof_status_override is None and in_answer and excerpt is not None:
+                if not _excerpt_in_answer(excerpt, answer_text):
+                    proof_status_override = "stale_excerpt"
         else:
+            is_heuristic = True
             point_tokens = [
                 tok
                 for tok in re.findall(r"\b[a-z0-9]+\b", point.lower())
@@ -263,9 +335,60 @@ def _evaluate_expected_points(row: dict[str, Any]) -> Optional[list[dict[str, An
                 "status": status,
                 "excerpt": excerpt,
                 "claim": claim_text,
+                "heuristic": is_heuristic,
             }
         )
     return results
+
+
+_BUCKET_KEYS = ("bucket", "slice", "arm", "dataset", "subset", "category")
+
+
+def _format_recovered_breakdown(results: list[dict[str, Any]]) -> str:
+    """Summarize recovered-proof counts by faithfulness pass/fail and optional slice key (BF-022)."""
+    passed = 0
+    failed = 0
+    unscored = 0
+    recovered_flags = [_extract_recovered_proof_info(r) is not None for r in results]
+    for row, is_rec in zip(results, recovered_flags):
+        if not is_rec:
+            continue
+        scores = row.get("scores")
+        val = (
+            scores.get("faithfulness", scores.get("rag.faithfulness"))
+            if isinstance(scores, dict)
+            else None
+        )
+        if isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(float(val)):
+            if float(val) >= PASS_THRESHOLD:
+                passed += 1
+            else:
+                failed += 1
+        else:
+            unscored += 1
+
+    parts = [f"pass: {passed}, fail: {failed}" + (f", unscored: {unscored}" if unscored else "")]
+
+    bucket_key: Optional[str] = None
+    for key in _BUCKET_KEYS:
+        if any(isinstance(r.get("metadata"), dict) and key in r["metadata"] for r in results):
+            bucket_key = key
+            break
+
+    if bucket_key is not None:
+        totals: dict[str, int] = {}
+        recs: dict[str, int] = {}
+        for row, is_rec in zip(results, recovered_flags):
+            meta = row.get("metadata")
+            raw_label = meta.get(bucket_key) if isinstance(meta, dict) else None
+            label = str(raw_label).strip() if raw_label is not None and str(raw_label).strip() else "(unlabeled)"
+            totals[label] = totals.get(label, 0) + 1
+            if is_rec:
+                recs[label] = recs.get(label, 0) + 1
+        per_bucket = ", ".join(f"{k}={recs.get(k, 0)}/{totals[k]}" for k in sorted(totals))
+        parts.append(f"by {bucket_key}: {per_bucket}")
+
+    return "; ".join(parts)
 
 
 def _row_has_perfect_faithfulness_with_gap(row: dict[str, Any], ep_rows: Optional[list[dict[str, Any]]]) -> bool:
@@ -320,6 +443,53 @@ def _format_judge_usage(run_info: Optional[dict[str, Any]]) -> Optional[str]:
     return text
 
 
+def _format_judge_latency(run_info: Optional[dict[str, Any]]) -> Optional[str]:
+    """Format aggregate per-stage live judge wall-clock latency."""
+    if not run_info:
+        return None
+    lat = run_info.get("judge_latency")
+    if not isinstance(lat, dict) or int(lat.get("calls", 0)) <= 0:
+        return None
+    text = (
+        f"total {float(lat['total_ms']):.1f}ms across {int(lat['docs'])} doc(s) / "
+        f"{int(lat['calls'])} call(s) "
+        f"(mean {float(lat['mean_ms']):.1f}ms, p50 {float(lat['p50_ms']):.1f}ms, "
+        f"p95 {float(lat['p95_ms']):.1f}ms)"
+    )
+    stages = lat.get("stages")
+    if isinstance(stages, dict) and stages:
+        parts = [
+            f"{name}: mean {float(info['mean_ms']):.1f}ms / p95 {float(info['p95_ms']):.1f}ms "
+            f"({int(info['calls'])} call(s))"
+            for name, info in sorted(stages.items())
+            if isinstance(info, dict) and int(info.get("calls", 0)) > 0
+        ]
+        if parts:
+            text += " — " + ", ".join(parts)
+    return text
+
+
+def _format_row_judge_latency(row: dict[str, Any]) -> Optional[str]:
+    """Format per-document judge latency broken down by stage."""
+    meta = row.get("metadata")
+    if not isinstance(meta, dict):
+        return None
+    lat = meta.get("judge_latency")
+    if not isinstance(lat, dict) or int(lat.get("calls", 0)) <= 0:
+        return None
+    text = f"{float(lat['total_ms']):.1f}ms total ({int(lat['calls'])} call(s))"
+    stages = lat.get("stages")
+    if isinstance(stages, dict) and stages:
+        parts = [
+            f"{name}: {float(info['total_ms']):.1f}ms"
+            for name, info in sorted(stages.items())
+            if isinstance(info, dict) and int(info.get("calls", 0)) > 0
+        ]
+        if parts:
+            text += " — " + ", ".join(parts)
+    return text
+
+
 class JSONReporter(BaseReporter):
     def render(
         self,
@@ -352,6 +522,7 @@ th {{ background: #161b26; position: sticky; top: 0; }}
 <h1>kalibrag report</h1>
 <div class="count">{n} examples · {n_metrics} metric(s)</div>
 <div class="count">{judge_usage_html}</div>
+<div class="count">{judge_latency_html}</div>
 <div class="summary">{summary_html}</div>
 <table>
 <tr><th>Input</th><th>Output</th>{metric_headers}</tr>
@@ -443,6 +614,10 @@ class HTMLReporter(BaseReporter):
         judge_usage_html = (
             f"Live judge usage (uncached): {escape(judge_usage)}" if judge_usage else ""
         )
+        judge_latency = _format_judge_latency(run_info)
+        judge_latency_html = (
+            f"Live judge latency (uncached): {escape(judge_latency)}" if judge_latency else ""
+        )
         html = _HTML_TEMPLATE.format(
             n=len(results),
             n_metrics=len(metric_names),
@@ -450,6 +625,7 @@ class HTMLReporter(BaseReporter):
             metric_headers=metric_headers,
             rows_html="\n".join(rows_html_parts),
             judge_usage_html=judge_usage_html,
+            judge_latency_html=judge_latency_html,
         )
         if error_count or recovered_count:
             extra_parts: list[str] = []
@@ -517,10 +693,13 @@ class MarkdownReporter(BaseReporter):
         lines.append(f"- **Judge backend:** `{judge_backend}` (model: `{judge_model}`)")
         error_count = sum(1 for r in results if r.get("error"))
         if error_count:
-            lines.append(f"- **Errors:** {error_count} / {n}")
+            error_gate = run_info.get("error_gate_failure")
+            suffix = f" — ❌ Gate failed: {error_gate}" if error_gate else ""
+            lines.append(f"- **Errors:** {error_count} / {n}{suffix}")
         recovered_count = sum(1 for r in results if _extract_recovered_proof_info(r) is not None)
         if recovered_count:
-            lines.append(f"- **Recovered proofs (truncated JSON):** {recovered_count} / {n}")
+            breakdown = _format_recovered_breakdown(results)
+            lines.append(f"- **Recovered proofs (truncated JSON):** {recovered_count} / {n} ({breakdown})")
         ep_by_row = [_evaluate_expected_points(r) for r in results]
         ep_gap_count = sum(
             1 for r, ep in zip(results, ep_by_row) if _row_has_perfect_faithfulness_with_gap(r, ep)
@@ -537,6 +716,22 @@ class MarkdownReporter(BaseReporter):
         judge_usage = _format_judge_usage(run_info)
         if judge_usage:
             lines.append(f"- **Live judge usage (uncached):** {judge_usage}")
+        judge_latency = _format_judge_latency(run_info)
+        if judge_latency:
+            lines.append(f"- **Live judge latency (uncached):** {judge_latency}")
+        stale_total = 0
+        direct_total = 0
+        for r in results:
+            diag = (r.get("metadata") or {}).get("rag_diagnostics") if isinstance(r.get("metadata"), dict) else None
+            cb = diag.get("contradiction_breakdown") if isinstance(diag, dict) else None
+            if isinstance(cb, dict):
+                stale_total += int(cb.get("stale_context_conflict", 0))
+                direct_total += int(cb.get("direct_fabrication_or_conflict", 0))
+        if stale_total > 0:
+            lines.append(
+                f"- **Temporal contradiction breakdown:** {stale_total} stale-context conflict(s), "
+                f"{direct_total} direct fabrication/conflict(s)"
+            )
         lines.append("")
 
         if judge_backend == "dummy":
@@ -675,6 +870,21 @@ class MarkdownReporter(BaseReporter):
                 lines.append(_fence(r["error"]))
                 lines.append("")
 
+            row_judge_latency = _format_row_judge_latency(r)
+            if row_judge_latency:
+                lines.append(f"**Judge latency:** {row_judge_latency}")
+                lines.append("")
+
+            row_diag = (r.get("metadata") or {}).get("rag_diagnostics") if isinstance(r.get("metadata"), dict) else None
+            row_cb = row_diag.get("contradiction_breakdown") if isinstance(row_diag, dict) else None
+            if isinstance(row_cb, dict) and int(row_cb.get("stale_context_conflict", 0)) > 0:
+                lines.append(
+                    f"> 🕒 **Temporal conflict breakdown:** "
+                    f"{int(row_cb['stale_context_conflict'])} stale-context conflict(s), "
+                    f"{int(row_cb.get('direct_fabrication_or_conflict', 0))} direct fabrication/conflict(s)"
+                )
+                lines.append("")
+
             recovered_claims = _extract_recovered_proof_info(r)
             if recovered_claims is not None:
                 lines.append(
@@ -697,6 +907,13 @@ class MarkdownReporter(BaseReporter):
                         f"| {_clean_md_cell(item['claim'])} |"
                     )
                 lines.append("")
+                if any(item.get("heuristic") for item in ep_rows):
+                    lines.append(
+                        "> ⚠️ **Heuristic matching:** Labels-only `expected_points` uses token matching "
+                        "and can misclassify short IDs or paraphrases; supply `metadata.expected_point_checks` "
+                        "for reliable per-point coverage."
+                    )
+                    lines.append("")
 
             if metric_names:
                 lines.append("**Scores:**")
@@ -767,7 +984,9 @@ def build_run_info(config: "EvalConfig", result: "EvalResult") -> dict[str, Any]
         "cache_stats": result.cache_stats,
         "error_count": result.error_count,
         "error_rate": result.error_rate,
+        "error_gate_failure": result.error_gate_failure(),
         "judge_usage": result.judge_usage,
+        "judge_latency": getattr(result, "judge_latency", None),
     }
     if config.effective_models:
         run_info["ensemble_models"] = config.effective_models

@@ -1,7 +1,7 @@
 """Command-line interface for running, asserting, diffing, and managing KalibRAG evaluations.
 
 Purpose:
-    Implements ``kalibrag run``, ``assert``, ``compare``, ``runs``, ``diff``, and ``cache`` subcommands.
+    Implements ``kalibrag run``, ``assert``, ``compare``, ``runs``, ``diff``, ``cache``, and ``demo`` subcommands.
 Inputs / Outputs:
     Reads YAML configs, overrides, and CLI flags; writes reports/runs and exits with status codes.
 Architecture Fit:
@@ -21,7 +21,12 @@ from kalibrag.core.cache import FileCache
 from kalibrag.core.config import EvalConfig
 from kalibrag.core.dataset import load_dataset
 from kalibrag.core.registry import registry
-from kalibrag.core.regression import _HIGHER_IS_WORSE_RELATIVE, _bare_metric, detect_regressions
+from kalibrag.core.regression import (
+    _HIGHER_IS_WORSE_RELATIVE,
+    _bare_metric,
+    classify_regressions,
+    summarize_metric_significance,
+)
 from kalibrag.core.report import _format_metric_value, build_run_info, render_report
 from kalibrag.core.run_store import RunStore
 from kalibrag.core.runner import EvalResult, Runner, validate_metrics_for_tracks
@@ -59,12 +64,12 @@ def _run_from_config(config_path: str, args: argparse.Namespace | None = None) -
         if args is not None:
             if getattr(args, "save_run", False) and getattr(args, "no_save_run", False):
                 raise ConfigError("Cannot pass both --save-run and --no-save-run.")
-            if getattr(args, "save_run", False) and getattr(args, "isolated", False):
-                raise ConfigError("Cannot pass both --save-run and --isolated.")
+            if getattr(args, "save_run", False) and (getattr(args, "isolated", False) or config.isolated):
+                raise ConfigError("Cannot pass --save-run when isolation is enabled.")
             if getattr(args, "run_id", None) and (
-                getattr(args, "no_save_run", False) or getattr(args, "isolated", False)
+                getattr(args, "no_save_run", False) or getattr(args, "isolated", False) or config.isolated
             ):
-                raise ConfigError("Cannot combine --run-id with --no-save-run or --isolated.")
+                raise ConfigError("Cannot combine --run-id with --no-save-run or isolated mode.")
             if getattr(args, "isolated", False):
                 config.isolated = True
                 config.cache = False
@@ -77,6 +82,8 @@ def _run_from_config(config_path: str, args: argparse.Namespace | None = None) -
                 config.save_run = False
             if getattr(args, "concurrency", None) is not None:
                 config.max_concurrency = args.concurrency
+            if getattr(args, "repeats", None) is not None:
+                config.repeats = int(args.repeats)
             if getattr(args, "faithfulness_mode", None):
                 config.faithfulness_mode = args.faithfulness_mode
             if getattr(args, "hallucination_penalty", None) is not None:
@@ -104,11 +111,25 @@ def _run_from_config(config_path: str, args: argparse.Namespace | None = None) -
 _build_run_info = build_run_info
 
 
-def _compare_rows(rows_a: list[dict], rows_b: list[dict], threshold: float) -> None:
+def _compare_rows(
+    rows_a: list[dict],
+    rows_b: list[dict],
+    threshold: float,
+    *,
+    noise_tolerance: float | None = None,
+    bootstrap: bool = False,
+) -> None:
     try:
-        findings = detect_regressions(rows_a, rows_b, threshold=threshold)
+        classified = classify_regressions(
+            rows_a,
+            rows_b,
+            threshold=threshold,
+            noise_tolerance=noise_tolerance,
+        )
     except ValueError as exc:
         raise ConfigError(str(exc)) from exc
+    findings = classified["regressions"]
+    suppressed = classified["within_noise"]
     a, b = ({row.get("id") or row["input"]: row for row in rows} for rows in (rows_a, rows_b))
     common = a.keys() & b.keys()
     missing = sum(len(a[key]["scores"].keys() - b[key]["scores"].keys()) for key in common)
@@ -116,6 +137,23 @@ def _compare_rows(rows_a: list[dict], rows_b: list[dict], threshold: float) -> N
           f"candidate only: {len(b)-len(common)}, missing metric values: {missing}")
     if common:
         _print_regressions(findings, threshold)
+        if suppressed:
+            print(f"\n{len(suppressed)} delta(s) suppressed as within_noise.")
+        if bootstrap:
+            sig = summarize_metric_significance(
+                rows_a, rows_b, noise_tolerance=noise_tolerance
+            )
+            if sig:
+                print("\nPaired bootstrap significance (B - A, 95% CI):")
+                for metric, info in sig.items():
+                    if info["ci_low"] is None or info["ci_high"] is None:
+                        print(f"  [{metric}] delta={info['delta']} (insufficient data)")
+                    else:
+                        print(
+                            f"  [{metric}] delta={info['delta']:+.4f} "
+                            f"[{info['ci_low']:+.4f}, {info['ci_high']:+.4f}] "
+                            f"p={info['p_value']:.4f} ({info['status']})"
+                        )
     else:
         print("No matching examples. Check IDs before interpreting this comparison.")
 
@@ -172,6 +210,20 @@ def cmd_run(args: argparse.Namespace) -> int:
         if usage.get("cost_usd") is not None:
             incomplete = f"; {usage['unpriced_calls']} unpriced call(s)" if usage["unpriced_calls"] else ""
             print(f"Judge cost (estimated): ${usage['cost_usd']:.6f}{incomplete}")
+    lat = getattr(result, "judge_latency", None)
+    if lat:
+        print(
+            f"Judge latency (live, uncached): total {lat['total_ms']:.1f}ms across "
+            f"{lat['docs']} doc(s) / {lat['calls']} call(s) "
+            f"(mean {lat['mean_ms']:.1f}ms, p50 {lat['p50_ms']:.1f}ms, p95 {lat['p95_ms']:.1f}ms)"
+        )
+        stages = lat.get("stages") or {}
+        if stages:
+            stage_str = ", ".join(
+                f"{name}: mean {info['mean_ms']:.1f}ms / p95 {info['p95_ms']:.1f}ms"
+                for name, info in sorted(stages.items())
+            )
+            print(f"  Judge stage latency: {stage_str}")
     if result.cache_stats:
         h, m = result.cache_stats["hits"], result.cache_stats["misses"]
         print(f"Cache: {h} hit{'s' if h != 1 else ''}, {m} miss{'es' if m != 1 else ''}")
@@ -202,6 +254,27 @@ def cmd_assert(args: argparse.Namespace) -> int:
     return 0
 
 
+def _isolate_config_dir(cfg_path: str) -> str:
+    """Prepend `cfg_path`'s directory to `sys.path` and evict colliding cached modules."""
+    cfg_dir = os.path.dirname(os.path.abspath(cfg_path))
+    for mod_name, mod_obj in list(sys.modules.items()):
+        mod_file = getattr(mod_obj, "__file__", None)
+        if not mod_file:
+            continue
+        mod_dir = os.path.dirname(os.path.abspath(mod_file))
+        if mod_dir == cfg_dir:
+            continue
+        rel = mod_name.replace(".", os.sep)
+        if os.path.isfile(os.path.join(cfg_dir, f"{rel}.py")) or os.path.isfile(
+            os.path.join(cfg_dir, rel, "__init__.py")
+        ):
+            sys.modules.pop(mod_name, None)
+    if cfg_dir in sys.path:
+        sys.path.remove(cfg_dir)
+    sys.path.insert(0, cfg_dir)
+    return cfg_dir
+
+
 def _format_comparison_row(
     metric: str, agg_a: dict[str, float], agg_b: dict[str, float]
 ) -> str:
@@ -218,6 +291,8 @@ def cmd_compare(args: argparse.Namespace) -> int:
     if dataset_path and not args.config_a and not args.config_b:
         if getattr(args, "cache", False) and getattr(args, "no_cache", False):
             raise ConfigError("Cannot specify both --cache and --no-cache.")
+        if getattr(args, "cache", False) and getattr(args, "isolated", False):
+            raise ConfigError("Cannot specify both --cache and --isolated.")
         try:
             examples = load_dataset(dataset_path)
         except Exception as exc:
@@ -258,7 +333,16 @@ def cmd_compare(args: argparse.Namespace) -> int:
             "or --dataset for cross-framework comparison."
         )
 
+    dir_a = _isolate_config_dir(args.config_a)
     _, result_a = _run_from_config(args.config_a, args)
+    # Isolate local dotted-path modules (e.g. both configs defining my_adapter.py) between runs.
+    dir_b = os.path.dirname(os.path.abspath(args.config_b))
+    if dir_a != dir_b:
+        for mod_name, mod_obj in list(sys.modules.items()):
+            mod_file = getattr(mod_obj, "__file__", None)
+            if mod_file and os.path.dirname(os.path.abspath(mod_file)) == dir_a:
+                sys.modules.pop(mod_name, None)
+        _isolate_config_dir(args.config_b)
     _, result_b = _run_from_config(args.config_b, args)
     agg_a, agg_b = result_a.aggregate(), result_b.aggregate()
 
@@ -267,7 +351,21 @@ def cmd_compare(args: argparse.Namespace) -> int:
     for m in metrics:
         print(_format_comparison_row(m, agg_a, agg_b))
 
-    _compare_rows(result_a.per_example, result_b.per_example, args.regression_threshold)
+    _compare_rows(
+        result_a.per_example,
+        result_b.per_example,
+        args.regression_threshold,
+        noise_tolerance=getattr(args, "noise_tolerance", None),
+        bootstrap=bool(getattr(args, "bootstrap", False)),
+    )
+    err_a = result_a.error_gate_failure()
+    err_b = result_b.error_gate_failure()
+    if err_a or err_b:
+        if err_a:
+            print(f"Config A error gate failed: {err_a}")
+        if err_b:
+            print(f"Config B error gate failed: {err_b}")
+        return 3
     return 0
 
 
@@ -286,7 +384,13 @@ def cmd_diff(args: argparse.Namespace) -> int:
     for m in metrics:
         print(_format_comparison_row(m, agg_a, agg_b))
 
-    _compare_rows(run_a["per_example"], run_b["per_example"], args.regression_threshold)
+    _compare_rows(
+        run_a["per_example"],
+        run_b["per_example"],
+        args.regression_threshold,
+        noise_tolerance=getattr(args, "noise_tolerance", None),
+        bootstrap=bool(getattr(args, "bootstrap", False)),
+    )
     return 0
 
 
@@ -295,12 +399,22 @@ def cmd_validate(args: argparse.Namespace) -> int:
     config = _load_validated_config(args.config)
     try:
         examples = load_dataset(config.dataset)
-        registry.resolve_adapter(config.adapter)
+        adapter_cls = registry.resolve_adapter(config.adapter)
+        if config.adapter_config:
+            adapter_cls(**config.adapter_config)
+        elif config.adapter in ("callable", "http"):
+            adapter_cls()
         tracks = config.track if isinstance(config.track, list) else [config.track]
         resolved_classes = [
             (track_name, registry.resolve_evaluator(track_name))
             for track_name in tracks
         ]
+        if len(tracks) > 1 and isinstance(config.evaluator_config, dict) and config.evaluator_config:
+            unknown_ev_tracks = sorted(set(config.evaluator_config.keys()) - set(tracks))
+            if unknown_ev_tracks:
+                raise ConfigError(
+                    f"evaluator_config has unknown track key(s) {unknown_ev_tracks} for multi-track run {tracks}."
+                )
         validate_metrics_for_tracks(config.metrics, resolved_classes)
         registry.resolve_judge_backend(config.effective_backend)
         registry.resolve_reporter(config.reporter)
@@ -347,6 +461,7 @@ def cmd_runs_show(args: argparse.Namespace) -> int:
         return 0
 
     print(f"Run ID    : {data.get('run_id', args.run_id)}")
+    print(f"Schema    : {data.get('schema_version', '0.x-legacy')}")
     print(f"Created   : {data.get('created_at', 'unknown')}")
     print(f"Track     : {data.get('track', 'unknown')}")
     print(f"Dataset   : {data.get('dataset', 'unknown')}")
@@ -377,10 +492,80 @@ def cmd_cache_clear(args: argparse.Namespace) -> int:
     return 0
 
 
+def _claim_verdict_summary(row: dict) -> str:
+    """Format compact supported/ungrounded/contradicted claim counts for one demo row."""
+    metadata = row.get("metadata")
+    if not isinstance(metadata, dict):
+        return ""
+    proof = metadata.get("faithfulness_proof")
+    if not isinstance(proof, dict):
+        return ""
+    claims = proof.get("claims")
+    if not isinstance(claims, list) or not claims:
+        return ""
+    counts: dict[str, int] = {"SUPPORTED": 0, "UNGROUNDED": 0, "CONTRADICTED": 0}
+    for claim in claims:
+        if isinstance(claim, dict):
+            verdict = str(claim.get("verdict") or "").upper()
+            if verdict in counts:
+                counts[verdict] += 1
+    parts = [f"{label.lower()}={n}" for label, n in counts.items() if n > 0]
+    return ", ".join(parts)
+
+
+def cmd_demo(args: argparse.Namespace) -> int:
+    """Run the packaged zero-key 5-row offline RAG demo."""
+    from kalibrag.demo import run_demo
+
+    try:
+        _, result, report_path = run_demo(
+            target_dir=args.dir,
+            keep=args.keep,
+            overwrite=args.overwrite,
+        )
+    except FileExistsError as exc:
+        raise ConfigError(str(exc)) from exc
+    except Exception as exc:
+        raise ExecutionError(str(exc)) from exc
+
+    print(
+        "KalibRAG Offline Demo "
+        "(5 examples: 3 faithful, 1 contradicted, 1 honest abstention; zero API keys)"
+    )
+    print("Aggregate scores:")
+    for metric, score in result.aggregate().items():
+        print(f"  {metric}: {_format_metric_value(metric, score)}")
+
+    print("Per-example summary:")
+    for idx, row in enumerate(result.per_example, start=1):
+        scores = row.get("scores") or {}
+        faith = scores.get("faithfulness")
+        faith_str = _format_metric_value("faithfulness", faith) if faith is not None else "n/a"
+        verdicts = _claim_verdict_summary(row)
+        suffix = f" ({verdicts})" if verdicts else ""
+        question = str(row.get("input") or "")[:64]
+        print(f"  {idx}. faithfulness={faith_str}{suffix} — {question}")
+
+    if report_path is not None:
+        print(f"Demo files written to {report_path.parent} (report: {report_path})")
+    else:
+        print(
+            "Tip: pass --dir ./kalibrag-demo (or --keep) to save "
+            "config.yaml, dataset.jsonl, and report.md."
+        )
+
+    error_failure = result.error_gate_failure()
+    if error_failure is not None:
+        print(f"Example-error gate failed: {error_failure}", file=sys.stderr)
+        return 3
+    return 0
+
+
 def _add_run_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--isolated", action="store_true", dest="isolated", help="Run in complete isolation: disables both caching and run persistence")
     parser.add_argument("--no-cache", action="store_true", dest="no_cache", help="Disable judge-call caching for this run")
     parser.add_argument("--concurrency", type=int, default=None, help="Override max_concurrency from config")
+    parser.add_argument("--repeats", type=int, default=None, help="Number of uncached repeat trials per example for variance estimation")
     parser.add_argument("--async", action="store_true", dest="use_async", help="Use native asyncio execution engine (Runner.arun)")
     parser.add_argument("--faithfulness-mode", choices=["strict", "proportional", "penalized"], default=None, dest="faithfulness_mode", help="Override faithfulness scoring/decision mode")
     parser.add_argument("--hallucination-penalty", type=float, default=None, dest="hallucination_penalty", help="Override hallucination penalty alpha in [0.0, 1.0] for penalized mode")
@@ -429,6 +614,8 @@ def main() -> None:
     p_compare.add_argument("--config-a", required=False, default=None, dest="config_a")
     p_compare.add_argument("--config-b", required=False, default=None, dest="config_b")
     p_compare.add_argument("--regression-threshold", type=float, default=0.1, dest="regression_threshold")
+    p_compare.add_argument("--noise-tolerance", type=float, default=None, dest="noise_tolerance", help="Suppress unit-metric deltas within this noise band as within_noise")
+    p_compare.add_argument("--bootstrap", action="store_true", help="Print paired bootstrap 95%% CI and p-values (B - A)")
     p_compare.add_argument("--dataset", default=None, help="JSONL dataset path for cross-framework comparison")
     p_compare.add_argument("--frameworks", default=None, help="Comma-separated frameworks (e.g. kalibrag,zero_shot,deepeval,ragas)")
     p_compare.add_argument("--judge-model", default="gpt-4o-mini", dest="judge_model")
@@ -443,6 +630,8 @@ def main() -> None:
     p_diff.add_argument("run_b", help="Run ID to compare against the baseline (B)")
     p_diff.add_argument("--runs-dir", default=".kalibrag/runs", dest="runs_dir")
     p_diff.add_argument("--regression-threshold", type=float, default=0.1, dest="regression_threshold")
+    p_diff.add_argument("--noise-tolerance", type=float, default=None, dest="noise_tolerance", help="Suppress unit-metric deltas within this noise band as within_noise")
+    p_diff.add_argument("--bootstrap", action="store_true", help="Print paired bootstrap 95%% CI and p-values (B - A)")
     p_diff.set_defaults(func=cmd_diff)
 
     p_runs = sub.add_parser("runs", help="Manage saved runs")
@@ -465,6 +654,27 @@ def main() -> None:
     p_cache_clear = cache_sub.add_parser("clear", help="Delete all cached judge scores")
     p_cache_clear.add_argument("--cache-dir", default=".kalibrag/cache", dest="cache_dir")
     p_cache_clear.set_defaults(func=cmd_cache_clear)
+
+    p_demo = sub.add_parser(
+        "demo",
+        help="Run the packaged 5-row zero-key offline RAG demo without cloning the repo",
+    )
+    p_demo.add_argument(
+        "--dir",
+        default=None,
+        help="Write config.yaml, dataset.jsonl, and report.md into this directory",
+    )
+    p_demo.add_argument(
+        "--keep",
+        action="store_true",
+        help="Persist demo files in ./kalibrag-demo when --dir is omitted",
+    )
+    p_demo.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="Replace existing config.yaml or dataset.jsonl in the target directory",
+    )
+    p_demo.set_defaults(func=cmd_demo)
 
     args = parser.parse_args()
     try:

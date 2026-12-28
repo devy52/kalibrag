@@ -79,6 +79,8 @@ class EvaluationResult:
         self.error_rate: float = float(getattr(raw_result, "error_rate", 0.0))
         self.cache_stats = raw_result.cache_stats
         self.judge_usage: Optional[Dict[str, Any]] = getattr(raw_result, "judge_usage", None)
+        self.judge_latency: Optional[Dict[str, Any]] = getattr(raw_result, "judge_latency", None)
+        self.repeat_summary: Optional[Dict[str, Any]] = getattr(raw_result, "repeat_summary", None)
         self.ensemble_agreement: Optional[Dict[str, Any]] = getattr(
             raw_result, "ensemble_agreement", None
         )
@@ -103,6 +105,10 @@ class EvaluationResult:
             payload["run_id"] = self.run_id
         if self.judge_usage is not None:
             payload["judge_usage"] = self.judge_usage
+        if self.judge_latency is not None:
+            payload["judge_latency"] = self.judge_latency
+        if self.repeat_summary is not None:
+            payload["repeat_summary"] = self.repeat_summary
         if self.ensemble_agreement is not None:
             payload["ensemble_agreement"] = self.ensemble_agreement
         return payload
@@ -176,6 +182,7 @@ def _build_eval_config(
     save_run: bool = False,
     runs_dir: str = ".kalibrag/runs",
     thresholds: Optional[List[Any]] = None,
+    repeats: int = 1,
 ) -> EvalConfig:
     return EvalConfig(
         track=track,
@@ -192,6 +199,7 @@ def _build_eval_config(
         save_run=save_run,
         runs_dir=runs_dir,
         max_concurrency=concurrency,
+        repeats=repeats,
         faithfulness_mode=faithfulness_mode,
         hallucination_penalty=hallucination_penalty,
         requests_per_minute=requests_per_minute,
@@ -231,6 +239,7 @@ def evaluate(
     run_id: Optional[str] = None,
     runs_dir: str = ".kalibrag/runs",
     thresholds: Optional[List[Any]] = None,
+    repeats: int = 1,
 ) -> EvaluationResult:
     """Evaluates a dataset synchronously across one or more tracks with zero friction."""
     examples = to_eval_examples(data)
@@ -259,10 +268,12 @@ def evaluate(
         save_run=save_run,
         runs_dir=runs_dir,
         thresholds=thresholds,
+        repeats=repeats,
     )
     runner = Runner(config)
     result = runner.run()
-    saved_run_id = RunStore(config.runs_dir).save(result, run_id=run_id) if save_run else None
+    effective_save_run = save_run or (run_id is not None)
+    saved_run_id = RunStore(config.runs_dir).save(result, run_id=run_id) if effective_save_run else None
     return EvaluationResult(result, examples, run_id=saved_run_id)
 
 
@@ -292,6 +303,7 @@ async def aevaluate(
     run_id: Optional[str] = None,
     runs_dir: str = ".kalibrag/runs",
     thresholds: Optional[List[Any]] = None,
+    repeats: int = 1,
 ) -> EvaluationResult:
     """Evaluates a dataset asynchronously via `Runner.arun()` with bounded concurrency and rate limiting."""
     examples = to_eval_examples(data)
@@ -320,10 +332,12 @@ async def aevaluate(
         save_run=save_run,
         runs_dir=runs_dir,
         thresholds=thresholds,
+        repeats=repeats,
     )
     runner = Runner(config)
     result = await runner.arun()
-    saved_run_id = RunStore(config.runs_dir).save(result, run_id=run_id) if save_run else None
+    effective_save_run = save_run or (run_id is not None)
+    saved_run_id = RunStore(config.runs_dir).save(result, run_id=run_id) if effective_save_run else None
     return EvaluationResult(result, examples, run_id=saved_run_id)
 
 
@@ -681,7 +695,7 @@ def compare(
     max_tokens: Optional[int] = None,
 ) -> ComparisonResult:
     """Evaluates and compares the given dataset live across multiple frameworks."""
-    from kalibrag.evaluators.rag import build_normalized_context
+    from kalibrag.evaluators.rag import prepare_shared_eval_inputs
     from kalibrag.judges.litellm_judge import VALID_FAITHFULNESS_MODES
 
     if faithfulness_mode not in VALID_FAITHFULNESS_MODES:
@@ -819,7 +833,7 @@ def compare(
                     harnesses["ragas"] = {
                         "api_key": resolved_api_key,
                         "api_base": resolved_api_base,
-                        "judge_model": judge_model,
+                        "judge_model": judge_model.removeprefix("openai/"),
                     }
                 except Exception as e:
                     logger.warning("Ragas could not be initialized: %s", e)
@@ -844,7 +858,7 @@ def compare(
                         prev_openai_base_url = os.environ.get("OPENAI_BASE_URL")
                         os.environ["OPENAI_BASE_URL"] = resolved_api_base
                     tru_cls: Any = OpenAI
-                    tru_kwargs: Dict[str, Any] = {"model_engine": judge_model}
+                    tru_kwargs: Dict[str, Any] = {"model_engine": judge_model.removeprefix("openai/")}
                     if resolved_api_key is not None:
                         tru_kwargs["api_key"] = resolved_api_key
                     if resolved_api_base is not None:
@@ -889,7 +903,9 @@ def compare(
             ref = ex.reference or ""
             lbl = ex.metadata.get("ground_truth_label")
             meta_copy = dict(ex.metadata) if isinstance(ex.metadata, dict) else {}
-            shared_ctx = build_normalized_context(ctx, meta_copy, graph_evidence="none")
+            shared_ctx, guarded_meta = prepare_shared_eval_inputs(
+                ctx, meta_copy, graph_evidence="none"
+            )
 
             rec: Dict[str, Any] = {
                 "id": ex.id,
@@ -906,8 +922,7 @@ def compare(
             if "kalibrag" in harnesses:
                 t0 = time.time()
                 try:
-                    rag_meta = dict(meta_copy)
-                    rag_meta.setdefault("include_graph_facts_in_prompt", False)
+                    rag_meta = dict(guarded_meta)
                     scores = harnesses["kalibrag"].evaluate(
                         example_input=q,
                         output=out,

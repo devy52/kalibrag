@@ -67,14 +67,19 @@ class PythonCallableAdapter(BaseAdapter):
         if pass_metadata is None:
             try:
                 sig = inspect.signature(self.fn)
-                params = [
+                pos_params = [
                     p
                     for p in sig.parameters.values()
                     if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
-                    or p.kind == inspect.Parameter.VAR_POSITIONAL
                 ]
-                has_varargs = any(p.kind == inspect.Parameter.VAR_POSITIONAL for p in sig.parameters.values())
-                self.pass_metadata = has_varargs or len(params) >= 2
+                if len(pos_params) >= 2:
+                    second = pos_params[1]
+                    self.pass_metadata = (
+                        second.default is inspect.Parameter.empty
+                        or second.name.lower() in {"metadata", "meta", "example_metadata"}
+                    )
+                else:
+                    self.pass_metadata = False
             except (ValueError, TypeError):
                 self.pass_metadata = False
         else:
@@ -115,6 +120,18 @@ class PythonCallableAdapter(BaseAdapter):
             for k, v in raw.items():
                 if k not in excluded:
                     meta[k] = v
+            if any(context_meta):
+                meta["context_metadata"] = context_meta
+            return AdapterResponse(output=out, context=ctx, latency_ms=latency_ms, metadata=meta)
+        if isinstance(raw, tuple) and len(raw) in (2, 3):
+            out = "" if raw[0] is None else str(raw[0])
+            ctx, context_meta = normalize_context(raw[1])
+            meta: dict[str, Any] = {}
+            if len(raw) == 3:
+                if raw[2] is not None and not isinstance(raw[2], dict):
+                    return AdapterResponse(output=str(raw), context=None, latency_ms=latency_ms, metadata={})
+                if isinstance(raw[2], dict):
+                    meta = dict(raw[2])
             if any(context_meta):
                 meta["context_metadata"] = context_meta
             return AdapterResponse(output=out, context=ctx, latency_ms=latency_ms, metadata=meta)

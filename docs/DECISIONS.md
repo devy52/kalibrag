@@ -274,7 +274,7 @@
 - **Status** — Accepted for local testing. Final promotion is pending.
 - **Context** — The 0.3.9 artifacts predate the post-tag abstention fix and the audit changes. Reusing that version would make old and repaired installations indistinguishable.
 - **Decision** — Use 0.4.0rc1 for the candidate. Retain cache v3, explicit errors on incomplete locked verification, nonempty evaluation inputs, zero credit for labeled retrieval misses and stable IDs that exclude measurements. Keep RAGChecker out of the install profiles pending dependency compatibility. Validate threshold mappings before label formatting to match configuration errors.
-- **Consequences** — Follow the [upgrade checklist](../README.md#upgrading-from-039-to-the-local-040rc2-candidate) and rerun affected baselines. Package identity, test evidence and external sign-off remain separate checks. The prompt-development rerun supplies regression evidence only.
+- **Consequences** — Follow the [upgrade checklist](../README.md#upgrading-from-039-to-070) and rerun affected baselines. Package identity, test evidence and external sign-off remain separate checks. The prompt-development rerun supplies regression evidence only.
 
 ## ADR-015
 
@@ -295,6 +295,7 @@
 - **Scope** — The comparison handles lowercase may/might to will, may to must, and must/should in either direction. It ignores multiple locked claims and separate retrieved passages. It is deliberately narrow. Paraphrases, dropped conditions and deadlines require separate validation. Only changed prompts incur new cache misses.
 - **Release** — Preserve rc1 and build the follow-up locally as 0.4.0rc2. See [live checks](VALIDATION_PLAN.md#bf-006-modal-checks).
 
+<a id="adr-017"></a>
 ## ADR-017: Keep `single_pass` Prompt `2.4.0` Default for `v0.4.0`; Recommend `decoupled` for Local 4B & Accuracy-Sensitive Runs
 
 - **Date:** 2026-12-21
@@ -318,6 +319,7 @@
   - Users running small local judges (e.g. 4B) must opt into `evaluator_config: {extraction_mode: decoupled}` and pay ~2× judge calls for higher verdict fidelity.
   - Known `single_pass` 4B misses remain visible as tracked `v0.4.1` work rather than hidden behind overfit prompt patches.
 
+<a id="adr-018"></a>
 ## ADR-018: Tighten `single_pass` Prompt `2.5.0` Verdict-Boundary Wording (General Rules Only)
 
 - **Date:** 2026-12-21
@@ -329,3 +331,183 @@
 - **Verification:** Disjoint unseen 8-pair (16-example) Fireworks `deepseek-v4p1-flash` holdout (`docs/v041-prompt250-unseen-results.json`, `temperature=0.0`, uncached): `single_pass` **`16/16`** (`8/8` swaps `CONTRADICTED`, `8/8` faithful `1.0`, `48` calls, `$0.0185`) and `decoupled` **`16/16`** (`8/8` swaps `CONTRADICTED`, `8/8` faithful `1.0`, `64` calls, `$0.0327`), with `_modal_review()` firing on only `3/8` swaps.
 - **Limits:** No local loopback LLM server was available on this host during `v0.4.1`, so local Qwen3 4B re-verification on prompt `2.5.0` remains explicitly pending. Keep `ADR-017` guidance (`decoupled` recommended for local 4B / accuracy-sensitive runs) until local 4B verifies `2.5.0`.
   - *Follow-up (2026-12-21, `089f33f`):* Local Qwen3 4B rerun completed ([`qwen-250-results.json`](qwen-250-results.json)): `decoupled` **`8/8`** checks / **`8/8`** exact intended verdicts; `single_pass` **`7/8`** checks / **`6/8`** exact intended verdicts (`condition` fixed to `CONTRADICTED`; `modal` shifted to `UNGROUNDED` at score `0.0`; `new_strengthening` still missed). Keep `ADR-017` guidance.
+
+## ADR-019: Opt-In Multi-Run Variance Measurement & Noise-Band Regression Filtering (`BF-007`)
+
+- **Date:** 2026-12-26
+- **Status:** `accepted`
+- **Context:** Evaluators using non-deterministic SUTs or `temperature > 0` judges can observe small score fluctuations across runs that trigger noisy regression alerts in `kalibrag diff` / `compare`. At `temperature=0.0`, beta testing confirmed `0` run-to-run variance, so forcing repeated runs by default would multiply judge token spend and latency unnecessarily.
+- **Options considered:**
+  1. **Always run `N=3` repeats per example:** Measures variance automatically, but triples cost and latency for every user including deterministic CI runs.
+  2. **Fixed `--noise-tolerance` band only:** Cheap and simple, but cannot reflect empirical per-example instability when variance differs across metrics or datasets.
+  3. **Opt-in `repeats: int = 1` + empirical pooled-std / explicit `noise_tolerance` + optional paired-bootstrap significance:** Preserves zero overhead at default `repeats=1`, measures real variance uncached when opted in, suppresses sub-noise unit deltas as `"within_noise"` while keeping error/NaN gates fail-closed, and reuses existing `paired_bootstrap_test()`.
+- **Trade-off matrix:**
+
+| Criterion | Option 1 (Always `N=3`) | Option 2 (Fixed Band Only) | Option 3 (Opt-in `repeats` + Band + Bootstrap) |
+| :--- | :--- | :--- | :--- |
+| Default cost & latency | 3× worse | Best (`1×`) | **Best (`1×` at default `repeats=1`)** |
+| Empirical noise awareness | Good | None | **Good (pooled sample `std` + optional bootstrap CI)** |
+| Fail-closed safety | Same | Risk if set too wide | **Strong (`example_error` & finite→`NaN` never suppressed)** |
+| Backwards compatibility | Breaks runtime budget | Additive | **Additive (`detect_regressions()` unchanged at defaults)** |
+
+- **Decision:** Adopt **Option 3**. Add `repeats: int = 1` (`EvalConfig`, `evaluate()`, `aevaluate()`, CLI `--repeats`) bypassing judge cache when `repeats > 1`, storing `repeat_stats` per row (`excluded` from auto-ID hashing) and `repeat_summary` on results/`RunStore`. Add `classify_regressions()` (returning `regressions` and `within_noise`) and `summarize_metric_significance()` (reusing `paired_bootstrap_test`) with `--noise-tolerance` and `--bootstrap` flags on `kalibrag diff` and `kalibrag compare`.
+- **Consequences:**
+  - Deterministic `repeats=1` evaluations incur zero extra calls or schema bloat.
+  - Teams running stochastic pipelines or `temperature > 0` judges can distinguish real regressions from `"within_noise"` fluctuations without masking new crashes or `NaN` scores.
+  - Existing `detect_regressions()` callers remain fully compatible.
+
+## ADR-020: Advisory Temporal Contradiction Breakdown (`BF-009`)
+
+- **Date:** 2026-12-26
+- **Status:** `accepted`
+- **Context:** In temporal / versioned-document RAG pipelines, a `CONTRADICTED` verdict can reflect either pure fabrication or a model quoting an older, superseded/expired chunk retrieved alongside a newer revision. Teams need to separate stale-context conflicts from direct fabrications without invalidating `PROOF_PROMPT_VERSION = "2.5.0"` caches, changing primary `CONTRADICTED` verdicts, or breaking existing `contradiction_rate` gates.
+- **Options considered:**
+  1. **Prompt-level verdict split (add `STALE_CONTRADICTED` verdict):** Adds prompt complexity, risks small-model verdict drift, and forces a `PROOF_PROMPT_VERSION` bump and cache invalidation.
+  2. **Post-hoc deterministic breakdown from `context_metadata` + optional `reference_date`:** Zero prompt edits, zero extra judge calls, preserves `CONTRADICTED` and `contradiction_rate`, and degrades cleanly to `direct_fabrication_or_conflict` when no temporal metadata is supplied.
+  3. **New top-level judge metric:** Doubles token cost for a diagnostic only relevant when temporal metadata exists.
+- **Trade-off matrix:**
+
+| Criterion | Option 1 (Prompt Split) | Option 2 (Post-hoc Metadata Diagnostic) | Option 3 (New Judge Metric) |
+| :--- | :--- | :--- | :--- |
+| Cache / prompt stability | Breaks (`PROOF_PROMPT_VERSION` bump) | **Preserved (`2.5.0` unchanged)** | Preserved |
+| Extra judge cost | Same | **Zero** | High (`+1` call/row) |
+| Small-model reliability | Risk of verdict confusion | **Deterministic (stdlib `datetime.date`)** | Moderate |
+| Backwards compatibility | Breaks verdict consumers | **100% additive (`rag_diagnostics`)** | Additive |
+
+- **Decision:** Adopt **Option 2**. Keep `PROOF_PROMPT_VERSION = "2.5.0"`, primary `CONTRADICTED` verdicts, and `contradiction_rate` unchanged. Add `classify_contradiction_claims()` in `kalibrag/evaluators/rag.py` driven by optional `context_metadata` keys (`is_superseded`, `superseded_by`, `status`, `valid_until`/`expires_at`/`effective_until`/`end_date`, `as_of`/`effective_date`/`valid_from`/`updated_at`/`published_at`/`date`) and optional `metadata["reference_date"]`/`query_date`/`as_of`. Populate `rag_diagnostics["contradiction_breakdown"]`, `stale_contradiction_rate`, and `direct_contradiction_rate`, and render a temporal breakdown summary/callout in `MarkdownReporter` only when stale conflicts occur.
+- **Consequences:**
+  - Pipelines without temporal metadata see zero behavior change and zero false positives.
+  - Pipelines carrying temporal chunk metadata get auditable separation between superseded-context retrieval failures and direct fabrications at zero judge cost.
+  - Heuristic lexical attribution (`answer_aligned_with_superseded_chunk`) is advisory diagnostic metadata, not a release gate.
+
+## ADR-021: Deterministic GraphRAG Entity-Bridging Hop Coverage (`BF-010`)
+
+- **Date:** 2026-12-26
+- **Status:** `accepted`
+- **Context:** In multi-hop GraphRAG evaluations, `multi_hop_path_coverage` reports an all-or-nothing whole-path fraction (`0.0` if any single edge is missing), while `RetrievalEvaluator` chunk recall and `entity_coverage` only measure lexical endpoint presence. Users need a separate deterministic metric measuring whether intermediate bridge entities are structurally connected on both sides inside the retrieved subgraph.
+- **Options considered:**
+  1. **Overload `multi_hop_path_coverage` to return partial credit:** Breaks existing whole-path semantics and tests (`test_metric_correctness.py`).
+  2. **Check lexical bridge-entity mentions in answer text:** Conflates surface mention with structural subgraph connectivity.
+  3. **Add dedicated deterministic `bridge_hop_coverage` metric:** Preserves `multi_hop_path_coverage`, requires zero LLM calls, checks both undirected edges `(e_{i-1}, e_i)` and `(e_i, e_{i+1})` for every intermediate bridge entity `e_1..e_{k-1}` on paths with `len >= 3`, and omits cleanly when no multi-hop paths exist.
+- **Trade-off matrix:**
+
+| Criterion | Option 1 (Overload) | Option 2 (Lexical Mention) | Option 3 (Dedicated Structural Metric) |
+| :--- | :--- | :--- | :--- |
+| Backwards compatibility | Breaking | Additive | **Additive (`multi_hop_path_coverage` unchanged)** |
+| Structural fidelity | Partial | Weak (misses broken edges) | **High (requires both incident edges per bridge)** |
+| Cost & determinism | Free | Free | **Free & deterministic** |
+| Empty / 1-hop safety | Same | Risk of fake `0.0`/`1.0` | **Cleanly returns `None` (omitted)** |
+
+- **Decision:** Adopt **Option 3**. Add `compute_bridge_hop_coverage(retrieved_edges, gold_paths)` in `kalibrag/evaluators/graph.py`, expose `"bridge_hop_coverage"` in `GraphEvaluator.ALL_METRICS`, and export `compute_bridge_hop_coverage` in `kalibrag.__all__`.
+- **Consequences:**
+  - Multi-hop GraphRAG runs can distinguish partial bridging failures (e.g., `bridge_hop_coverage=0.5`, `multi_hop_path_coverage=0.0`) from lexical endpoint overlap without LLM cost.
+  - Datasets with only 1-hop paths or missing `gold_paths` omit `bridge_hop_coverage` instead of fabricating misleading scores.
+
+## ADR-022: Packaged Zero-Clone `kalibrag demo` Subcommand (`BF-014`)
+
+- **Date:** 2026-12-26
+- **Status:** `accepted`
+- **Context:** Installing `kalibrag` via `pip` previously left first-time users without a runnable quickstart because `examples/rag_example/` depended on `tests/fixtures/golden_judge_responses.json` inside a repository checkout (`BF-014`). Users evaluating the package needed a single offline command that exercises the real RAG claim-proof path with zero `git clone` and zero API keys.
+- **Options considered:**
+  1. **Keep `examples/rag_example/` repo-only:** Requires users to clone the repo or manually set `KALIBRAG_RECORDED_FIXTURE`.
+  2. **Fetch demo assets over the network at runtime:** Breaks offline/air-gapped use and introduces hidden network side effects.
+  3. **Bundle demo assets in wheel package data (`kalibrag/data/demo/`) + `kalibrag.demo:RecordedDemoJudge` + `kalibrag demo` CLI:** Loads assets via `importlib.resources`, runs in a temp directory by default (zero stray files), and supports `--dir`, `--keep`, and `--overwrite`.
+- **Trade-off matrix:**
+
+| Criterion | Option 1 (Repo-Only) | Option 2 (Network Fetch) | Option 3 (Wheel-Bundled Demo) |
+| :--- | :--- | :--- | :--- |
+| Zero-clone UX | Poor (`git clone` required) | Good when online | **Best (works everywhere offline)** |
+| Wheel size overhead | Zero | Zero | **Minimal (~5 KB text assets)** |
+| Privacy / offline safety | Good | Violates zero-hidden-network | **Preserved** |
+| Core dependency impact | Zero | Zero | **Zero (stdlib `importlib.resources`)** |
+
+- **Decision:** Adopt **Option 3**. Bundle `dataset.jsonl`, `recorded_responses.json`, and `config.yaml` under `kalibrag/data/demo/` via `[tool.setuptools.package-data]` and `MANIFEST.in`, add `kalibrag/demo.py` (`RecordedDemoJudge`, `materialize_demo_files`, `run_demo`), register `kalibrag demo [--dir <path>] [--keep] [--overwrite]` in `kalibrag/cli.py`, and exercise `kalibrag demo` outside the repo checkout in `.github/workflows/testpypi-smoke.yml`.
+- **Consequences:**
+  - `pip install kalibrag && kalibrag demo` runs the 5-row claim-proof showcase (3 faithful, 1 contradicted, 1 honest abstention) in under ~2 seconds with zero API keys and zero stray files.
+  - `examples/rag_example/` and `tests/fixtures/golden_judge_responses.json` remain intact; a parity test guarantees packaged payloads match the test fixture.
+
+## ADR-023: Pre-`1.0` Config, Persistence Schema & CLI Contract Audit
+
+- **Date:** 2026-12-26
+- **Status:** `accepted`
+- **Context:** `v0.6.0` is the final minor allowed to make pre-`1.0` contract adjustments before the `v0.9.0` API freeze ([ROADMAP_1_0.md](ROADMAP_1_0.md)). Auditing `EvalConfig`, `ThresholdConfig`, `EvaluationResult`, `ComparisonResult`, CLI flags/exit codes, `FileCache` v3 entries, and `RunStore` snapshots showed clean public naming with two small gaps: `RunStore` snapshots and `FileCache` entries lacked an explicit `schema_version` field on disk, and `EvalConfig.max_concurrency` still relied on Pydantic's default `bool -> int` coercion (unlike `repeats`, fixed in `v0.5.0`).
+- **Options considered:**
+  1. **Leave persistence snapshots unversioned until `v2.0`:** Makes future format migrations ambiguous and prevents `runs show` or external tools from identifying snapshot schema versions.
+  2. **Require `schema_version == "1.0"` and break legacy `v0.3.x`–`v0.5.0` snapshots:** Unnecessarily breaks existing `.kalibrag/runs/` history for beta users.
+  3. **Additive `schema_version` fields + legacy read fallback + zero breaking renames:** Add `RUN_STORE_SCHEMA_VERSION = "1.0"` to `RunStore.save()` (defaulting older snapshots to `"0.x-legacy"` on `load()`), validate corrupt `RunStore` payloads explicitly, add `"schema_version": CACHE_SCHEMA_VERSION` (`"v3"`) to `FileCache.set()` without changing `cache_key()`, generalize the bool guard to `max_concurrency`, and keep all existing public names and CLI exit codes (`0`/`1`/`2`/`3`) frozen for `0.7.0`–`1.0.0`.
+- **Trade-off matrix:**
+
+| Criterion | Option 1 (Unversioned) | Option 2 (Breaking) | Option 3 (Additive + Fallback) |
+| :--- | :--- | :--- | :--- |
+| Legacy `v0.4.x` compatibility | Preserved | **Broken** | **Preserved (`"0.x-legacy"` on read)** |
+| Future migration safety | Weak | Strong | **Strong (explicit `schema_version`)** |
+| Cache invalidation cost | Zero | High | **Zero (`cache_key()` unchanged)** |
+| Pre-`1.0` contract stability | Good | Poor | **High (zero renames)** |
+
+- **Decision:** Adopt **Option 3**. No public SDK symbols, `EvalConfig` fields, `ThresholdConfig` fields, or CLI exit codes are renamed or removed. All persistence and CLI contracts are recorded in [ONTOLOGY.md](ONTOLOGY.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
+- **Consequences:**
+  - All new `RunStore` snapshots declare `"schema_version": "1.0"` and new `FileCache` entries declare `"schema_version": "v3"`.
+  - Pre-`0.6.0` run snapshots continue to load, inspect (`runs show`), and diff (`kalibrag diff`) cleanly without rewriting files on disk.
+  - `EvalConfig` rejects boolean values for both `repeats` and `max_concurrency`.
+
+<a id="adr-024"></a>
+## ADR-024 — Failed judgments and benchmark provenance
+
+- **Date**: 2026-12-28
+- **Status**: `accepted`
+- **Context**: Assigning zero to a failed judgment rewarded failures on negative examples and distorted calibration. Checkpoints indexed by example ID could reuse results after a model or input change.
+- **Options Considered**:
+  1. Substitute zero for every failure and reuse results by ID.
+  2. Drop failures from every metric and restart each run from scratch.
+  3. Count failures as misses for intent-to-treat (ITT) accuracy, calibrate on valid scores and resume only matching runs.
+- **Trade-off Matrix**:
+
+| Criterion | Zero substitution | Drop failures | Separate denominators |
+|---|---|---|---|
+| ITT accuracy | Can reward failures | Hides failures | Counts each failure as a miss |
+| Probability metrics | Includes invented scores | Valid scores only | Valid scores only |
+| Resuming runs | Risks stale results | Repeats all calls | Reuses matching checkpoints |
+
+- **Decision**: Adopt option 3. Keep every attempted example in ITT and category totals. Compute calibration, ROC-AUC, conformal coverage and PPI on valid judgments (`n_scored`). Key checkpoints by ordered inputs, model, endpoint, temperature, token budget, mode or framework, prompt and installed versions. Separate shadow and calibration outputs and preserve each run's original runtime version.
+- **Consequences**: Report error counts alongside scores. Probability metrics can use different subsets across judges. A calibration mode with no valid judgments has undefined probability metrics and fails CLI validation. Changing the configuration can require a fresh paid run.
+
+<a id="adr-025"></a>
+## ADR-025 — Reproducible isolated RAGChecker comparisons
+
+- **Date**: 2026-12-28
+- **Status**: `accepted`
+- **Context**: The five-framework benchmark used LiteLLM 1.80.0. Isolated RAGChecker used 1.115.1. A global version check rejected the merge, and aggregate scores alone cannot reconstruct matched comparisons.
+- **Options Considered**:
+  1. Require identical dependency environments.
+  2. Allow a scoped LiteLLM difference and pair labeled scores by ID.
+- **Trade-off Matrix**:
+
+| Criterion | Identical environments | Scoped merge |
+|---|---|---|
+| Compatibility | Rejects the recorded isolation | Preserves both LiteLLM versions |
+| Evidence | Aggregate metrics only | Saves IDs, labels and two score columns |
+| Review | Needs private checkpoints | Supports offline arithmetic checks |
+
+- **Decision**: Allow the separate LiteLLM version only for an incoming RAGChecker-only RAGBench run. Verify shared settings, hashes, sample counts, IDs, labels and aggregate totals. Use the existing pairwise scorer on jointly evaluated rows.
+- **Consequences**: Preserve input order from the base run. Keep failures in ITT. Aggregate-only files lack the required comparison rows. Review IDs and labels before sharing new data. [Reproduction instructions](TESTS-INSTRUCTIONS.md#shadow-070).
+
+<a id="adr-026"></a>
+## ADR-026 — Time-boxed optional CI exception for Pillow `CVE-2026-137940`
+
+- **Date**: 2026-12-28
+- **Status**: `accepted` (expires `2027-01-27`)
+- **Context**: Optional `ragas==0.4.4` requires `pillow>=10.4.0`, resolving `pillow==13.0.0` (latest release on PyPI). `pillow 13.0.0` matches `CVE-2026-137940` / `GHSA-rr9w-vmjp-9cg9` (`ImageMath` integer division/modulo exception, `CWE-190`, `MODERATE`, `last_affected: 13.0.0`, published `2026-12-22`), with no upstream fix available. `kalibrag` core does not depend on or invoke Pillow, and core `pip-audit` passes with `0` advisories.
+- **Options Considered**:
+  1. Block `v0.7.0` release indefinitely until Pillow publishes `>13.0.0`.
+  2. Permanently suppress `CVE-2026-137940` across CI.
+  3. Temporarily ignore only `CVE-2026-137940` in `optional-extras-verification` with an automated 30-day expiry (`2027-01-27`), keeping all other security checks strict.
+- **Trade-off Matrix**:
+
+| Criterion | Block indefinitely | Permanent suppression | Time-boxed exception (`30d`) |
+|---|---|---|---|
+| Release progress | Stalls `v0.7.0` | Unblocks | Unblocks `v0.7.0` |
+| Long-term security hygiene | Strict | High drift risk | Auto-fails CI after `2027-01-27` |
+| Scope | N/A | Overbroad | Single CVE in optional job only |
+
+- **Decision**: Adopt option 3. Only `CVE-2026-137940` is ignored in `.github/workflows/ci.yml` (`optional-extras-verification`), guarded by a date check that fails CI automatically after `2027-01-27`. During `v0.8.0`, enable weekly Dependabot monitoring for a patched Pillow release. No core dependencies change.
+- **Consequences**: All other security checks (`security-and-package-audit`, `bandit`, `CodeQL`, `SonarCloud`, `GitGuardian`, and every other advisory in `optional-extras-verification`) stay blocking. When Pillow `>13.0.0` ships: (1) bump the pin in `constraints.txt`, (2) remove `--ignore-vuln CVE-2026-137940` and the date guard from `.github/workflows/ci.yml`, (3) rerun all tests and audits, (4) merge only when green. If the exception expires without an upstream fix, reassess risk explicitly instead of extending automatically.

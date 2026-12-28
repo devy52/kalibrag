@@ -163,7 +163,12 @@ def main() -> int:
         Path(args.out).write_text(json.dumps(payload, indent=2), encoding="utf-8")
     else:
         print(json.dumps(payload, indent=2))
-    return 0
+    any_failed = any(
+        not row["passed"]
+        for mode_data in payload["modes"].values()
+        for row in mode_data["rows"]
+    )
+    return 1 if any_failed else 0
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ Architecture Fit:
 
 from __future__ import annotations
 
+import math
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -22,10 +23,122 @@ from kalibrag.core.config import EvalConfig
 from kalibrag.core.dataset import EvalExample, load_dataset
 from kalibrag.core.judge_usage import (
     capture_judge_usage,
+    combine_judge_latency,
     combine_judge_usage,
     estimate_fallback_token_cost as _estimate_fallback_token_cost,
 )
 from kalibrag.core.registry import registry
+
+
+def _aggregate_repeat_rows(trials: list[dict[str, Any]]) -> dict[str, Any]:
+    """Merge repeated trials for one example into mean scores + per-metric variance stats."""
+    valid = [t for t in trials if not t.get("error")]
+    if not valid:
+        merged = dict(trials[-1])
+        meta = dict(merged.get("metadata") or {})
+        meta["repeat_errors"] = len(trials)
+        merged["metadata"] = meta
+        return merged
+
+    base = dict(valid[0])
+    base_meta = dict(base.get("metadata") or {})
+    metric_names = sorted({m for t in valid for m in (t.get("scores") or {})})
+    agg_scores: dict[str, float] = {}
+    repeat_stats: dict[str, dict[str, Any]] = {}
+    for metric in metric_names:
+        raw_vals = [
+            t["scores"][metric]
+            for t in valid
+            if metric in (t.get("scores") or {}) and not isinstance(t["scores"][metric], bool)
+        ]
+        if not raw_vals:
+            continue
+        non_finite = [float(v) for v in raw_vals if not math.isfinite(float(v))]
+        if non_finite:
+            agg_scores[metric] = non_finite[0]
+            continue
+        vals = [float(v) for v in raw_vals]
+        mean_val = sum(vals) / len(vals)
+        std_val = (
+            math.sqrt(sum((v - mean_val) ** 2 for v in vals) / (len(vals) - 1))
+            if len(vals) > 1
+            else 0.0
+        )
+        agg_scores[metric] = mean_val
+        repeat_stats[metric] = {
+            "repeats": len(vals),
+            "mean": round(mean_val, 6),
+            "std": round(std_val, 6),
+            "min": min(vals),
+            "max": max(vals),
+            "values": vals,
+        }
+
+    base["scores"] = agg_scores
+    if repeat_stats:
+        base_meta["repeat_stats"] = repeat_stats
+    if len(valid) < len(trials):
+        base_meta["repeat_errors"] = len(trials) - len(valid)
+
+    combined_usage = combine_judge_usage(
+        [
+            t.get("metadata", {}).get("judge_usage", {})
+            for t in trials
+            if isinstance(t.get("metadata"), dict)
+        ]
+    )
+    if combined_usage is not None:
+        base_meta["judge_usage"] = combined_usage
+    combined_lat = combine_judge_latency(
+        [
+            t.get("metadata", {}).get("judge_latency")
+            for t in trials
+            if isinstance(t.get("metadata"), dict)
+        ]
+    )
+    if combined_lat is not None:
+        base_meta["judge_latency"] = combined_lat
+
+    base["metadata"] = base_meta
+    return base
+
+
+def _summarize_repeats(
+    repeats: int, per_example: list[dict[str, Any]]
+) -> Optional[dict[str, Any]]:
+    """Summarize per-metric repeat dispersion across all rows when ``repeats > 1``."""
+    if repeats <= 1:
+        return None
+    by_metric: dict[str, list[float]] = {}
+    for row in per_example:
+        meta = row.get("metadata")
+        if not isinstance(meta, dict):
+            continue
+        rstats = meta.get("repeat_stats")
+        if not isinstance(rstats, dict):
+            continue
+        for metric, info in rstats.items():
+            if not isinstance(info, dict):
+                continue
+            raw_std = info.get("std")
+            if isinstance(raw_std, bool) or not isinstance(raw_std, (int, float)):
+                continue
+            std_val = float(raw_std)
+            if math.isfinite(std_val) and std_val >= 0.0:
+                by_metric.setdefault(str(metric), []).append(std_val)
+    if not by_metric:
+        return None
+    return {
+        "repeats": repeats,
+        "metrics": {
+            metric: {
+                "mean_std": round(sum(stds) / len(stds), 6),
+                "max_std": round(max(stds), 6),
+                "examples": len(stds),
+            }
+            for metric, stds in sorted(by_metric.items())
+        },
+    }
 
 
 class EvalResult:
@@ -36,6 +149,8 @@ class EvalResult:
         cache_stats: Optional[dict[str, int]] = None,
         ensemble_agreement: Optional[dict[str, Any]] = None,
         judge_usage: Optional[dict[str, Any]] = None,
+        judge_latency: Optional[dict[str, Any]] = None,
+        repeat_summary: Optional[dict[str, Any]] = None,
     ) -> None:
         self.config = config
         self.per_example = per_example
@@ -47,6 +162,18 @@ class EvalResult:
                 for row in per_example
                 if isinstance(row.get("metadata"), dict)
             ]
+        )
+        self.judge_latency = judge_latency if judge_latency is not None else combine_judge_latency(
+            [
+                row.get("metadata", {}).get("judge_latency")
+                for row in per_example
+                if isinstance(row.get("metadata"), dict)
+            ]
+        )
+        self.repeat_summary = (
+            repeat_summary
+            if repeat_summary is not None
+            else _summarize_repeats(config.repeats, per_example)
         )
 
     @property
@@ -217,7 +344,7 @@ class Runner:
             judge_kwargs.setdefault("aggregation", self.config.ensemble_aggregation)
 
         judge = judge_backend_cls(model=self.config.judge_model, **judge_kwargs)
-        if self.config.cache:
+        if self.config.cache and self.config.repeats == 1:
             cache_store = FileCache(
                 self.config.cache_dir,
                 store_prompts=self.config.cache_store_prompts,
@@ -312,16 +439,31 @@ class Runner:
 
         cost: Optional[float] = None
         if "cost" in combined_metadata:
-            try:
-                cost = float(combined_metadata["cost"])
-            except (ValueError, TypeError):
-                cost = None
+            raw_cost = combined_metadata["cost"]
+            if not isinstance(raw_cost, bool) and raw_cost is not None:
+                try:
+                    c_val = float(raw_cost)
+                    if math.isfinite(c_val) and c_val >= 0.0:
+                        cost = c_val
+                except (ValueError, TypeError):
+                    cost = None
         elif (
             ("prompt_tokens" in combined_metadata or "completion_tokens" in combined_metadata)
             and "model" in combined_metadata
         ):
-            p_tok = int(combined_metadata.get("prompt_tokens", 0))
-            c_tok = int(combined_metadata.get("completion_tokens", 0))
+            def _safe_tok(val: Any) -> int:
+                if val is None or isinstance(val, bool):
+                    return 0
+                try:
+                    f = float(val)
+                except (TypeError, ValueError):
+                    return 0
+                if not math.isfinite(f) or f < 0.0:
+                    return 0
+                return int(f)
+
+            p_tok = _safe_tok(combined_metadata.get("prompt_tokens"))
+            c_tok = _safe_tok(combined_metadata.get("completion_tokens"))
             model_name = str(combined_metadata["model"])
             if p_tok > 0 or c_tok > 0:
                 try:
@@ -386,7 +528,7 @@ class Runner:
     def run(self) -> EvalResult:
         examples, adapter, judge, multi, evaluators = self._prepare_components()
 
-        def process_one(example: EvalExample) -> dict[str, Any]:
+        def run_single_trial(example: EvalExample) -> dict[str, Any]:
             with capture_judge_usage() as usage_collector:
                 try:
                     started = time.monotonic()
@@ -431,7 +573,16 @@ class Runner:
             judge_usage = usage_collector.summary()
             if judge_usage["calls"]:
                 row["metadata"]["judge_usage"] = judge_usage
+            judge_latency = usage_collector.latency_summary()
+            if judge_latency is not None:
+                row["metadata"]["judge_latency"] = judge_latency
             return row
+
+        def process_one(example: EvalExample) -> dict[str, Any]:
+            if self.config.repeats == 1:
+                return run_single_trial(example)
+            trials = [run_single_trial(example) for _ in range(self.config.repeats)]
+            return _aggregate_repeat_rows(trials)
 
         if self.config.max_concurrency > 1:
             with ThreadPoolExecutor(max_workers=self.config.max_concurrency) as executor:
@@ -448,68 +599,88 @@ class Runner:
         examples, adapter, judge, multi, evaluators = self._prepare_components()
         semaphore = asyncio.Semaphore(max(1, self.config.max_concurrency))
 
+        async def run_single_trial_async(example: EvalExample) -> dict[str, Any]:
+            with capture_judge_usage() as usage_collector:
+                try:
+                    started = time.monotonic()
+                    if hasattr(adapter, "arun") and callable(getattr(adapter, "arun")):
+                        raw_response = await adapter.arun(example.input, example.metadata)
+                    else:
+                        raw_response = await asyncio.to_thread(adapter.run, example.input, example.metadata)
+                    adapter_wall_latency_ms = (time.monotonic() - started) * 1000
+                    output, eval_context, latency_ms, combined_metadata, cost = self._unpack_adapter_response(
+                        example, raw_response, adapter_wall_latency_ms
+                    )
+
+                    combined_scores: dict[str, float] = {
+                        "latency_ms": latency_ms,
+                    }
+                    if cost is not None:
+                        combined_scores["cost"] = cost
+                    for track_name, evaluator in evaluators:
+                        if hasattr(evaluator, "aevaluate") and callable(getattr(evaluator, "aevaluate")):
+                            raw_scores = await evaluator.aevaluate(
+                                example_input=example.input,
+                                output=output,
+                                reference=example.reference,
+                                context=eval_context,
+                                metadata=combined_metadata,
+                            )
+                        else:
+                            raw_scores = await asyncio.to_thread(
+                                evaluator.evaluate,
+                                example.input,
+                                output,
+                                example.reference,
+                                eval_context,
+                                combined_metadata,
+                            )
+                        if multi:
+                            combined_scores.update({f"{track_name}.{k}": v for k, v in raw_scores.items()})
+                        else:
+                            combined_scores.update(raw_scores)
+
+                    row = {
+                        "id": example.id,
+                        "input": example.input,
+                        "output": output,
+                        "reference": example.reference,
+                        "context": eval_context,
+                        "scores": combined_scores,
+                        "metadata": combined_metadata,
+                    }
+                except Exception as exc:
+                    if self.config.on_error == "raise":
+                        raise
+                    row = self._error_row(example, exc)
+
+            judge_usage = usage_collector.summary()
+            if judge_usage["calls"]:
+                row["metadata"]["judge_usage"] = judge_usage
+            judge_latency = usage_collector.latency_summary()
+            if judge_latency is not None:
+                row["metadata"]["judge_latency"] = judge_latency
+            return row
+
         async def process_one_async(example: EvalExample) -> dict[str, Any]:
             async with semaphore:
-                with capture_judge_usage() as usage_collector:
-                    try:
-                        started = time.monotonic()
-                        if hasattr(adapter, "arun") and callable(getattr(adapter, "arun")):
-                            raw_response = await adapter.arun(example.input, example.metadata)
-                        else:
-                            raw_response = await asyncio.to_thread(adapter.run, example.input, example.metadata)
-                        adapter_wall_latency_ms = (time.monotonic() - started) * 1000
-                        output, eval_context, latency_ms, combined_metadata, cost = self._unpack_adapter_response(
-                            example, raw_response, adapter_wall_latency_ms
-                        )
+                if self.config.repeats == 1:
+                    return await run_single_trial_async(example)
+                trials = [
+                    await run_single_trial_async(example)
+                    for _ in range(self.config.repeats)
+                ]
+                return _aggregate_repeat_rows(trials)
 
-                        combined_scores: dict[str, float] = {
-                            "latency_ms": latency_ms,
-                        }
-                        if cost is not None:
-                            combined_scores["cost"] = cost
-                        for track_name, evaluator in evaluators:
-                            if hasattr(evaluator, "aevaluate") and callable(getattr(evaluator, "aevaluate")):
-                                raw_scores = await evaluator.aevaluate(
-                                    example_input=example.input,
-                                    output=output,
-                                    reference=example.reference,
-                                    context=eval_context,
-                                    metadata=combined_metadata,
-                                )
-                            else:
-                                raw_scores = await asyncio.to_thread(
-                                    evaluator.evaluate,
-                                    example.input,
-                                    output,
-                                    example.reference,
-                                    eval_context,
-                                    combined_metadata,
-                                )
-                            if multi:
-                                combined_scores.update({f"{track_name}.{k}": v for k, v in raw_scores.items()})
-                            else:
-                                combined_scores.update(raw_scores)
-
-                        row = {
-                            "id": example.id,
-                            "input": example.input,
-                            "output": output,
-                            "reference": example.reference,
-                            "context": eval_context,
-                            "scores": combined_scores,
-                            "metadata": combined_metadata,
-                        }
-                    except Exception as exc:
-                        if self.config.on_error == "raise":
-                            raise
-                        row = self._error_row(example, exc)
-
-                judge_usage = usage_collector.summary()
-                if judge_usage["calls"]:
-                    row["metadata"]["judge_usage"] = judge_usage
-                return row
-
-        rows = list(await asyncio.gather(*(process_one_async(ex) for ex in examples)))
+        tasks = [asyncio.create_task(process_one_async(ex)) for ex in examples]
+        try:
+            rows = list(await asyncio.gather(*tasks))
+        except BaseException:
+            for t in tasks:
+                if not t.done():
+                    t.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            raise
 
         return self._build_eval_result(judge, rows)
 

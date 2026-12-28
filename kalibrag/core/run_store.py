@@ -3,7 +3,7 @@
 Purpose:
     Saves and loads serialized ``EvalResult`` snapshots in ``.kalibrag/runs`` for regression diffing.
 Inputs / Outputs:
-    Persists run metadata, summary scores, and per-example results as UTF-8 JSON files.
+    Persists versioned run metadata (``schema_version``), summary scores, and per-example results as UTF-8 JSON files.
 Architecture Fit:
     Storage component used by ``Runner`` (when ``save_run=True``) and ``kalibrag runs`` / ``diff``.
 """
@@ -18,34 +18,25 @@ from pathlib import Path
 from typing import Any, Optional
 
 from kalibrag.core.runner import EvalResult
-from kalibrag.judges.litellm_judge import DEFAULT_MAX_TOKENS, _SENSITIVE_FINGERPRINT_KEYS
+from kalibrag.judges.litellm_judge import (
+    DEFAULT_MAX_TOKENS,
+    _is_sensitive_config_key,
+    _redact_secret_value,
+)
 
 _SAFE_RUN_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
-_SENSITIVE_KEY_SUBSTRINGS = ("key", "secret", "token", "password", "auth", "header")
-_NON_SECRET_ALLOWED_KEYS = frozenset({"max_tokens", "max_completion_tokens", "tokens_per_minute"})
+RUN_STORE_SCHEMA_VERSION = "1.0"
+LEGACY_RUN_STORE_SCHEMA_VERSION = "0.x-legacy"
 
 
 def _is_sensitive_key(key: str) -> bool:
-    """Return True if a config key likely holds a credential, token, or auth header."""
-    lower = key.strip().lower()
-    if lower in _NON_SECRET_ALLOWED_KEYS:
-        return False
-    if lower in _SENSITIVE_FINGERPRINT_KEYS:
-        return True
-    return any(sub in lower for sub in _SENSITIVE_KEY_SUBSTRINGS)
+    """Return True if a config key likely holds a credential, token, cookie, or auth header."""
+    return _is_sensitive_config_key(key)
 
 
 def _redact_value(value: Any) -> Any:
-    """Recursively drop sensitive dict keys from nested config structures."""
-    if isinstance(value, dict):
-        return {
-            str(k): _redact_value(v)
-            for k, v in value.items()
-            if not _is_sensitive_key(str(k))
-        }
-    if isinstance(value, list):
-        return [_redact_value(item) for item in value]
-    return value
+    """Recursively drop sensitive dict keys and scrub URL userinfo / private keys."""
+    return _redact_secret_value(value)
 
 
 def _build_redacted_judge_config(result: EvalResult) -> dict[str, Any]:
@@ -120,6 +111,7 @@ class RunStore:
                 model = ", ".join(members)
             settings.setdefault("aggregation", config.ensemble_aggregation)
         payload = {
+            "schema_version": RUN_STORE_SCHEMA_VERSION,
             "run_id": run_id,
             "created_at": time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime()),
             "track": result.config.track,
@@ -133,6 +125,8 @@ class RunStore:
             "error_rate": result.error_rate,
             "cache_stats": result.cache_stats,
             "judge_usage": result.judge_usage,
+            "judge_latency": getattr(result, "judge_latency", None),
+            "repeat_summary": getattr(result, "repeat_summary", None),
             "ensemble_agreement": result.ensemble_agreement,
             "per_example": result.per_example,
         }
@@ -148,8 +142,18 @@ class RunStore:
         return path
 
     def load(self, run_id: str) -> dict[str, Any]:
-        """Load a stored run snapshot by ``run_id``."""
-        return json.loads(self._resolve_existing_path(run_id).read_text(encoding="utf-8"))
+        """Load and minimally validate a stored run snapshot by ``run_id``.
+
+        Legacy ``v0.3.x``–``v0.5.0`` snapshots written before ``schema_version``
+        existed receive ``"0.x-legacy"`` on read without rewriting files on disk.
+        """
+        data = json.loads(self._resolve_existing_path(run_id).read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or not isinstance(data.get("per_example"), list):
+            raise ValueError(
+                f"Corrupt stored run '{run_id}': expected JSON object with 'per_example' list."
+            )
+        data.setdefault("schema_version", LEGACY_RUN_STORE_SCHEMA_VERSION)
+        return data
 
     def delete(self, run_id: str) -> None:
         """Delete a stored run snapshot by ``run_id``."""

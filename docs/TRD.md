@@ -44,3 +44,5 @@ Given supported claims $S$, ungrounded claims $U$, and contradicted claims $K$, 
 A decoupled verification must account for every locked claim exactly once. See [ADR-012](DECISIONS.md#adr-012). The runner and both human-readable reports use `core.thresholds.threshold_failures` per rule. A missing score fails a worst-case bound. Mean gates use the rows that reported the metric. Report metadata includes `metric_counts`.
 
 With known positive labels, an empty retrieval contributes zero to precision, recall, MRR and NDCG. Without labels the ranking metrics are skipped. Graded identifiers are normalized to strings before both DCG calculations. F1 uses 2TP/(2TP+FP+FN) and remains undefined when the denominator is zero.
+
+`bridge_hop_coverage` (`BF-010`, `ADR-021`) evaluates only multi-hop `gold_paths` of length `>= 3` (`k >= 2`), computing the fraction of intermediate bridge entities `{e_1, ..., e_{k-1}}` whose adjacent edges `(e_{i-1}, e_i)` and `(e_i, e_{i+1})` both exist in the undirected retrieved subgraph. Absent, empty, blank, or 1-hop-only paths return `None` and are omitted from scores.

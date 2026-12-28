@@ -1,0 +1,15 @@
+# Runs with zero API keys and zero git clone via packaged demo data.
+# Replace `judge_backend: litellm` and `judge_model` with a real provider to score live answers.
+track: rag
+dataset: dataset.jsonl
+adapter: static
+metrics: [faithfulness, context_precision, answer_relevancy]
+judge_backend: kalibrag.demo:RecordedDemoJudge
+judge_model: recorded-fixture
+cache: false
+save_run: false
+reporter: markdown
+output: report.md
+thresholds:
+  - metric: faithfulness
+    min: 0.3

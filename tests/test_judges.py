@@ -11,7 +11,9 @@ from kalibrag.judges.litellm_judge import LiteLLMJudge
 
 def test_dummy_judge_is_deterministic():
     judge = DummyJudgeBackend()
-    assert judge.score("same prompt") == judge.score("same prompt")
+    first = judge.score("same prompt")
+    second = judge.score("same prompt")
+    assert first == second
 
 
 def test_dummy_judge_varies_by_prompt():
@@ -281,6 +283,27 @@ def test_format_graph_facts_resolves_multihop_placeholders():
     assert len(formatted) == 3
     assert "(:Steve_Hillage)-[:SPOUSE]->(:Miquette_Giraudy)" in formatted[2]
     assert "Knowledge Graph Fact: Steve Hillage spouse: Miquette Giraudy" in formatted[2]
+
+
+def test_looks_complete_claims_json_and_strip_code_fence_linear_time():
+    """Guard against ReDoS backtracking flagged by CodeQL and SonarCloud."""
+    from kalibrag.judges.litellm_judge import _looks_complete_claims_json
+
+    assert _looks_complete_claims_json('{"claims": [{"claim": "x"}]}') is True
+    assert _looks_complete_claims_json('{"claims": [{"claim": "x"}], "notes": "a, b", "ok": true}') is True
+    assert _looks_complete_claims_json('{"claims": [{"claim": "x"}], "notes": "trunc') is False
+    assert _looks_complete_claims_json('{"claims": [{"claim": "x"}], "meta": {"a": 1}}') is False
+    # Exact CodeQL/SonarCloud backtracking payload must finish instantaneously.
+    adversarial = "]" + ',"":' * 2000 + "}"
+    assert _looks_complete_claims_json(adversarial) is True
+    assert _looks_complete_claims_json(adversarial[:-1]) is False
+
+    assert LiteLLMJudge._strip_code_fence('```json\n{"score": 1.0}\n```') == '{"score": 1.0}'
+    assert LiteLLMJudge._strip_code_fence('```{"score": 1.0}```') == '{"score": 1.0}'
+    assert LiteLLMJudge._strip_code_fence('```json {"score": 1.0}```') == 'json {"score": 1.0}'
+    assert LiteLLMJudge._strip_code_fence('```\n```') == ""
+    assert LiteLLMJudge._strip_code_fence('```a```b```') == '```a```b```'
+
 
 
 

@@ -162,6 +162,8 @@ class RetrievalEvaluator(BaseEvaluator):
         chunk_utilization_threshold: float = 0.15,
     ) -> None:
         self.metrics = metrics or list(self.ALL_METRICS)
+        if k is not None and (isinstance(k, bool) or not isinstance(k, int) or k <= 0):
+            raise ValueError(f"RetrievalEvaluator k must be a positive integer or None; got {k!r}")
         self.k = k
         self.chunk_utilization_threshold = chunk_utilization_threshold
 
@@ -189,7 +191,7 @@ class RetrievalEvaluator(BaseEvaluator):
                 meta_dict.get("relevant_chunks", []) or meta_dict.get("gold_chunk_ids", [])
             )
             relevant_list: list[str] = list(dict.fromkeys([str(r) for r in raw_relevant]))
-            if not relevant_list and graded_scores and "ndcg_at_k" in self.metrics:
+            if not relevant_list and graded_scores:
                 relevant_list = [str(k) for k, v in graded_scores.items() if float(v) > 0.0]
             relevant_set = set(relevant_list)
 
@@ -197,31 +199,34 @@ class RetrievalEvaluator(BaseEvaluator):
                 match_vocab = list(
                     dict.fromkeys(relevant_list + [str(k) for k in graded_scores.keys()])
                 )
-                # Deduplicate source chunk IDs preserving first-seen ranking order
                 raw_ctx_meta = meta_dict.get("context_metadata")
                 ctx_meta_list = raw_ctx_meta if isinstance(raw_ctx_meta, list) else []
-                unique_retrieved_ids: list[str] = []
-                for idx, c in enumerate(context):
-                    ids = _extract_chunk_ids(c, match_vocab)
-                    item_meta = ctx_meta_list[idx] if idx < len(ctx_meta_list) else None
-                    if isinstance(item_meta, dict):
-                        meta_ids = _extract_metadata_ids(item_meta, match_vocab)
-                        has_text_hit = any(
-                            cid in relevant_set or cid in graded_scores for cid in ids
-                        )
-                        has_meta_hit = any(
-                            cid in relevant_set or cid in graded_scores for cid in meta_ids
-                        )
-                        if has_meta_hit and not has_text_hit:
-                            ids = meta_ids
-                        elif ids == [c] and meta_ids:
-                            ids = meta_ids
-                    for cid in ids:
-                        if cid not in unique_retrieved_ids:
-                            unique_retrieved_ids.append(cid)
 
-                k = self.k or len(unique_retrieved_ids)
-                retrieved_at_k = unique_retrieved_ids[:k]
+                # Slice per-chunk positions to [:k] BEFORE deduplicating so rank k+1 never
+                # shifts into top-k and multi-citation chunks cannot push lower ranks out of k.
+                eval_contexts = context[: self.k] if self.k is not None else context
+                ranked_ids: list[str] = []
+                seen_ids: set[str] = set()
+                for idx, c in enumerate(eval_contexts):
+                    item_meta = ctx_meta_list[idx] if idx < len(ctx_meta_list) else None
+                    meta_ids = (
+                        _extract_metadata_ids(item_meta, match_vocab)
+                        if isinstance(item_meta, dict)
+                        else []
+                    )
+                    if meta_ids:
+                        chosen_id = meta_ids[0]
+                    else:
+                        extracted = _extract_chunk_ids(c, match_vocab)
+                        chosen_id = next(
+                            (cid for cid in extracted if cid in relevant_set or cid in graded_scores),
+                            extracted[0] if extracted else c,
+                        )
+                    if chosen_id not in seen_ids:
+                        seen_ids.add(chosen_id)
+                        ranked_ids.append(chosen_id)
+
+                retrieved_at_k = ranked_ids
                 hits_at_k = [cid for cid in retrieved_at_k if cid in relevant_set]
 
                 if relevant_set:
@@ -243,7 +248,8 @@ class RetrievalEvaluator(BaseEvaluator):
                     all_graded_map = {str(cid): float(v) for cid, v in graded_scores.items()}
                     for cid in relevant_set:
                         all_graded_map.setdefault(cid, 1.0)
-                    ideal_rels = sorted(all_graded_map.values(), reverse=True)[:k]
+                    ideal_sorted = sorted(all_graded_map.values(), reverse=True)
+                    ideal_rels = ideal_sorted[: self.k] if self.k is not None else ideal_sorted
                     idcg = sum((2.0 ** rel - 1.0) / math.log2(i + 2) for i, rel in enumerate(ideal_rels))
                     scores["ndcg_at_k"] = min(1.0, (dcg / idcg) if idcg > 0 else 0.0)
             # no relevant_chunks in metadata -> silently skip these ranking metrics,

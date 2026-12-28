@@ -5,21 +5,23 @@
 A reusable evaluation framework for RAG, agentic, and LLM systems. Write one
 adapter and one dataset per project instead of a new eval suite every time.
 
-From the repository root, replay the three recorded examples without an API key. These scores verify the fixture and CLI.
+Run the five-row offline showcase (3 faithful, 1 contradicted, 1 honest abstention) immediately after `pip install` — zero `git clone` and zero API keys:
 
 ```console
-$ kalibrag run --config examples/rag_example/config.yaml --isolated
+$ kalibrag demo
+KalibRAG Offline Demo (5 examples: 3 faithful, 1 contradicted, 1 honest abstention; zero API keys)
 Aggregate scores:
   latency_ms: 0.0ms
-  faithfulness: 1.000
-  context_precision: 1.000
+  faithfulness: 0.800
+  context_precision: 0.800
   answer_relevancy: 1.000
-Report written to report.md
 ```
+
+Pass `--dir ./kalibrag-demo` (or `--keep`) to write `config.yaml`, `dataset.jsonl`, and `report.md`. From a source checkout (`git clone https://github.com/devy52/kalibrag.git && cd kalibrag`), you can also run `kalibrag run --config examples/rag_example/config.yaml --isolated`.
 
 ## Contents
 
-- [Upgrading from 0.3.9 to 0.4.3](#upgrading-from-039-to-043)
+- [Upgrading from 0.3.9 to 0.7.0](#upgrading-from-039-to-070)
 - [Why](#why)
 - [Install](#install)
 - [Live checks](#live-checks)
@@ -43,9 +45,27 @@ Report written to report.md
 - [Contributing](#contributing)
 - [License](#license)
 
-## Upgrading from 0.3.9 to 0.4.3
+## Upgrading from 0.3.9 to 0.7.0
 
-- **`extraction_mode` guidance ([ADR-017](docs/DECISIONS.md#adr-017)):** `single_pass` (prompt `2.4.0`) remains the default for cost and latency (one judge call per example). Use `evaluator_config: {extraction_mode: decoupled}` for local 4B judges and accuracy-sensitive evaluations (`8/8` vs `6/8` on local Qwen3 4B). Known `single_pass` limitations on local Qwen3 4B: (1) accepted `"will"` for `"might"` (`1.0` / `SUPPORTED`) on `new_strengthening`, and (2) marked a bypassed manager-approval probe `UNGROUNDED` instead of `CONTRADICTED` (score was still `0.0`). Targeted prompt improvements and broader independent testing are scheduled for `v0.4.1`.
+- **`v0.7.0` (TestPyPI beta, Full Empirical Benchmark & Calibration Refresh):** Refreshes all headline shadow benchmarks, unseen holdout calibration curves, and README SVGs from committed `v0.7.0` JSON artifacts (`PROOF_PROMPT_VERSION = "2.5.0"` frozen, zero prompt tuning):
+  - **Reproducible runner & disjoint 24-row unseen holdout:** Added `examples/v070_benchmark_suite.py` (SHA-256 manifest verification, resumable checkpointing, `IsotonicCalibrator` / `ConformalCalibrator` / `ppi_confidence_interval`, isolated framework merging) and `examples/v070_unseen_holdout.jsonl` (`multi_hop` / `abstention` / `temporal`, 8 each, 4/4 label balance).
+  - **6-framework shadow benchmark refresh ([`docs/v070-benchmark-results.json`](docs/v070-benchmark-results.json)):** Reran `RAGBench N=60`, `RGB N=60`, and `FRAMES N=50` uncached on Fireworks `deepseek-v4p1-flash` (`temperature=0.0`) across `kalibrag`, `zero_shot`, `ragas 0.4.4`, `trulens 2.17.2`, `deepeval 4.3.7`, plus isolated `ragchecker 0.1.9` on `RAGBench N=60`. Retires the `0.4.0rc2` / prompt `2.4.0` headline numbers.
+  - **Cloud vs. local `Qwen3.5-9B` calibration matrix ([`docs/v070-calibration-results.json`](docs/v070-calibration-results.json)):** Evaluated `single_pass` vs. `decoupled` with raw→isotonic ECE/Brier, conformal coverage, PPI 95% CI, USD cost, and `BF-021` stage latency.
+- **`v0.6.0` (local, Pre-`1.0` Ergonomics & Schema Audit):** Final pre-`1.0` contract cleanup before the `v0.9.0` API freeze (`PROOF_PROMPT_VERSION = "2.5.0"` unchanged):
+  - **Zero-clone `kalibrag demo` (`BF-014`, `ADR-022`):** Bundles the 5-row recorded showcase inside `kalibrag/data/demo/` (via `importlib.resources`). Run `kalibrag demo` anywhere with zero `git clone`, zero API keys, and zero stray files (`--dir <path>`, `--keep`, `--overwrite` write reproducible files).
+  - **Standalone `build_normalized_context` metadata guard:** Adds `prepare_shared_eval_inputs()` (exported at `kalibrag.prepare_shared_eval_inputs`) returning `(shared_ctx, safe_meta)` with `include_graph_facts_in_prompt = False` on a shallow copy so standalone `RagEvaluator` calls cannot accidentally re-inject `metadata["graph_facts_retrieved"]`. Reused by `kalibrag.compare()`.
+  - **Pre-`1.0` schema & config audit (`ADR-023`):** Adds `schema_version = "1.0"` to `RunStore.save()` (legacy `v0.3.x`–`v0.5.0` snapshots load cleanly as `"0.x-legacy"`; corrupt snapshots raise `ValueError`), adds self-describing `schema_version = "v3"` to `FileCache.set()` entries (`cache_key()` unchanged), generalizes the boolean coercion guard in `EvalConfig` to `max_concurrency` alongside `repeats`, and prints `Schema` in `kalibrag runs show`.
+- **`v0.5.0` (local, Phase 10):** Resolves all deferred post-`0.4.0` beta items (`BF-007`, `BF-009`, `BF-010`) with zero prompt changes (`PROOF_PROMPT_VERSION = "2.5.0"` unchanged):
+  - **Variance-aware diffing (`BF-007`, `ADR-019`):** Opt-in `repeats: int = 1` (`EvalConfig`, `evaluate()`, `aevaluate()`, CLI `--repeats`) bypasses cache when `> 1` and records `repeat_stats` + `repeat_summary`. `classify_regressions()` / `summarize_metric_significance()` and CLI `diff`/`compare` `--noise-tolerance` + `--bootstrap` label sub-noise unit deltas `"within_noise"` while keeping `example_error` and finite→`NaN` regressions fail-closed.
+  - **Temporal contradiction diagnostic (`BF-009`, `ADR-020`):** Advisory `rag_diagnostics.contradiction_breakdown` splits `CONTRADICTED` claims into `stale_context_conflict` vs. `direct_fabrication_or_conflict` (`stale_contradiction_rate`, `direct_contradiction_rate`) from optional temporal `context_metadata` and `reference_date`.
+  - **GraphRAG bridge-hop coverage (`BF-010`, `ADR-021`):** Deterministic `bridge_hop_coverage` metric in `GraphEvaluator` (exported as `kalibrag.compute_bridge_hop_coverage`) measuring intermediate bridge-entity edge connectivity across `gold_paths` of length `>= 3`.
+- **`v0.4.6` (local, Phase 9):** Adds additive per-document and aggregate (`mean`/`p50`/`p95`) judge wall-clock latency by stage (`judge_latency` across `extraction`/`verification`/`faithfulness`/`context_precision`/`context_recall`/`answer_relevancy`/`answer_correctness`, isolated from `judge_usage` and SUT `latency_ms`; `BF-021`), upgrades GitHub Actions to Node 24 runtimes with Python `3.14` CI coverage, and records Phase 9 optional-profile & dependency checks (`538 passed, 0 skipped` on Python `3.12.14` with `ragas 0.4.4`; core `requirements.txt` `0` advisories; note one unfixed upstream transitive advisory `ragas 0.4.4 -> pillow 13.0.0` `CVE-2026-137940`, not invoked by `kalibrag`).
+  - **Cache-key migration note (`<= 0.4.3` → `0.4.5`/`0.4.6`/`0.5.0`):** Audit Wave 2 (`3b23e4e`) switched `FileCache` keys from pipe-delimited string concatenation to canonical JSON arrays to prevent collisions. Upgrading from `0.4.3` triggers a clean one-time cache miss (re-populating entries cleanly), while existing `RunStore` snapshots load and diff without changes.
+- **`v0.4.5` (local, carries yanked `0.4.4` fixes):** Expands the zero-key demo to 5 rows (3 faithful + 1 contradicted + 1 abstention, `BF-015`), adds LangChain LCEL & LlamaIndex `callable` adapter recipes (`BF-016`), adds per-bucket & pass/fail breakdown for `salvaged_from_truncated_json` rows in `report.md` (`BF-022`), adds multi-hop (`BF-019`) and bidirectional EN↔HI (`BF-023`) regression fixtures, and verifies local **`Qwen3.5-9B-UD-Q4_K_XL`** (`8/8` checks & `8/8` exact verdicts in both `single_pass` and `decoupled` on prompt `2.5.0`). *(Note: `0.4.4` was yanked on TestPyPI so public installs stay on `0.4.3` until approved for publish.)*
+
+- **`v0.4.4` (`expected_point_checks` validation & docs):** Always resolves proof references even when `excerpt` is `None` (`A23`), flags `verdict_conflict`, `claim_text_mismatch`, `stale_excerpt`, and optional `proof_id`/`proof_sha256` mismatches (`stale_proof_ref`) instead of silently rendering `covered` (`A24`/`BF-017`), warns in `report.md` when labels-only `expected_points` heuristic matching is used (`BF-018`), returns exit `1` from `examples/prompt250_holdout.py` on any failed live row and includes it in sdist (`A25`), adds the `git clone` step for the zero-key demo (`BF-014`), and documents shared shadow-benchmark settings/truncation rates (`BF-020`).
+
+- **`extraction_mode` guidance ([ADR-017](docs/DECISIONS.md#adr-017)):** `single_pass` stays the default for cost and latency (one judge call per example). Use `evaluator_config: {extraction_mode: decoupled}` for small local judges (e.g., 4B) and accuracy-sensitive evaluations (`8/8` vs `6/8` on historical local Qwen3 4B prompt `2.5.0`; `8/8` both modes on local Qwen3.5 9B). Historically on prompt `2.4.0` / Qwen3 4B, `single_pass` accepted `"will"` for `"might"` and marked a bypassed manager-approval probe `UNGROUNDED` instead of `CONTRADICTED` (score still `0.0`).
 - Since rc1, standalone abstentions can retain incidental retrieved text in `context_quote` while `evidence_quote` stays null. Prompt 2.4.0 aligns single-pass and decoupled prompts on altered modals/obligations, shifted deadlines/boundaries, and dropped/bypassed conditions/approvals, and `_modal_review()` highlights single-token modal and deadline shifts when the rest of the statement matches. Rerun affected baselines.
 - Cache schema v3 ignores older entries. Expect fresh judge calls on first use. Existing files stay on disk.
 - In decoupled mode each locked claim requires one matching verdict. Incomplete verification follows `on_error`. Inspect errors before relying on aggregates. Re-run with `--no-cache` if the provider returned an invalid cached proof.
@@ -65,54 +85,74 @@ kalibrag is that harness, with the track-specific logic as swappable pieces.
 
 ## Install
 
-`kalibrag` is **TestPyPI-only while in beta** (production PyPI waits until exiting beta). Install runtime dependencies from PyPI first and then install `kalibrag` from TestPyPI with `--no-deps` (PyPA recommends avoiding `--extra-index-url` so pip does not resolve dependencies from TestPyPI):
+Install the **`0.7.0` beta** from [TestPyPI](https://test.pypi.org/project/kalibrag/0.7.0/) in a virtual environment (production PyPI is deferred until `v1.0.0`):
 
 ```bash
 python -m venv .venv
 # Windows PowerShell: .venv\Scripts\Activate.ps1
 # macOS/Linux:        source .venv/bin/activate
 python -m pip install "pydantic>=2,<3" "pyyaml>=6,<7" "litellm>=1,<2" "python-dotenv>=1,<2"
-python -m pip install --index-url https://test.pypi.org/simple/ --no-deps kalibrag==0.4.3
-# Or with uv:
-# uv pip install --default-index https://test.pypi.org/simple/ --no-deps kalibrag==0.4.3
+python -m pip install --index-url https://test.pypi.org/simple/ --no-deps kalibrag==0.7.0
 ```
+
+Or install from a local checkout with `python -m pip install .`.
 
 ### Local wheel / constrained Python 3.12 verification profile
 
-Install `0.4.3` from a checkout containing the locally built wheel. The Ragas and text extras are included in this verification profile for Python 3.12.
+The optional RAGAS profile includes Pillow 13.0.0, flagged for `CVE-2026-137940` (no upstream fix on PyPI yet; time-boxed CI exception expires `2027-01-27`, see [ADR-026](docs/DECISIONS.md#adr-026)). Use an isolated environment for [full release testing](docs/TESTS-INSTRUCTIONS.md#release-verification-with-all-optional-tests).
+
+Install `0.7.0` from a checkout containing the locally built wheel. The Ragas and text extras are included in this verification profile for Python 3.12.
 
 ```bash
-python -m pip install -c constraints.txt "dist/kalibrag-0.4.3-py3-none-any.whl[ragas,text-metrics]"
+python -m pip install -c constraints.txt "dist/kalibrag-0.7.0-py3-none-any.whl[ragas,text-metrics]"
 python -m pip check
 ```
 
-Verify the installation and run the zero-key recorded-judge example before pointing at your own pipeline:
+Verify the installation and run the zero-key offline demo before pointing at your own pipeline:
 
 ```bash
 python -c "import kalibrag; print(kalibrag.__version__)"
 kalibrag --version
 kalibrag --help
-kalibrag run --config examples/rag_example/config.yaml --isolated
+kalibrag demo
 ```
 
-![KalibRAG terminal demo showing the version, seven commands and recorded scores](docs/assets/kalibrag-demo.gif)
+![KalibRAG terminal demo showing the version, eight commands and recorded scores](docs/assets/kalibrag-demo.gif)
 
 For additional Ragas-backed RAG metrics on top of the built-in ones, see
 [Optional: Ragas-backed evaluator](#optional-ragas-backed-rag-evaluator).
 
 ## Live checks
 
-![Pass counts for KalibRAG 0.4.3 prompt 2.5.0, 2.4.0, and 2.3.1 live checks](docs/assets/kalibrag-validation.svg)
+![Pass counts for KalibRAG 0.7.0 prompt 2.5.0, 2.4.0, and 2.3.1 live checks](docs/assets/kalibrag-validation.svg)
 
-### Current — Prompt `2.5.0` (`v0.4.1`–`v0.4.3`)
+### Current — Prompt `2.5.0` (`v0.4.1`–`v0.7.0`)
 
 | Judge and suite | `single_pass` | `decoupled` | Record |
 |---|---:|---:|---|
+| Fireworks DeepSeek v4p1 Flash · Disjoint 24-row unseen holdout (`v0.7.0`) | **24/24** | **23/24** | [JSON](docs/v070-calibration-results.json) · [holdout](examples/v070_unseen_holdout.jsonl) |
+| Local Qwen3.5 9B (`Q4_K_XL`) · Disjoint 24-row unseen holdout (`v0.7.0`) | **23/24** | **23/24** | [JSON](docs/v070-calibration-results.json) · [runner](examples/v070_benchmark_suite.py) |
 | Fireworks DeepSeek v4p1 Flash · Disjoint 8-pair holdout | 16/16 | 16/16 | [JSON](docs/v041-prompt250-unseen-results.json) · [script](examples/prompt250_holdout.py) |
-| Local Qwen3 4B · Checks passed (`modal` + deadline/approval) | 7/8 | 8/8 | [JSON](docs/qwen-250-results.json) |
-| Local Qwen3 4B · Exact intended verdicts | 6/8 | 8/8 | [JSON](docs/qwen-250-results.json) |
+| Local Qwen3.5 9B (`Q4_K_XL`) · Checks & exact verdicts | **8/8** | **8/8** | [JSON](docs/qwen35-9b-250-results.json) |
+| Local Qwen3 4B · Checks passed (`modal` + deadline/approval) *(historical)* | 7/8 | 8/8 | [JSON](docs/qwen-250-results.json) |
+| Local Qwen3 4B · Exact intended verdicts *(historical)* | 6/8 | 8/8 | [JSON](docs/qwen-250-results.json) |
 
-On local Qwen3 4B (`2.5.0`), `single_pass` fixed the manager-approval bypass verdict (`UNGROUNDED` → `CONTRADICTED`), still missed `new_strengthening` (`might→will`: `1.0` / `SUPPORTED`), and returned `UNGROUNDED` (score `0.0`) on `modal` (`may→will`) where `CONTRADICTED` was expected. Per [ADR-017](docs/DECISIONS.md#adr-017), `single_pass` stays the default for cost/latency and `decoupled` is recommended for local 4B judges and accuracy-sensitive runs. For cross-framework comparison, see the [shadow benchmarks below](#shadow-benchmarks) (measured on `0.4.0rc2`, prompt `2.4.0`).
+#### `v0.7.0` Calibration, Conformal, PPI & Stage-Latency Matrix ([JSON](docs/v070-calibration-results.json))
+
+| Judge / Dataset | Mode | Err | ITT Acc | ROC-AUC | ECE (raw→iso) | Brier (raw→iso) | Conf Cov / Sing | PPI 95% CI (cov) | Cost (USD) / Tok | Mean Lat / Doc |
+|---|---|---:|---:|---:|---|---|---|---|---|---|
+| Cloud `deepseek-v4p1-flash` · `holdout_24` | `single_pass` | 0 | 1.000 | 1.000 | `0.0139→0.0000` | `0.00232→0.00000` | `1.00` / `0.00` | `[0.199, 0.780]` (`True`) | `$0.0408` / `60,670` | `11.1s` |
+| Cloud `deepseek-v4p1-flash` · `holdout_24` | `decoupled` | 1 | 0.958 | 1.000 | `0.0170→0.0023` | `0.00320→0.00006` | `1.00` / `0.00` | `[0.238, 0.839]` (`True`) | `$0.0390` / `49,095` | `9.2s` |
+| Cloud `deepseek-v4p1-flash` · `ragbench_60` | `single_pass` | 2 | 0.733 | 0.770 | `0.2053→0.0597` | `0.23150→0.19502` | `1.00` / `0.00` | `[0.263, 0.720]` (`True`) | `$0.2773` / `327,258` | `23.6s` |
+| Cloud `deepseek-v4p1-flash` · `ragbench_60` | `decoupled` | 1 | 0.700 | 0.695 | `0.2949→0.0824` | `0.27559→0.18955` | `1.00` / `0.00` | `[0.329, 0.823]` (`True`) | `$0.3732` / `385,344` | `36.7s` |
+| Local `Qwen3.5-9B` · `holdout_24` | `single_pass` | 0 | 0.958 | 0.951 | `0.0000→0.0714` | `0.00000→0.01020` | `1.00` / `0.00` | `[0.218, 0.900]` (`True`) | unpriced / `39,807` | `110.1s` |
+| Local `Qwen3.5-9B` · `holdout_24` | `decoupled` | 0 | 0.958 | 0.948 | `0.0139→0.0714` | `0.00232→0.01020` | `1.00` / `0.00` | `[0.242, 0.911]` (`True`) | unpriced / `28,779` | `100.6s` |
+
+- **Holdout category & temporal diagnostics (`BF-009`):** Cloud passed `8/8` each on abstention and multi-hop in both modes. Single-pass passed `8/8` temporal cases and `4/4` diagnostics. One malformed decoupled response reduced those to `7/8` and `3/4`. Local `Qwen3.5-9B` passed `8/8` `abstention`, `8/8` `multi_hop`, `7/8` `temporal` (both modes), and `3/4` (`single_pass`) vs `4/4` (`decoupled`) temporal diagnostics.
+- **Stage latency (`BF-021`, `decoupled`):** Cloud `holdout_24` mean `extraction=5.3s`, `verification=3.8s`; local `Qwen3.5-9B` mean `extraction=23.8s`, `verification=78.8s` (`1` `faithfulness_fallback` call `31.8s`).
+- **How to read the matrix.** Both Fireworks (`max_tokens=16384`) and local Qwen (`max_tokens=2048`) calibration/holdout runs executed on `0.7.0` with frozen prompt `2.5.0`. Errors count as misses for ITT. AUC and calibration use successful judgments only. ECE and Brier compare raw and isotonic scores on the same evaluation split. The small calibration sets yielded ambiguous conformal predictions. [Reproduction steps](docs/TESTS-INSTRUCTIONS.md#benchmark-070) · [Scoring decision](docs/DECISIONS.md#adr-024).
+
+On local `Qwen3.5-9B-UD-Q4_K_XL` (`2.5.0`, `--reasoning off`), both `single_pass` and `decoupled` passed **`8/8`** checks and **`8/8`** exact intended verdicts (`decoupled` used `7,905` total tokens across 16 calls vs `12,541` tokens across 8 calls for `single_pass`). On the smaller historical `Qwen3 4B` (`2.5.0`), `single_pass` fixed the manager-approval bypass verdict (`UNGROUNDED` → `CONTRADICTED`), still missed `new_strengthening` (`might→will`: `1.0` / `SUPPORTED`), and returned `UNGROUNDED` (score `0.0`) on `modal` (`may→will`) where `CONTRADICTED` was expected. Per [ADR-017](docs/DECISIONS.md#adr-017), `single_pass` stays the default for cost/latency and `decoupled` is recommended for small local judges (e.g. 4B) and accuracy-sensitive runs. For cross-framework comparison, see the [shadow benchmarks below](#shadow-benchmarks) (measured on `v0.7.0`, prompt `2.5.0`).
 
 ### Earlier Prompt Comparisons (`2.4.0` & `2.3.1`)
 
@@ -131,36 +171,42 @@ Each fraction counts cases passing every applicable check. Ragas ran on two case
 
 ## Shadow benchmarks
 
-![KalibRAG 0.4.0 shadow benchmark ITT accuracy comparison against ragas and deepeval (measured on identical 0.4.0rc2)](docs/assets/kalibrag-benchmark.svg)
+![KalibRAG 0.7.0 shadow benchmark ITT accuracy comparison across 5 frameworks](docs/assets/kalibrag-benchmark.svg)
 
-Measured on `0.4.0rc2` (identical prompt `2.4.0` and evaluator code to `0.4.0`) against Fireworks `accounts/fireworks/models/deepseek-v4p1-flash` (`temperature=0.0`, uncached) using isolated Python 3.12 environments (`ragas 0.4.4`, `deepeval 4.3.7`). Results use full intent-to-treat (**ITT**) subsets unless labeled as matched completions (`Common`). Inspect the [per-dataset JSON](docs/rc2-benchmark-results.json) or regenerate the chart with `tools/render_benchmark.py`.
+These separate shadow comparisons were run on `0.7.0` (isolated Python `3.12.14` venvs; `litellm 1.80.0` for the 5-framework venv and `litellm 1.115.1` for isolated `ragchecker 0.1.9`). The shadow scorer already counts errors as misses. Measurements were uncached on prompt `2.5.0` against Fireworks `accounts/fireworks/models/deepseek-v4p1-flash` (`temperature=0.0`, `max_tokens=8192`) across `ragas 0.4.4`, `trulens 2.17.2`, `deepeval 4.3.7`, and isolated `ragchecker 0.1.9` / `refchecker 0.2.17` on `RAGBench N=60`; dataset SHA-256 hashes verified against `dataset_manifest.json`. Results use full intent-to-treat (**ITT**) subsets unless labeled `Common`. Inspect the [per-dataset JSON](docs/v070-benchmark-results.json), reproduce via [`examples/v070_benchmark_suite.py`](examples/v070_benchmark_suite.py), or regenerate the chart with `tools/render_benchmark.py`.
 
-### Prompt `2.4.0` Shadow Comparison (`deepseek-v4p1-flash`, measured on `0.4.0rc2`)
+[Reproduce the isolated RAGChecker comparison](docs/TESTS-INSTRUCTIONS.md#shadow-070). The saved RAGBench results include 60 labeled score pairs. Both judges returned scores on 52 examples. ITT includes all 60. Verify the matched metrics offline with the installed package from the checkout.
 
-| Benchmark | `kalibrag` Cov / ITT Acc@0.50 / ROC-AUC / Err% | `ragas` (`0.4.4`) Cov / ITT Acc@0.50 / ROC-AUC / Err% | `deepeval` (`4.3.7`) Cov / ITT Acc@0.50 / ROC-AUC / Err% | Pairwise (`kalibrag` vs `ragas` / `deepeval`) |
-|---|---|---|---|---|
-| **RAGBench** (`N=60`: 20 HotpotQA, 20 MS MARCO, 20 FinQA) | **98.3%** / **75.0%** / **0.759** / **1.7%** | 90.0% / 58.3% / 0.728 / 10.0% | 71.7% / 33.3% / 0.479 / 28.3% | vs `ragas`: `Common=54, r=0.741, ρ=0.773, agree=75.9%, κ=0.538`<br>vs `deepeval`: `Common=42, r=0.438, ρ=0.395, agree=59.5%, κ=0.261` |
-| **RGB Pooled** (`N=60`: 15 per ability) | **100.0%** / **80.0%** / **0.878** / **0.0%** | 98.3% / 76.7% / 0.754 / 1.7% | 83.3% / 48.3% / 0.552 / 16.7% | vs `ragas`: `Common=59, r=0.586, ρ=0.596, agree=72.9%, κ=0.456`<br>vs `deepeval`: `Common=50, r=0.230, ρ=0.205, agree=50.0%, κ=0.108` |
-| **FRAMES Arm A — Full-Hop** (`N=25`, positive-only agreement) | **100.0%** / — / — / **0.0%** | 84.0% / — / — / 16.0% | 84.0% / — / — / 16.0% | vs `ragas`: `Common=21, r=0.302, ρ=0.255, agree=81.0%, κ=0.391`<br>vs `deepeval`: `Common=21, agree=85.7%, κ=0.000` |
-| **FRAMES Arm B — Missing-Hop** (`N=25`, abstention vs hallucination) | **100.0%** / **100.0%** / **1.000** / **0.0%** | 96.0% / 52.0% / 0.542 / 4.0% | 96.0% / 44.0% / 0.500 / 4.0% | vs `ragas`: `Common=24, r=0.209, ρ=0.209, agree=54.2%, κ=0.083`<br>vs `deepeval`: `Common=24, agree=45.8%, κ=0.000` |
+```bash
+python examples/v070_benchmark_suite.py --verify-ragchecker docs/v070-benchmark-results.json
+```
 
-> **Table notes**: `Cov` is non-error completion rate (not accuracy). `—` denotes mathematically undefined metrics (`FRAMES Arm A` is a positive-only control arm; `deepeval` returned constant `1.0` on FRAMES so `r`/`ρ` divide by zero). `FRAMES Arm B` (`N=25`) is a small constructed abstention-vs-hallucination separation split. Every error across all three frameworks was a reasoning-token `max_tokens` exhaustion (`kalibrag`: `1/170`, `ragas`: `12/170`, `deepeval`: `32/170`).
+### Current — Prompt `2.5.0` Shadow Comparison (`v0.7.0`, `deepseek-v4p1-flash`)
 
-- **RGB per-ability ITT Acc@0.50 (`N=15` each, `kalibrag` vs `ragas` vs `deepeval`)**: `noise_robustness` **100.0%** vs **100.0%** vs 33.3%; `negative_rejection` **86.7%** vs 40.0% vs 46.7%; `information_integration` 53.3% vs **86.7%** vs 46.7%; `counterfactual_robustness` **80.0%** vs **80.0%** vs 66.7%.
-- **RAGBench separation & error profile**: `kalibrag` achieved `faithful_mean=0.696`, `hallu_mean=0.235`, `separation_gap=0.461` (`1` `thinking_truncation` error); `ragas` achieved `separation_gap=0.299` (`6` incomplete-output errors); `deepeval` achieved `separation_gap=-0.085` (`17` `thinking_truncation` errors).
+| Benchmark | `kalibrag` | `zero_shot` | `ragas` (`0.4.4`) | `trulens` (`2.17.2`) | `deepeval` (`4.3.7`) | `ragchecker` (`0.1.9` isolated) |
+|---|---|---|---|---|---|---|
+| **RAGBench (`N=60`)** ITT / AUC / ECE / Err% | **68.3%** / **0.747** / **0.192** / 8.3% | **68.3%** / 0.709 / 0.298 / **0.0%** | 60.0% / 0.718 / 0.287 / 6.7% | 58.3% / 0.641 / 0.396 / **0.0%** | 36.7% / 0.577 / 0.399 / 31.7% | 58.3% / 0.658 / 0.283 / 5.0% |
+| **RGB Pooled (`N=60`)** ITT / AUC / ECE / Err% | **80.0%** / **0.874** / **0.153** / **0.0%** | 75.0% / 0.772 / 0.242 / **0.0%** | 78.3% / 0.790 / 0.246 / 1.7% | 65.0% / 0.642 / 0.358 / **0.0%** | 45.0% / 0.611 / 0.444 / 15.0% | — |
+| **FRAMES Arm B (`N=25`)** ITT / AUC / ECE / Err% | **100.0%** / **1.000** / **0.000** / **0.0%** | **100.0%** / **1.000** / **0.000** / **0.0%** | 52.0% / 0.500 / 0.480 / **0.0%** | 84.0% / 0.833 / 0.160 / **0.0%** | 40.0% / 0.500 / 0.500 / 20.0% | — |
+| **FRAMES Arm A (`N=25`)** Eval / Err% *(pos-only)* | **25/25** / **0.0%** | **25/25** / **0.0%** | 23/25 / 8.0% | **25/25** / **0.0%** | **25/25** / **0.0%** | — |
+
+- **Mean latency per example (`RAGBench` / `RGB` / `FRAMES B`):** `zero_shot` `5.1s` / `3.9s` / `1.6s`; `kalibrag` `21.0s` / `7.6s` / `2.3s`; `trulens` `9.1s` / `13.2s` / `7.1s`; `ragas` `18.8s` / `15.2s` / `13.3s`; `ragchecker` `40.8s` (RAGBench); `deepeval` `46.2s` / `59.5s` / `40.4s`.
+- **Pairwise on `RAGBench` (`kalibrag` vs):** `trulens` (`Common=55, Δ=+18.2%, p=0.013, κ=0.507`), `ragas` (`Common=53, Δ=+11.3%, p=0.109, κ=0.631`), `ragchecker` (`Common=52, Δ=+13.5%, p=0.143, κ=0.391`), `deepeval` (`Common=38, Δ=+23.7%, p=0.064, κ=0.162`), `zero_shot` (`Common=55, Δ=+3.6%, p=0.500, κ=0.926`).
+- **RGB per-ability ITT (`N=15` each, `kalibrag` / `zero_shot` / `ragas` / `trulens` / `deepeval`):** `noise_robustness` **100.0%** / **100.0%** / 93.3% / **100.0%** / 33.3%; `negative_rejection` **86.7%** / 66.7% / 53.3% / 33.3% / 46.7%; `information_integration` 53.3% / 53.3% / **86.7%** / 46.7% / 33.3%; `counterfactual_robustness` **80.0%** / **80.0%** / **80.0%** / **80.0%** / 66.7%.
 
 ### Archived Larger Cross-Framework Runs
 
-These historical runs were not rerun on `0.4.0rc2` and reflect earlier releases and judge settings:
+These historical runs reflect earlier releases and judge settings:
 
-- **`Pooled-1800` (`nvidia/nemotron-3-ultra-550b-a55b`, 7 datasets)**: `kalibrag` Cov `100.0%`, ITT Acc `80.9%`, ROC-AUC `0.840` vs `ragas` (`99.4%` / `72.4%` / `0.752`; vs `kalibrag` `r=0.645, ρ=0.675`, raw `r=0.697, ρ=0.682`), `ragchecker` (`99.8%` / `69.1%` / `0.741`), `trulens` (`100.0%` / `61.6%` / `0.721`), `deepeval` (`98.8%` / `54.9%` / `0.569`).
-- **`Core-700` (`deepseek-v4p1-flash`, 7 datasets)**: `kalibrag` Cov `100.0%`, ITT Acc `83.4%`, ROC-AUC `0.873` vs `ragas` (`98.9%` / `72.6%` / `0.751`; vs `kalibrag` `r=0.624, ρ=0.674`, raw `r=0.699, ρ=0.678`).
+- **`0.4.0rc2` / Prompt `2.4.0` (`deepseek-v4p1-flash`, [`docs/rc2-benchmark-results.json`](docs/rc2-benchmark-results.json)):** `RAGBench N=60` `kalibrag` `75.0%` vs `ragas` `58.3%`, `deepeval` `33.3%`; `RGB N=60` `80.0%` vs `76.7%`, `48.3%`; `FRAMES Arm B N=25` `100.0%` vs `52.0%`, `44.0%`.
+- **`Pooled-1800` (`nvidia/nemotron-3-ultra-550b-a55b`, 7 datasets):** `kalibrag` Cov `100.0%`, ITT Acc `80.9%`, ROC-AUC `0.840` vs `ragas` (`99.4%` / `72.4%` / `0.752`), `ragchecker` (`99.8%` / `69.1%` / `0.741`), `trulens` (`100.0%` / `61.6%` / `0.721`), `deepeval` (`98.8%` / `54.9%` / `0.569`).
+- **`Core-700` (`deepseek-v4p1-flash`, 7 datasets):** `kalibrag` Cov `100.0%`, ITT Acc `83.4%`, ROC-AUC `0.873` vs `ragas` (`98.9%` / `72.6%` / `0.751`).
 
 ### Audited Divergence & Limitations
 
-- **Abstention handling (`ragas` divergence):** Explicit abstentions on unanswerable queries score `1.0` in `kalibrag`, whereas `ragas` frequently scores them `0.0` (driving the divergence on RGB `negative_rejection` — `86.7%` vs `40.0%` — and FRAMES Arm B — `100.0%` vs `52.0%`).
-- **Thinking-token & short-answer behavior (`deepeval` divergence):** `deepeval` incurs thinking-token truncation on reasoning models (`28.3%` err on RAGBench, `16.7%` on RGB, `16.0%` on FRAMES Arm A) and frequently scores short unsupported or contradicted answers `1.0`.
-- **Hard failure modes & calibration:** `information_integration` on RGB (`53.3%` vs `ragas` `86.7%`) and multi-step FinQA arithmetic/table questions remain harder cases for strict claim decomposition. Default `strict` faithfulness is a binary-separation decision rule; use `faithfulness_mode="proportional"` for raw claim ratios or `kalibrag.core.calibration` for probability calibration.
+- **Abstention handling (`ragas` / `trulens` divergence):** Explicit abstentions on unanswerable queries score `1.0` in `kalibrag` and `zero_shot`, whereas `ragas` frequently scores them `0.0` (driving RGB `negative_rejection` — `86.7%` vs `53.3%` — and FRAMES Arm B — `100.0%` vs `52.0%`; `trulens` scored `33.3%` on RGB `negative_rejection` and `84.0%` on FRAMES Arm B).
+- **Thinking-token truncation (`deepeval` divergence):** `deepeval` incurs thinking-token truncation on reasoning models (`31.7%` err on RAGBench, `15.0%` on RGB, `20.0%` on FRAMES Arm B; `0.0%` on FRAMES Arm A). At `max_tokens=8192`, `kalibrag` also hit `5/60` (`8.3%`) on RAGBench (`4` `thinking_truncation`, `1` `json_truncation`; raising to `16,384` in calibration cut RAGBench errors to `2/60` `single_pass` / `1/60` `decoupled`).
+- **Hard failure modes & calibration:** `ragas` outperforms `kalibrag` on RGB `information_integration` (`86.7%` vs `53.3%`), while `kalibrag` leads pooled RGB ITT (`80.0%` vs `78.3%`), ROC-AUC (`0.874`), ECE (`0.153`), and Brier (`0.159`). Multi-step FinQA arithmetic/table questions remain harder cases for strict claim decomposition. Default `strict` faithfulness is a binary-separation decision rule; use `faithfulness_mode="proportional"` for raw claim ratios or `kalibrag.core.calibration` for probability calibration.
 
 ## Documentation
 
@@ -180,7 +226,7 @@ Each step says exactly what file to create and what goes in it.
 
 ### 1. Install kalibrag into your project's environment
 
-While in beta, `kalibrag` is distributed on **TestPyPI** only — follow the exact beta install steps in [Install](#install) above (`kalibrag==0.4.3` with `--no-deps` after installing runtime dependencies from PyPI), or install from a local source checkout:
+For the local 0.7.0 beta, follow [Install](#install) or use an editable checkout for development.
 
 ```bash
 pip install -e /path/to/kalibrag
@@ -251,6 +297,23 @@ class MyAdapter(BaseAdapter):
 logs, a batch you ran manually) — skip writing an adapter entirely. Put the
 output in each dataset example's `metadata.precomputed_output` and use the
 built-in `static` adapter (see [Dataset format](#dataset-format)).
+
+**LangChain LCEL chain (`callable` adapter recipe):**
+```python
+def run_lcel(question: str):
+    docs = retriever.invoke(question)
+    contexts = [d.page_content for d in docs]
+    answer = rag_chain.invoke({"question": question, "context": "\n\n".join(contexts)})
+    return answer, contexts
+```
+
+**LlamaIndex query engine (`callable` adapter recipe):**
+```python
+def run_llamaindex(question: str):
+    resp = query_engine.query(question)
+    return str(resp), [node.get_content() for node in resp.source_nodes]
+```
+Point `config.yaml` at either function with `adapter: callable` and `adapter_config: {fn: "my_adapter:run_lcel"}` (or `my_adapter:run_llamaindex`).
 
 ### 4. Write a config file
 
@@ -375,7 +438,7 @@ between lines.
 | `input` | string | **yes** | What's given to your system. |
 | `reference` | string | no | A ground-truth answer. Required by `text_similarity`'s metrics; some other evaluators use it when present. |
 | `context` | list of strings | no | Retrieved passages — only relevant for RAG/retrieval tracks. Omit entirely for non-RAG evaluation. |
-| `metadata` | object | no | Anything else. Reserved/special keys: `precomputed_output` (required for the built-in `static` adapter — see below), `relevant_chunks` (required for `retrieval` track's `precision_at_k`/`recall_at_k`/`mrr` — a list of strings that must exactly match entries in `context` to count as relevant; see [Metric reference](#metric-reference)), and optional `expected_points` (`list[str]`) / `expected_point_checks` (`dict`) for the external `report.md` per-point coverage table (kept strictly outside judge prompts and scores). |
+| `metadata` | object | no | Anything else. Reserved/special keys: `precomputed_output` (required for the built-in `static` adapter — see below), `relevant_chunks` (required for `retrieval` track's `precision_at_k`/`recall_at_k`/`mrr` — a list of strings that must exactly match entries in `context` to count as relevant; see [Metric reference](#metric-reference)), and optional `expected_points` (`list[str]`, heuristic token matching) / `expected_point_checks` (`dict`, exact validated mapping) for the external `report.md` per-point coverage table (kept strictly outside judge prompts and scores). |
 
 Full example using every field:
 ```json
@@ -705,11 +768,15 @@ evaluator_config:
 ## Report formats
 
 For conceptual labels such as `owner`, supply `metadata.expected_point_checks`.
-With only `expected_points`, the Markdown reporter looks for the label's words.
-It can miss a named person when the answer never uses the word “owner”.
-Map each point to text from the answer and the corresponding proof claim.
-Use null for a missing excerpt or claim. Convert numeric claim references to
-claim text and include the verdict for a contradicted or ungrounded claim.
+With only `expected_points`, the Markdown reporter uses heuristic token matching
+(`6/15` short-ID and `5/15` sentence mismatches observed on `0.4.3` vs `15/15` exact
+with `expected_point_checks`) and emits a warning in `report.md`.
+Map each point to text from the answer and the corresponding proof claim (or `claim_id`,
+and optional `proof_id`/`proof_sha256` to catch stale snapshots).
+Use `null` for a missing excerpt or claim. The reporter validates proof references even
+when `excerpt` is `null` and surfaces `missing_proof_claim`, `ambiguous_proof_claim`,
+`invalid_verdict`, `verdict_conflict`, `claim_text_mismatch`, `stale_excerpt`, and
+`stale_proof_ref` instead of silently showing `covered`.
 
 The CLI's terminal output is always short — aggregate scores and the report
 path, nothing else. The report **file** is the full write-up:
@@ -737,6 +804,11 @@ Python API because the legacy JSON array shape stays unchanged.
 ## CLI
 
 ```bash
+# Zero-clone offline demo
+kalibrag demo                                          # run 5-row zero-key showcase in temp dir (no stray files)
+kalibrag demo --dir ./kalibrag-demo                    # save config.yaml, dataset.jsonl, and report.md (--overwrite to replace)
+kalibrag demo --keep                                   # save demo files into ./kalibrag-demo
+
 # Core execution
 kalibrag run --config config.yaml                      # score a run and write report (no RunStore JSON saved by default)
 kalibrag run --config config.yaml --save-run           # score a run, write report, and persist RunStore snapshot
@@ -770,6 +842,7 @@ Runtime override flags shared across `run`, `assert`, and `compare`:
 - `--faithfulness-mode {strict,proportional,penalized}` and `--hallucination-penalty FLOAT` (`[0.0, 1.0]`)
 - `--concurrency INT` (`>= 1`), `--async` (`Runner.arun` coroutine engine), `--rpm FLOAT`, `--tpm FLOAT`
 - `--isolated`, `--no-cache`, `--save-run`, and `--no-save-run` (`run`)
+- `--repeats INT` (`>= 1`, bypasses cache when `> 1` for variance estimation), `--noise-tolerance FLOAT`, and `--bootstrap` (`diff` / `compare`)
 - **Exit codes**: `0` = success, `1` = `assert` threshold/error-budget failure, `2` = configuration error, `3` = `run` example-error gate failure (any errored example not permitted by `max_error_rate`) or execution error.
 
 ## Caching & Isolated Execution
@@ -880,7 +953,7 @@ less provider-agnostic, in exchange for peer-reviewed metric implementations.
 
 **Tested RC2 dependencies** — On Windows with Python 3.12, all eight Ragas
 tests passed with `ragas==0.4.4` and `langchain-community==0.3.31`.
-Use the [constrained installation](#local-release-candidate) to reproduce this
+Use the [constrained installation](#local-wheel--constrained-python-312-verification-profile) to reproduce this
 combination. If an import fails, check the installed versions with
 `python -m pip show ragas langchain-community` and run `python -m pip check`.
 
@@ -977,11 +1050,11 @@ There is no frozen 1.x compatibility promise yet.
 
 ## Status
 
-**`kalibrag` is in beta — published to [TestPyPI](https://test.pypi.org/project/kalibrag/) only** (production PyPI deferred until exiting beta).
-`v0.4.3` fixes missing, duplicate-text (`ambiguous_proof_claim`), and unrecognized-verdict (`invalid_verdict`) references in `MarkdownReporter`'s `expected_point_checks` table, commits the runnable [`examples/prompt250_holdout.py`](examples/prompt250_holdout.py) fixture, and refreshes README tables/SVG/demo GIF.
-Prompt `2.5.0` ([`ADR-018`](docs/DECISIONS.md#adr-018)): Fireworks holdout **`16/16`** per mode ([JSON](docs/v041-prompt250-unseen-results.json)); local Qwen3 4B ([JSON](docs/qwen-250-results.json)) **`7/8`** recorded checks / **`6/8`** exact intended verdicts (`single_pass`) vs **`8/8`** / **`8/8`** (`decoupled`).
-Per [`ADR-017`](docs/DECISIONS.md#adr-017), `single_pass` remains default for cost/latency and `decoupled` is recommended for local 4B judges and accuracy-sensitive runs.
-See [VALIDATION_PLAN.md](docs/VALIDATION_PLAN.md#release-evidence-matrix) for versioned CI/TestPyPI/smoke matrix provenance. Next phases (`v0.4.4+` / `v0.5.0+`) are tracked in [BETA_FEEDBACK_IMPLEMENTATION.md](docs/BETA_FEEDBACK_IMPLEMENTATION.md#next-phases-v041--v050).
+**`kalibrag` is in beta — published to [TestPyPI](https://test.pypi.org/project/kalibrag/) only** (production PyPI deferred until `v1.0.0`; `0.7.0` supersedes `0.4.3` and carries `0.4.4`–`0.6.0`).
+`v0.7.0` refreshes all headline shadow benchmarks (`docs/v070-benchmark-results.json`, 6 frameworks on prompt `2.5.0`), adds the disjoint 24-row unseen holdout (`examples/v070_unseen_holdout.jsonl`), records the cloud `deepseek-v4p1-flash` vs. local `Qwen3.5-9B` calibration/conformal/PPI/stage-latency matrix (`docs/v070-calibration-results.json`), and regenerates all README SVGs byte-identically from committed JSON artifacts.
+Prompt `2.5.0` ([`ADR-018`](docs/DECISIONS.md#adr-018)): `v0.7.0` 24-row unseen holdout cloud **`24/24`** single-pass and **`23/24`** decoupled, local **`23/24`** `Qwen3.5-9B` in both modes; earlier 8-pair Fireworks holdout **`16/16`** per mode ([JSON](docs/v041-prompt250-unseen-results.json)); local `Qwen3.5-9B` ([JSON](docs/qwen35-9b-250-results.json)) **`8/8`** both modes.
+Per [`ADR-017`](docs/DECISIONS.md#adr-017), `single_pass` remains default for cost/latency and `decoupled` is recommended for small local judges (e.g. 4B) and accuracy-sensitive runs.
+See [VALIDATION_PLAN.md](docs/VALIDATION_PLAN.md#release-evidence-matrix) for versioned CI/TestPyPI/smoke matrix provenance. Next phases (`v0.8.0` → `v1.0.0`) are tracked in [ROADMAP_1_0.md](docs/ROADMAP_1_0.md).
 
 KalibRAG includes six evaluation tracks (`rag`, `graph`,
 `retrieval`, `text_similarity`, `generic`, plus optional `ragas`), three
@@ -997,7 +1070,7 @@ person alongside other work.
 
 Before proposing a feature or change, check the
 [Scope & Contribution Filter](docs/GUARDRAILS.md#3-scope--contribution-filter-issues-fixes--upgrades)
-for what is accepted, deferred to later phases (`v0.4.1`–`v0.5.0+`), or out of scope (no servers/UI/DBs, no required heavy deps, no silent fallbacks, no unvalidated prompt patches).
+for what is accepted, deferred to upcoming milestones (`v0.8.0`–`v1.0.0`), or out of scope (no servers/UI/DBs, no required heavy deps, no silent fallbacks, no unvalidated prompt patches).
 
 When filing a bug report or trying to break `kalibrag`, please include:
 1. `kalibrag --version`, Python version, judge model (`judge_model` / `api_base` host), and the output of `kalibrag validate --config <path>` (runs offline with 0 LLM calls).

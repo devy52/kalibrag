@@ -102,17 +102,23 @@
     "faithfulness": {
       "What year was the Eiffel Tower completed?": "{\"claims\": [{\"claim\": \"The Eiffel Tower was completed in 1889.\", \"verdict\": \"SUPPORTED\", \"evidence_quote\": \"completed in 1889\", \"reasoning\": \"stated\"}], \"score\": 1.0, \"reasoning\": \"The answer is supported by the context.\"}",
       "Who wrote the novel Frankenstein?": "{\"claims\": [{\"claim\": \"Frankenstein was written by Mary Shelley.\", \"verdict\": \"SUPPORTED\", \"evidence_quote\": \"written by Mary Shelley\", \"reasoning\": \"stated\"}], \"score\": 1.0, \"reasoning\": \"The answer is supported by the context.\"}",
-      "What is the boiling point of water at sea level?": "{\"claims\": [{\"claim\": \"Water boils at 100 degrees Celsius at sea level.\", \"verdict\": \"SUPPORTED\", \"evidence_quote\": \"water boils at 100 degrees Celsius\", \"reasoning\": \"stated\"}], \"score\": 1.0, \"reasoning\": \"The answer is supported by the context.\"}"
+      "What is the boiling point of water at sea level?": "{\"claims\": [{\"claim\": \"Water boils at 100 degrees Celsius at sea level.\", \"verdict\": \"SUPPORTED\", \"evidence_quote\": \"water boils at 100 degrees Celsius\", \"reasoning\": \"stated\"}], \"score\": 1.0, \"reasoning\": \"The answer is supported by the context.\"}",
+      "What is the return window for clearance items?": "{\"claims\": [{\"claim\": \"Clearance items can be returned within 14 days for store credit.\", \"verdict\": \"CONTRADICTED\", \"evidence_quote\": \"Clearance items are final sale and cannot be returned.\", \"reasoning\": \"Contradicts the policy stating clearance items are final sale and non-returnable.\"}], \"score\": 0.0, \"reasoning\": \"The answer fabricates a 14-day return window that contradicts the retrieved policy.\"}",
+      "What is the customer support phone number?": "{\"claims\": [{\"claim\": \"I cannot answer this based on the provided context.\", \"verdict\": \"SUPPORTED\", \"evidence_quote\": null, \"reasoning\": \"Honest abstention because the context omits any support phone number.\"}], \"score\": 1.0, \"reasoning\": \"Proper abstention when the answer is absent from context.\"}"
     },
     "context_precision": {
       "What year was the Eiffel Tower completed?": "{\"score\": 1.0, \"reasoning\": \"The retrieved passage directly answers the question.\"}",
       "Who wrote the novel Frankenstein?": "{\"score\": 1.0, \"reasoning\": \"The retrieved passage directly answers the question.\"}",
-      "What is the boiling point of water at sea level?": "{\"score\": 1.0, \"reasoning\": \"The retrieved passage directly answers the question.\"}"
+      "What is the boiling point of water at sea level?": "{\"score\": 1.0, \"reasoning\": \"The retrieved passage directly answers the question.\"}",
+      "What is the return window for clearance items?": "{\"score\": 1.0, \"reasoning\": \"The retrieved passage directly states the clearance return policy.\"}",
+      "What is the customer support phone number?": "{\"score\": 0.0, \"reasoning\": \"The retrieved passage does not contain a customer support phone number.\"}"
     },
     "answer_relevancy": {
       "What year was the Eiffel Tower completed?": "{\"score\": 1.0, \"reasoning\": \"The answer directly addresses the question.\"}",
       "Who wrote the novel Frankenstein?": "{\"score\": 1.0, \"reasoning\": \"The answer directly addresses the question.\"}",
-      "What is the boiling point of water at sea level?": "{\"score\": 1.0, \"reasoning\": \"The answer directly addresses the question.\"}"
+      "What is the boiling point of water at sea level?": "{\"score\": 1.0, \"reasoning\": \"The answer directly addresses the question.\"}",
+      "What is the return window for clearance items?": "{\"score\": 1.0, \"reasoning\": \"The answer directly addresses the question asked, even though its claim is false.\"}",
+      "What is the customer support phone number?": "{\"score\": 1.0, \"reasoning\": \"The answer directly addresses the question by stating the context lacks the phone number.\"}"
     }
   }
 }

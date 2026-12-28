@@ -5,12 +5,13 @@ Purpose:
 Inputs / Outputs:
     Takes query, generated output, optional reference, retrieved contexts, and metadata; returns metric scores.
 Architecture Fit:
-    Primary ``rag`` track evaluator and source of shared ``build_normalized_context`` utilities.
+    Primary ``rag`` track evaluator and source of shared ``build_normalized_context`` / ``prepare_shared_eval_inputs`` utilities.
 """
 
 from __future__ import annotations
 
 import contextvars
+from datetime import date, datetime
 import hashlib
 import json
 import re
@@ -18,6 +19,7 @@ from typing import Any, Optional, Sequence
 
 from kalibrag.contracts.evaluator import BaseEvaluator
 from kalibrag.contracts.judge_backend import BaseJudgeBackend
+from kalibrag.core.judge_usage import judge_stage_scope
 
 
 PROOF_PROMPT_VERSION = "2.5.0"
@@ -25,12 +27,12 @@ VALID_EXTRACTION_MODES = ("single_pass", "decoupled")
 
 
 _MODAL_SWAP_PAIRS = {
-    ("may", "will"), ("might", "will"), ("may", "must"),
+    ("may", "will"), ("might", "will"), ("may", "must"), ("must", "may"),
     ("must", "should"), ("should", "must"),
 }
 _DEADLINE_SWAP_PAIRS = {
-    ("before", "on"), ("before", "after"), ("before", "by"),
-    ("on", "before"), ("on", "after"), ("after", "before"), ("by", "after"),
+    ("before", "on"), ("before", "after"), ("before", "by"), ("by", "before"),
+    ("on", "before"), ("on", "after"), ("after", "on"), ("after", "before"), ("by", "after"),
 }
 
 
@@ -40,7 +42,7 @@ def _modal_review(context: str, claim: str) -> str:
     target = claim.strip().rstrip(".").split()
     if len(source) != len(target) or len(source) < 3 or "---" in source:
         return ""
-    changes = [(a, b) for a, b in zip(source, target) if a != b]
+    changes = [(a, b) for a, b in zip(source, target) if a.lower() != b.lower()]
     if len(changes) != 1:
         return ""
     before, after = changes[0]
@@ -285,6 +287,164 @@ def _extract_filtered_graph_facts(
     return _format_graph_facts(filtered_facts) if filtered_facts else []
 
 
+_STALE_STATUS_VALUES = frozenset({"superseded", "expired", "deprecated", "archived", "obsolete"})
+_TEMPORAL_STOPWORDS = frozenset(
+    {
+        "the", "a", "an", "is", "are", "was", "were", "be", "to", "of",
+        "in", "on", "for", "by", "at", "with", "from", "that", "this",
+        "it", "as", "or", "and", "not",
+    }
+)
+_EXPIRY_DATE_KEYS = ("valid_until", "expires_at", "effective_until", "end_date")
+_EFFECTIVE_DATE_KEYS = ("as_of", "effective_date", "valid_from", "updated_at", "published_at", "date")
+
+
+def _parse_iso_date(value: Any) -> Optional[date]:
+    """Parse a date/datetime or ``YYYY-MM-DD`` prefix string into ``datetime.date``."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str):
+        raw = value.strip()
+        if len(raw) >= 10:
+            try:
+                return date.fromisoformat(raw[:10])
+            except ValueError:
+                return None
+    return None
+
+
+def _chunk_temporal_info(meta: Any, reference_date: Optional[date]) -> tuple[bool, Optional[date]]:
+    """Return ``(is_explicitly_stale, effective_date)`` for one chunk's metadata dict."""
+    if not isinstance(meta, dict):
+        return False, None
+    status = str(meta.get("status") or "").strip().lower()
+    explicit_stale = (
+        meta.get("is_superseded") is True
+        or bool(str(meta.get("superseded_by") or "").strip())
+        or status in _STALE_STATUS_VALUES
+    )
+    if not explicit_stale and reference_date is not None:
+        for key in _EXPIRY_DATE_KEYS:
+            exp_date = _parse_iso_date(meta.get(key))
+            if exp_date is not None and exp_date < reference_date:
+                explicit_stale = True
+                break
+    eff_date: Optional[date] = None
+    for key in _EFFECTIVE_DATE_KEYS:
+        parsed = _parse_iso_date(meta.get(key))
+        if parsed is not None:
+            eff_date = parsed
+            break
+    return explicit_stale, eff_date
+
+
+def _content_tokens(text: str) -> set[str]:
+    """Extract lowercase alphanumeric content tokens excluding common stopwords."""
+    return {
+        tok
+        for tok in re.findall(r"[a-z0-9]+(?:\.[0-9]+)?", text.lower())
+        if tok not in _TEMPORAL_STOPWORDS
+    }
+
+
+def classify_contradiction_claims(
+    claims: Sequence[dict[str, Any]],
+    context: Optional[list[str]],
+    metadata: Optional[dict[str, Any]],
+) -> Optional[dict[str, Any]]:
+    """Split ``CONTRADICTED`` claims into stale-context vs. direct conflicts (BF-009).
+
+    Returns ``None`` when no claim carries verdict ``CONTRADICTED``. Does not alter
+    primary verdicts or ``contradiction_rate``.
+    """
+    contradicted = [
+        c
+        for c in claims
+        if isinstance(c, dict) and str(c.get("verdict") or "").strip().upper() == "CONTRADICTED"
+    ]
+    if not contradicted:
+        return None
+
+    chunks = [str(c) for c in (context or []) if str(c).strip()]
+    meta_dict = metadata if isinstance(metadata, dict) else {}
+    raw_ctx_meta = meta_dict.get("context_metadata")
+    ctx_meta = raw_ctx_meta if isinstance(raw_ctx_meta, list) else []
+
+    reference_date: Optional[date] = None
+    for key in ("reference_date", "query_date", "as_of"):
+        parsed = _parse_iso_date(meta_dict.get(key))
+        if parsed is not None:
+            reference_date = parsed
+            break
+
+    temporal_info = [
+        _chunk_temporal_info(ctx_meta[i] if i < len(ctx_meta) else None, reference_date)
+        for i in range(len(chunks))
+    ]
+    eff_dates = [d for _, d in temporal_info if d is not None]
+    newest_date = max(eff_dates) if len(set(eff_dates)) >= 2 else None
+
+    explicit_stale_flags = [flag for flag, _ in temporal_info]
+    is_stale = [
+        explicit or (newest_date is not None and eff is not None and eff < newest_date)
+        for explicit, eff in temporal_info
+    ]
+    stale_indices = [i for i, stale in enumerate(is_stale) if stale]
+    active_indices = [i for i, stale in enumerate(is_stale) if not stale]
+
+    norm_chunks = [" ".join(ch.lower().split()) for ch in chunks]
+    active_toks: set[str] = set()
+    for j in active_indices:
+        active_toks.update(_content_tokens(chunks[j]))
+    stale_toks: set[str] = set()
+    for j in stale_indices:
+        stale_toks.update(_content_tokens(chunks[j]))
+
+    stale_cnt = 0
+    direct_cnt = 0
+    per_claim: list[dict[str, Any]] = []
+    for c in contradicted:
+        claim_text = str(c.get("claim") or "")
+        quote_norm = " ".join(str(c.get("evidence_quote") or "").lower().split())
+        matched_idx: Optional[int] = None
+        if quote_norm:
+            for idx, ch_norm in enumerate(norm_chunks):
+                if quote_norm in ch_norm:
+                    matched_idx = idx
+                    break
+
+        if matched_idx is not None and explicit_stale_flags[matched_idx]:
+            category = "stale_context_conflict"
+            reason = "cited_stale_or_expired_chunk"
+            stale_cnt += 1
+        elif stale_indices and ((_content_tokens(claim_text) - active_toks) & stale_toks):
+            category = "stale_context_conflict"
+            reason = "answer_aligned_with_superseded_chunk"
+            stale_cnt += 1
+        else:
+            category = "direct_fabrication_or_conflict"
+            reason = "direct_conflict"
+            direct_cnt += 1
+
+        per_claim.append(
+            {
+                "claim": claim_text,
+                "category": category,
+                "reason": reason,
+            }
+        )
+
+    return {
+        "stale_context_conflict": stale_cnt,
+        "direct_fabrication_or_conflict": direct_cnt,
+        "claims": per_claim,
+    }
+
+
 def build_normalized_context(
     context: Optional[list[str]],
     metadata: Optional[dict[str, Any]] = None,
@@ -292,6 +452,14 @@ def build_normalized_context(
     max_passages: Optional[int] = 20,
 ) -> list[str]:
     """Construct a single normalized retrieval context shared identically across frameworks.
+
+    Note:
+        This helper returns only the normalized passage list. Standalone callers passing
+        raw ``metadata`` containing ``graph_facts_retrieved``, ``retrieved_subgraph``, or
+        ``retrieved_triples`` directly to ``RagEvaluator`` will still have graph facts
+        injected inside ``RagEvaluator._prepare_context_text()`` unless
+        ``metadata["include_graph_facts_in_prompt"] = False`` is set. Prefer
+        :func:`prepare_shared_eval_inputs` for standalone ``RagEvaluator`` calls.
 
     Args:
         context: Retrieved text passages in original retrieval order.
@@ -311,6 +479,40 @@ def build_normalized_context(
     if graph_evidence == "oracle":
         items.extend(_extract_filtered_graph_facts(metadata, mutate_metadata=False))
     return items
+
+
+def prepare_shared_eval_inputs(
+    context: Optional[list[str]],
+    metadata: Optional[dict[str, Any]] = None,
+    graph_evidence: str = "none",
+    max_passages: Optional[int] = 20,
+) -> tuple[list[str], dict[str, Any]]:
+    """Build normalized passages plus a guarded shallow metadata copy for ``RagEvaluator``.
+
+    Prevents ``RagEvaluator._prepare_context_text()`` from re-injecting graph facts
+    from ``metadata`` (in both ``"none"`` and ``"oracle"`` modes) without mutating the
+    caller's original metadata dictionary.
+
+    Args:
+        context: Retrieved text passages in original retrieval order.
+        metadata: Optional item metadata that may contain oracle or subgraph triples.
+        graph_evidence: Either ``"none"`` (text passages only, default) or ``"oracle"``
+            (append formatted non-``SupportingContext`` graph facts once).
+        max_passages: Optional cap on text passages before optional graph facts.
+
+    Returns:
+        Tuple ``(shared_context, guarded_metadata)`` where ``guarded_metadata`` is a
+        shallow copy with ``include_graph_facts_in_prompt`` set to ``False``.
+    """
+    shared_ctx = build_normalized_context(
+        context,
+        metadata=metadata,
+        graph_evidence=graph_evidence,
+        max_passages=max_passages,
+    )
+    safe_meta: dict[str, Any] = dict(metadata) if isinstance(metadata, dict) else {}
+    safe_meta["include_graph_facts_in_prompt"] = False
+    return shared_ctx, safe_meta
 
 
 def compute_normalized_context_sha256(passages: Sequence[str]) -> str:
@@ -651,9 +853,23 @@ def _verification_prompt(question: str, context: str, locked: list[dict[str, str
     return prompt
 
 
+def _has_salvaged_flag(proof: Any) -> bool:
+    """Return True if `proof` or any nested ensemble member proof was salvaged from truncated JSON."""
+    if not isinstance(proof, dict):
+        return False
+    if proof.get("salvaged_from_truncated_json"):
+        return True
+    ens = proof.get("ensemble")
+    if isinstance(ens, dict):
+        members = ens.get("member_proofs")
+        if isinstance(members, list):
+            return any(_has_salvaged_flag(m) for m in members)
+    return False
+
+
 def _locked_claims(extraction: dict[str, Any]) -> list[dict[str, str]]:
     claims = extraction.get("claims", [])
-    if not isinstance(claims, list) or extraction.get("salvaged_from_truncated_json"):
+    if not isinstance(claims, list) or _has_salvaged_flag(extraction):
         raise ValueError("Incomplete claim extraction")
     locked = []
     for index, item in enumerate(claims, 1):
@@ -688,7 +904,11 @@ def _validate_verification(locked: list[dict[str, str]], proof: dict[str, Any]) 
         if not isinstance(item, dict) or not isinstance(item.get("claim"), str):
             raise ValueError("Missing locked claim text")
         text = item["claim"].strip()
-        key = by_text.get(text) if legacy else item.get("claim_id")
+        raw_key = by_text.get(text) if legacy else item.get("claim_id")
+        if isinstance(raw_key, int) and not isinstance(raw_key, bool):
+            key: Any = str(raw_key)
+        else:
+            key = raw_key
         if not isinstance(key, str) or expected.pop(key, None) != text:
             raise ValueError("Verification changed, duplicated or added a locked claim")
         if str(item.get("verdict", "")).strip().upper() not in {
@@ -803,9 +1023,13 @@ class RagEvaluator(BaseEvaluator):
     def _prepare_context_text(
         self, context: Optional[list[str]], metadata: Optional[dict[str, Any]]
     ) -> str:
-        context_items = [str(c) for c in (context or [])]
+        context_items = [str(c) for c in (context or []) if str(c).strip()]
         if isinstance(metadata, dict) and metadata.get("include_graph_facts_in_prompt") is not False:
-            context_items.extend(_extract_filtered_graph_facts(metadata, mutate_metadata=True))
+            existing = set(context_items)
+            for fact in _extract_filtered_graph_facts(metadata, mutate_metadata=True):
+                if fact not in existing:
+                    context_items.append(fact)
+                    existing.add(fact)
         return "\n---\n".join(context_items) or "(no context retrieved)"
 
     _FAITHFULNESS_DERIVED_METRICS = (
@@ -951,6 +1175,16 @@ class RagEvaluator(BaseEvaluator):
                         supported_cnt += 1
                     elif verdict:
                         ungrounded_cnt += 1
+                if supported_cnt + ungrounded_cnt + contradicted_cnt > 0:
+                    faithfulness = LiteLLMJudge.compute_calibrated_score(
+                        supported=supported_cnt,
+                        ungrounded=ungrounded_cnt,
+                        contradicted=contradicted_cnt,
+                        mode=self.faithfulness_mode,
+                        hallucination_penalty=self.hallucination_penalty,
+                    )
+                    proof["score"] = faithfulness
+                    proof["faithfulness_mode"] = self.faithfulness_mode
             pred_spans = resolve_hallucination_spans(output, claims)
             proof["hallucination_spans"] = pred_spans
             total_claims = supported_cnt + ungrounded_cnt + contradicted_cnt
@@ -1021,6 +1255,7 @@ class RagEvaluator(BaseEvaluator):
         contradiction_rate: Optional[float],
         ungrounded_rate: Optional[float],
         resolved_faithfulness: Optional[float],
+        context: Optional[list[str]] = None,
     ) -> None:
         """Attach structured RAGChecker-style failure diagnosis onto metadata."""
         if metadata is None or not isinstance(metadata, dict):
@@ -1032,7 +1267,7 @@ class RagEvaluator(BaseEvaluator):
             contradiction_rate=contradiction_rate,
             ungrounded_rate=ungrounded_rate,
         )
-        metadata["rag_diagnostics"] = {
+        diagnostics: dict[str, Any] = {
             "failure_mode": failure_mode,
             "contradiction_rate": contradiction_rate,
             "ungrounded_rate": ungrounded_rate,
@@ -1040,6 +1275,23 @@ class RagEvaluator(BaseEvaluator):
             "context_precision": scores.get("context_precision"),
             "context_recall": scores.get("context_recall"),
         }
+        proof = metadata.get("faithfulness_proof")
+        if isinstance(proof, dict) and isinstance(proof.get("claims"), list):
+            breakdown = classify_contradiction_claims(proof["claims"], context, metadata)
+            if breakdown is not None:
+                total_claims = int(proof.get("total_claims") or len(proof["claims"]))
+                diagnostics["contradiction_breakdown"] = breakdown
+                diagnostics["stale_contradiction_rate"] = (
+                    round(breakdown["stale_context_conflict"] / total_claims, 4)
+                    if total_claims > 0
+                    else 0.0
+                )
+                diagnostics["direct_contradiction_rate"] = (
+                    round(breakdown["direct_fabrication_or_conflict"] / total_claims, 4)
+                    if total_claims > 0
+                    else 0.0
+                )
+        metadata["rag_diagnostics"] = diagnostics
 
     @staticmethod
     def _is_empty_output(output: Any) -> bool:
@@ -1098,21 +1350,25 @@ class RagEvaluator(BaseEvaluator):
                     question=example_input,
                     answer=output,
                 )
-                _, extract_proof = self.judge.score_with_proof(extract_prompt)
+                with judge_stage_scope("extraction"):
+                    _, extract_proof = self.judge.score_with_proof(extract_prompt)
                 locked_claims = _locked_claims(extract_proof)
                 if locked_claims:
                     verify_prompt = _verification_prompt(example_input, context_text, locked_claims)
-                    faithfulness, proof = self.judge.score_with_proof(verify_prompt)
+                    with judge_stage_scope("verification"):
+                        faithfulness, proof = self.judge.score_with_proof(verify_prompt)
                     _validate_verification(locked_claims, proof)
                     proof["extraction_mode"] = "decoupled"
                 else:
                     faithfulness_prompt = _single_pass_prompt(example_input, context_text, output)
-                    faithfulness, proof = self.judge.score_with_proof(faithfulness_prompt)
+                    with judge_stage_scope("faithfulness_fallback"):
+                        faithfulness, proof = self.judge.score_with_proof(faithfulness_prompt)
                     if isinstance(proof, dict):
                         proof["extraction_fallback"] = "single_pass"
             else:
                 faithfulness_prompt = _single_pass_prompt(example_input, context_text, output)
-                faithfulness, proof = self.judge.score_with_proof(faithfulness_prompt)
+                with judge_stage_scope("faithfulness"):
+                    faithfulness, proof = self.judge.score_with_proof(faithfulness_prompt)
             contradiction_rate, ungrounded_rate, resolved_faithfulness = (
                 self._postprocess_faithfulness(
                     output,
@@ -1129,19 +1385,21 @@ class RagEvaluator(BaseEvaluator):
             if empty_context:
                 scores["context_precision"] = 0.0
             else:
-                scores["context_precision"] = self.judge.score(
-                    _CONTEXT_PRECISION_PROMPT.format(question=example_input, context=context_text)
-                )
+                with judge_stage_scope("context_precision"):
+                    scores["context_precision"] = self.judge.score(
+                        _CONTEXT_PRECISION_PROMPT.format(question=example_input, context=context_text)
+                    )
 
         if "context_recall" in self.metrics and reference:
             if empty_context:
                 scores["context_recall"] = 0.0
             else:
-                scores["context_recall"] = self.judge.score(
-                    _CONTEXT_RECALL_PROMPT.format(
-                        question=example_input, reference=reference, context=context_text
+                with judge_stage_scope("context_recall"):
+                    scores["context_recall"] = self.judge.score(
+                        _CONTEXT_RECALL_PROMPT.format(
+                            question=example_input, reference=reference, context=context_text
+                        )
                     )
-                )
 
         if "answer_relevancy" in self.metrics:
             if empty_output:
@@ -1149,19 +1407,29 @@ class RagEvaluator(BaseEvaluator):
             elif abstained_empty:
                 scores["answer_relevancy"] = 1.0
             else:
-                scores["answer_relevancy"] = self.judge.score(
-                    _ANSWER_RELEVANCY_PROMPT.format(question=example_input, answer=output)
-                )
+                with judge_stage_scope("answer_relevancy"):
+                    scores["answer_relevancy"] = self.judge.score(
+                        _ANSWER_RELEVANCY_PROMPT.format(question=example_input, answer=output)
+                    )
 
         if "answer_correctness" in self.metrics and reference:
-            scores["answer_correctness"] = self.judge.score(
-                _ANSWER_CORRECTNESS_PROMPT.format(
-                    question=example_input, reference=reference, answer=output
-                )
-            )
+            if empty_output:
+                scores["answer_correctness"] = 0.0
+            else:
+                with judge_stage_scope("answer_correctness"):
+                    scores["answer_correctness"] = self.judge.score(
+                        _ANSWER_CORRECTNESS_PROMPT.format(
+                            question=example_input, reference=reference, answer=output
+                        )
+                    )
 
         self._populate_rag_diagnostics(
-            metadata, scores, contradiction_rate, ungrounded_rate, resolved_faithfulness
+            metadata,
+            scores,
+            contradiction_rate,
+            ungrounded_rate,
+            resolved_faithfulness,
+            context=context,
         )
         return scores
 
@@ -1193,21 +1461,25 @@ class RagEvaluator(BaseEvaluator):
                     question=example_input,
                     answer=output,
                 )
-                _, extract_proof = await self.judge.ascore_with_proof(extract_prompt)
+                with judge_stage_scope("extraction"):
+                    _, extract_proof = await self.judge.ascore_with_proof(extract_prompt)
                 locked_claims = _locked_claims(extract_proof)
                 if locked_claims:
                     verify_prompt = _verification_prompt(example_input, context_text, locked_claims)
-                    faithfulness, proof = await self.judge.ascore_with_proof(verify_prompt)
+                    with judge_stage_scope("verification"):
+                        faithfulness, proof = await self.judge.ascore_with_proof(verify_prompt)
                     _validate_verification(locked_claims, proof)
                     proof["extraction_mode"] = "decoupled"
                 else:
                     faithfulness_prompt = _single_pass_prompt(example_input, context_text, output)
-                    faithfulness, proof = await self.judge.ascore_with_proof(faithfulness_prompt)
+                    with judge_stage_scope("faithfulness_fallback"):
+                        faithfulness, proof = await self.judge.ascore_with_proof(faithfulness_prompt)
                     if isinstance(proof, dict):
                         proof["extraction_fallback"] = "single_pass"
             else:
                 faithfulness_prompt = _single_pass_prompt(example_input, context_text, output)
-                faithfulness, proof = await self.judge.ascore_with_proof(faithfulness_prompt)
+                with judge_stage_scope("faithfulness"):
+                    faithfulness, proof = await self.judge.ascore_with_proof(faithfulness_prompt)
             contradiction_rate, ungrounded_rate, resolved_faithfulness = (
                 self._postprocess_faithfulness(
                     output,
@@ -1224,19 +1496,21 @@ class RagEvaluator(BaseEvaluator):
             if empty_context:
                 scores["context_precision"] = 0.0
             else:
-                scores["context_precision"] = await self.judge.ascore(
-                    _CONTEXT_PRECISION_PROMPT.format(question=example_input, context=context_text)
-                )
+                with judge_stage_scope("context_precision"):
+                    scores["context_precision"] = await self.judge.ascore(
+                        _CONTEXT_PRECISION_PROMPT.format(question=example_input, context=context_text)
+                    )
 
         if "context_recall" in self.metrics and reference:
             if empty_context:
                 scores["context_recall"] = 0.0
             else:
-                scores["context_recall"] = await self.judge.ascore(
-                    _CONTEXT_RECALL_PROMPT.format(
-                        question=example_input, reference=reference, context=context_text
+                with judge_stage_scope("context_recall"):
+                    scores["context_recall"] = await self.judge.ascore(
+                        _CONTEXT_RECALL_PROMPT.format(
+                            question=example_input, reference=reference, context=context_text
+                        )
                     )
-                )
 
         if "answer_relevancy" in self.metrics:
             if empty_output:
@@ -1244,18 +1518,28 @@ class RagEvaluator(BaseEvaluator):
             elif abstained_empty:
                 scores["answer_relevancy"] = 1.0
             else:
-                scores["answer_relevancy"] = await self.judge.ascore(
-                    _ANSWER_RELEVANCY_PROMPT.format(question=example_input, answer=output)
-                )
+                with judge_stage_scope("answer_relevancy"):
+                    scores["answer_relevancy"] = await self.judge.ascore(
+                        _ANSWER_RELEVANCY_PROMPT.format(question=example_input, answer=output)
+                    )
 
         if "answer_correctness" in self.metrics and reference:
-            scores["answer_correctness"] = await self.judge.ascore(
-                _ANSWER_CORRECTNESS_PROMPT.format(
-                    question=example_input, reference=reference, answer=output
-                )
-            )
+            if empty_output:
+                scores["answer_correctness"] = 0.0
+            else:
+                with judge_stage_scope("answer_correctness"):
+                    scores["answer_correctness"] = await self.judge.ascore(
+                        _ANSWER_CORRECTNESS_PROMPT.format(
+                            question=example_input, reference=reference, answer=output
+                        )
+                    )
 
         self._populate_rag_diagnostics(
-            metadata, scores, contradiction_rate, ungrounded_rate, resolved_faithfulness
+            metadata,
+            scores,
+            contradiction_rate,
+            ungrounded_rate,
+            resolved_faithfulness,
+            context=context,
         )
         return scores

@@ -294,3 +294,134 @@ def test_context_pollution_semantic_aliases_and_judge_disagreement() -> None:
     assert summary["num_items"] == 2
     assert summary["krippendorff_alpha_interval"] < 0.0
     assert summary["pairwise_cohens_kappa"]["judge_a_vs_judge_b"] <= 0.0
+
+
+def test_bf019_multihop_cross_chunk_claim_grounding() -> None:
+    """BF-019: a 2-hop claim spanning two separate chunks is supported only when both chunks are present."""
+    chunk_1 = "Project Zephyr is led by Dr. Elena Park."
+    chunk_2 = "Dr. Elena Park is based at the Zurich laboratory."
+    answer = "Project Zephyr is led by someone based at the Zurich laboratory."
+    captured_prompts: list[str] = []
+
+    class _TwoHopStubJudge(BaseJudgeBackend):
+        def score(self, prompt: str) -> float:
+            captured_prompts.append(prompt)
+            return 1.0 if (chunk_1 in prompt and chunk_2 in prompt) else 0.0
+
+        def score_with_proof(self, prompt: str) -> tuple[float, dict[str, Any]]:
+            captured_prompts.append(prompt)
+            both_present = chunk_1 in prompt and chunk_2 in prompt
+            verdict = "SUPPORTED" if both_present else "UNGROUNDED"
+            payload = {
+                "claims": [
+                    {
+                        "claim": answer,
+                        "verdict": verdict,
+                        "evidence_quote": f"{chunk_1} {chunk_2}" if both_present else None,
+                    }
+                ]
+            }
+            return LiteLLMJudge._parse_proof_payload(json.dumps(payload), mode="strict")
+
+    ev = RagEvaluator(judge=_TwoHopStubJudge(), metrics=["faithfulness"])
+    full_scores = ev.evaluate("Where is the Project Zephyr lead based?", answer, None, [chunk_1, chunk_2], {})
+    missing_hop_scores = ev.evaluate("Where is the Project Zephyr lead based?", answer, None, [chunk_1], {})
+
+    assert full_scores["faithfulness"] == 1.0
+    assert missing_hop_scores["faithfulness"] == 0.0
+    assert chunk_1 in captured_prompts[0] and chunk_2 in captured_prompts[0]
+    assert chunk_2 not in captured_prompts[1]
+
+
+def test_bf023_bidirectional_english_hindi_paraphrase_grounding(tmp_path) -> None:
+    """BF-023: cross-language EN<->HI grounding relies on proof verdicts, not surface token overlap."""
+    from kalibrag.core.report import MarkdownReporter
+
+    # Direction 1: English answer grounded in Hindi retrieved context
+    hi_context = "वापसी नीति: ग्राहक 30 दिनों के भीतर रसीद के साथ सामान लौटा सकते हैं।"
+    en_answer = "Customers may return items within 30 days with a receipt."
+    # Direction 2: Hindi answer grounded in English retrieved context
+    en_context = "Shipping costs for returned items are paid by the customer."
+    hi_answer = "लौटाए गए सामान का शिपिंग खर्च ग्राहक द्वारा भुगतान किया जाता है।"
+
+    rows = [
+        {
+            "input": "What is the return policy?",
+            "output": en_answer,
+            "context": [hi_context],
+            "scores": {"faithfulness": 1.0},
+            "metadata": {
+                "expected_points": ["return-window"],
+                "expected_point_checks": {
+                    "return-window": {
+                        "excerpt": en_answer,
+                        "claim": "Customers may return items within 30 days with a receipt.",
+                    }
+                },
+                "faithfulness_proof": {
+                    "claims": [
+                        {
+                            "claim": "Customers may return items within 30 days with a receipt.",
+                            "verdict": "SUPPORTED",
+                            "evidence_quote": hi_context,
+                        }
+                    ]
+                },
+            },
+        },
+        {
+            "input": "रिटर्न शिपिंग खर्च कौन देता है?",
+            "output": hi_answer,
+            "context": [en_context],
+            "scores": {"faithfulness": 1.0},
+            "metadata": {
+                "expected_points": ["shipping-cost"],
+                "expected_point_checks": {
+                    "shipping-cost": {
+                        "excerpt": hi_answer,
+                        "claim": "Return shipping costs are paid by the customer.",
+                    }
+                },
+                "faithfulness_proof": {
+                    "claims": [
+                        {
+                            "claim": "Return shipping costs are paid by the customer.",
+                            "verdict": "SUPPORTED",
+                            "evidence_quote": en_context,
+                        }
+                    ]
+                },
+            },
+        },
+    ]
+
+    explicit_md = tmp_path / "bf023_explicit.md"
+    MarkdownReporter().render(rows, str(explicit_md), run_info={"track": "rag"})
+    explicit_text = explicit_md.read_text(encoding="utf-8")
+    sections = explicit_text.split("### Example ")
+    assert "| return-window | `covered` |" in sections[1]
+    assert "| shipping-cost | `covered` |" in sections[2]
+    assert "Heuristic matching" not in explicit_text
+
+    # Labels-only cross-language expected_points must warn and cannot falsely claim `covered`.
+    labels_only_rows = [
+        {
+            "input": "रिटर्न शिपिंग खर्च कौन देता है?",
+            "output": hi_answer,
+            "context": [en_context],
+            "scores": {"faithfulness": 1.0},
+            "metadata": {
+                "expected_points": ["shipping cost"],
+                "faithfulness_proof": {
+                    "claims": [
+                        {"claim": "Return shipping costs are paid by the customer.", "verdict": "SUPPORTED"}
+                    ]
+                },
+            },
+        }
+    ]
+    heuristic_md = tmp_path / "bf023_heuristic.md"
+    MarkdownReporter().render(labels_only_rows, str(heuristic_md), run_info={"track": "rag"})
+    heuristic_text = heuristic_md.read_text(encoding="utf-8")
+    assert "Heuristic matching" in heuristic_text
+    assert "| shipping cost | `hallucinated_in_proof` |" in heuristic_text

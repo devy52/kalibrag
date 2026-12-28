@@ -61,23 +61,42 @@ class _Bucket:
             self.tokens = min(self.capacity, self.tokens + elapsed * self.refill_rate)
             self.last_refill = now
 
-    def reserve(self, amount: float) -> float:
-        """Reserve `amount` tokens and return required wait time in seconds (0.0 if immediate)."""
+    def peek_wait(self, amount: float, now: float) -> float:
+        """Compute required wait time at `now` without mutating bucket state."""
         req = _validate_non_negative_finite("amount", amount)
-        now = self.clock()
-        self._refill(now)
-        if req == 0.0:
+        if req <= 0.0:
             return 0.0
+        elapsed = max(0.0, now - self.last_refill)
+        available = min(self.capacity, self.tokens + elapsed * self.refill_rate)
+        if available >= req:
+            return 0.0
+        deficit = req - available
+        base_time = max(now, self.last_refill)
+        return (base_time + deficit / self.refill_rate) - now
+
+    def commit(self, amount: float, now: float, dispatch_time: float) -> None:
+        """Deduct `amount` relative to `now` without double-counting scheduled wait time."""
+        req = _validate_non_negative_finite("amount", amount)
+        if req <= 0.0:
+            return
+        self._refill(now)
         if self.tokens >= req:
             self.tokens -= req
-            return 0.0
-        deficit = req - self.tokens
-        base_time = max(now, self.last_refill)
-        scheduled_at = base_time + deficit / self.refill_rate
-        # Preserve virtual scheduling timestamp so concurrent arrivals queue sequentially
-        self.tokens = 0.0
-        self.last_refill = scheduled_at
-        return scheduled_at - now
+            if dispatch_time > self.last_refill:
+                self.last_refill = dispatch_time
+        else:
+            deficit = req - self.tokens
+            base_time = max(now, self.last_refill)
+            scheduled_at = base_time + deficit / self.refill_rate
+            self.tokens = 0.0
+            self.last_refill = max(dispatch_time, scheduled_at)
+
+    def reserve(self, amount: float) -> float:
+        """Reserve `amount` tokens and return required wait time in seconds (0.0 if immediate)."""
+        now = self.clock()
+        wait = self.peek_wait(amount, now)
+        self.commit(amount, now, now + wait)
+        return wait
 
 
 class TokenBucketRateLimiter:
@@ -127,13 +146,19 @@ class TokenBucketRateLimiter:
     def _reserve_wait(self, estimated_tokens: int = 1) -> float:
         req_tokens = _validate_non_negative_finite("estimated_tokens", estimated_tokens)
         with self._lock:
-            wait_rpm = self._rpm_bucket.reserve(1.0) if self._rpm_bucket is not None else 0.0
+            now = self._clock()
+            wait_rpm = self._rpm_bucket.peek_wait(1.0, now) if self._rpm_bucket is not None else 0.0
             wait_tpm = (
-                self._tpm_bucket.reserve(req_tokens)
+                self._tpm_bucket.peek_wait(req_tokens, now)
                 if self._tpm_bucket is not None
                 else 0.0
             )
             wait_sec = max(wait_rpm, wait_tpm)
+            dispatch_time = now + wait_sec
+            if self._rpm_bucket is not None:
+                self._rpm_bucket.commit(1.0, now, dispatch_time)
+            if self._tpm_bucket is not None:
+                self._tpm_bucket.commit(req_tokens, now, dispatch_time)
             self.total_wait_seconds += wait_sec
             self.total_requests += 1
             return wait_sec

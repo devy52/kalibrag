@@ -15,10 +15,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        python-version: ["3.10", "3.11", "3.12", "3.13"]
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
 
     steps:
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
 
@@ -50,6 +50,10 @@ jobs:
           "$VENV_PY" -c "import os, kalibrag; assert kalibrag.__version__ == os.environ['TESTPYPI_VERSION']; print('imported:', kalibrag.__version__)"
           "$VENV_CLI" --version
           "$VENV_CLI" --help >/dev/null
+          "$VENV_CLI" demo
+          "$VENV_CLI" demo --dir "$WORK_DIR/demo-out"
+          test -f "$WORK_DIR/demo-out/report.md"
+          "$VENV_CLI" assert --config "$WORK_DIR/demo-out/config.yaml" --isolated
 
           cat > "$WORK_DIR/data.jsonl" <<'EOF'
           {"input": "What is 2+2?", "output": "4", "reference": "4"}
@@ -80,7 +84,7 @@ jobs:
   real-framework-integrations:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
