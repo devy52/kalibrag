@@ -586,6 +586,40 @@ Set `evaluator_config: {extraction_mode: decoupled}` (`ADR-011`, default `"singl
 > `kalibrag.core.calibration` on your own labelled data; kalibrag does not
 > silently calibrate the printed score.
 
+#### Illustrative `answer_correctness` cutoffs & 3-band review routing
+
+`kalibrag` has no built-in default cutoff for `answer_correctness` — thresholds
+stay caller-configured in `ThresholdConfig`. Partial answers and wrong values
+can land between `0.50` and `0.85`, so a single `0.50` cutoff trades higher
+recall for more false passes.
+
+As an **illustrative review policy** (not a universal default and not built into
+`ThresholdConfig`), here is how a 3-band split partitions `@mbachaud`'s reported
+counts from [Discussion #1](https://github.com/devy52/kalibrag/discussions/1)
+(`863` scored out of `864` answers across `216` EnterpriseRAG-Bench questions,
+4 retrieval setups, Claude Opus labels, local `qwen3.5:9b`):
+
+| Band | Action | Right | Wrong | Total (`n=863`) | Share |
+|---|---|---:|---:|---:|---:|
+| `< 0.50` | Auto-reject | `7` | `204` | `211` | `24.4%` |
+| `0.50 ≤ score < 0.70` | Send for review | `36` | `54` | `90` | `10.4%` |
+| `≥ 0.70` | Auto-pass | `544` | `18` | `562` | `65.1%` |
+
+- **What this illustrates:** Only `90/863` (`10.4%`) go to review, avoiding
+  auto-rejection of `36` right answers while catching `54/72` false passes at
+  `0.50`.
+- **Caveats:** Calculated from the tester's reported counts (not a CSV rerun
+  and no human grading); the 4 retrieval setups share the same `216` questions;
+  `18` wrong answers still pass `≥ 0.70` (including wrong numeric values like
+  `erb_262`, where `30%` scored `0.85` against a `35–50%` range); and the `1`
+  unscored row (`864 - 863`) must fail closed to **review or reject**, never
+  pass.
+- **Recommended instead of fixed cutoffs:** Split your labelled data **by
+  question** (not row, when multiple retrieval setups share questions) and fit
+  `IsotonicCalibrator` or `ConformalCalibrator` from
+  `kalibrag.core.calibration` to choose cutoffs and an uncertainty band for your
+  own pipeline.
+
 ### `track: ragas` — same four metrics via peer-reviewed Ragas implementations, requires `pip install kalibrag[ragas]`
 
 Same names and requirements as `rag` above, computed by Ragas instead of
