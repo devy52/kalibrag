@@ -48,6 +48,26 @@ Local `Qwen3.5-9B-UD-Q4_K_XL` (`llama-server`, `--reasoning off`, `--cache-ram 0
   - `candidate_v2`: **`12/16`** (`consistent_extra_detail 4/4`, `contradictory_extra_detail 3/4`, **`out_of_range_numeric 4/4`** [`num_1`: **`0.0`**], `partial_omission 1/4`, `0` false hallucination alarms). Zero regressions → promoted to **`ANSWER_CORRECTNESS_PROMPT_VERSION = "2.0.0"`** (`PROOF_PROMPT_VERSION` frozen at `"2.5.0"`).
 - **Separate diagnostic replay (`examples.md`, not used for tuning):** `baseline_v1` `1/7` (`erb_458`: `0.8`; `erb_434`: `0.0`; `erb_300/402/404`: `0.5`; `erb_274`: `0.9`; `erb_262`: `0.85`). `candidate_v2` completed `1/7` (`erb_434`: `0.5`, still below `0.8`); `erb_458` timed out under local CPU `max_tokens=1024` / `timeout=240` and `llama-server` was stopped cleanly (`LLAMA_PROCESS=NONE`).
 
+## `v0.8.0` Verification *(branch `dev/v0.8.0` — unpublished)*
+
+- **Phase A (`a48429b`):** Bumped `constraints.txt` `pillow==13.0.0 → 13.1.0` (`pip-audit`: `No known vulnerabilities found`, exit `0`; removed `--ignore-vuln CVE-2026-137940` and expiry guard from `.github/workflows/ci.yml`; marked [`ADR-026`](DECISIONS.md#adr-026) `superseded`). Added `.github/dependabot.yml` (`c33738c`), `metadata["answer_correctness_reasoning"]` (`BF-026`), opt-in `verification_retries: int = 0` (`BF-027`), Ollama `presence_penalty: 0` tip (`BF-028`), and `tests/test_v080_phase_a.py` (`9 passed`).
+- **Phase B (`03c54f3`):** Added `hypothesis>=6.100` (`[dev]`, `requirements-dev.txt`), `tests/test_v080_fuzz.py` (fixed `UnicodeDecodeError` in `FileCache.get_entry()` and non-`dict`/non-`EvalExample` validation in `to_eval_examples()` / `load_dataset()`), and `tests/test_v080_soak.py` (`N=2,000` sync/async + cancellation soak; `21 passed`).
+- **Phase C (`3b09c8c`):** Completed `BF-029` (`RGB information_integration`), ERB question-grouped calibration, and `BF-025` (`ADR-027`, `ANSWER_CORRECTNESS_PROMPT_VERSION = "2.0.0"`; `PROOF_PROMPT_VERSION` frozen at `"2.5.0"`). Full suite passed: **`600 passed, 6 skipped in 128.20s`**.
+- **Phase D (local `dev/v0.8.0`, Windows Python `3.14.7`, `.venv`):**
+  - Added [`docs/MIGRATION_AND_EXTENSIONS.md`](MIGRATION_AND_EXTENSIONS.md), [`tests/test_docs_links.py`](../tests/test_docs_links.py), and [`tests/test_v080_coverage.py`](../tests/test_v080_coverage.py).
+  - Regenerated `docs/assets/kalibrag-validation.svg` (`tools/render_validation.py`) and `docs/assets/kalibrag-demo.gif` (`600994 → 603478` bytes). (`docs/assets/kalibrag-benchmark.svg` unchanged — `v0.7.0` shadow benchmarks were not rerun.)
+  - Coverage run (`pytest --cov=kalibrag --cov-report=term-missing -q -k "not soak"`): **`604 passed, 1 failed, 6 skipped, 3 deselected in 81.53s`** (`test_docs_links.py` caught 3 stale `#upgrading-from-039-to-070` anchors, fixed to `#upgrading-from-039-to-080`); **`TOTAL 7285 stmts, 749 miss, 90%`** (up from `88%` / `860` miss; `ragas_backed.py` accounts for `88` skipped lines on Python `3.14`, i.e., `90.8%` excluding `ragas_backed.py` — still below the `92%` `ROADMAP_1_0.md` exit gate until further `api.py` / `baseline_harnesses.py` / `graph.py` coverage is added).
+  - `ruff check kalibrag tests`: **`All checks passed!`**
+  - `pyright`: **`0 errors, 0 warnings, 0 informations`**
+  - `bandit -r kalibrag -ll -ii`: **`No issues identified`** (`0` Medium/High, `4` Low, `12243` LOC)
+  - `twine check --strict dist/*`: **`PASSED`** (wheel & sdist)
+  - `check-wheel-contents dist/kalibrag-0.8.0-py3-none-any.whl`: **`OK`**
+
+| Local `0.8.0` artifact | Bytes | SHA-256 |
+|---|---:|---|
+| `kalibrag-0.8.0-py3-none-any.whl` | `198637` | `535499a140da64350cfaae7cf91dc1054475f683576af5744e95f29ed2e4f1c0` |
+| `kalibrag-0.8.0.tar.gz` | `476945` | `ab08c943c43200b40a97e1f0da3d977baac0375dd234ae39f83774877ccdeb9b` |
+
 ## `v0.7.0` Empirical Benchmark & Calibration Refresh *(local `dev/v0.7.0`)*
 
 - **Step 1 — Reproducible runner & disjoint 24-row unseen holdout (`3705bb0`):** Added [`examples/v070_benchmark_suite.py`](../examples/v070_benchmark_suite.py) and [`examples/v070_unseen_holdout.jsonl`](../examples/v070_unseen_holdout.jsonl) (`multi_hop`/`abstention`/`temporal`, 8 each, 4/4 label balance; `PROOF_PROMPT_VERSION = "2.5.0"` frozen per `ADR-017`). Verified dataset SHA-256 hashes against `_local_archive/benchmarks_v034/dataset_manifest.json`:
@@ -169,6 +189,7 @@ General verdict-boundary clarification in `_PROOF_FAITHFULNESS_PROMPT` (`PROOF_P
 | `0.5.0` | local `dev/v0.5.0` | Local `.venv` Python 3.14.7 + `Qwen3.5-9B` 3-case temporal holdout (carried into `0.6.0`) | `540 passed, 6 skipped` | [Phase 10 verification](#v050-phase-10-verification-local-devv050) |
 | `0.6.0` | local `dev/v0.6.0` | Local `.venv` Python 3.14.7 + outside-repo Python 3.12.14 wheel demo smoke (carried into `0.7.0`) | `555 passed, 6 skipped` | [v0.6.0 verification](#v060-pre-10-ergonomics--schema-verification-local-devv060) |
 | `0.7.0` | `13df530` | TestPyPI publish (`core/text-metrics/audit`) + 15-cell OS × Python `3.10`–`3.14` + real frameworks + `main` CI (`3.10`–`3.14`, `ADR-026` 30-day Pillow exception expiring `2027-01-27`) | `success` · `16/16` jobs · `575 passed, 0 skipped` | [publish `52228422359`](https://github.com/devy52/kalibrag/actions/runs/52228422359) · [smoke `52228766360`](https://github.com/devy52/kalibrag/actions/runs/52228766360) · [CI `52228372172`](https://github.com/devy52/kalibrag/actions/runs/52228372172) |
+| `0.8.0` | branch `dev/v0.8.0` | Local `.venv` Python `3.14.7` (`-k "not soak"` + coverage `90%`) + draft PR branch CI pending (`pillow==13.1.0`, zero CVE exemptions) | `604 passed, 6 skipped, 3 deselected` (`test_docs_links` `1/1` after anchor fix) | [v0.8.0 verification](#v080-verification-branch-devv080--unpublished) |
 
 ## Local `0.4.0` release preparation
 

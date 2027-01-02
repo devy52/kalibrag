@@ -21,7 +21,7 @@ Pass `--dir ./kalibrag-demo` (or `--keep`) to write `config.yaml`, `dataset.json
 
 ## Contents
 
-- [Upgrading from 0.3.9 to 0.7.0](#upgrading-from-039-to-070)
+- [Upgrading from 0.3.9 to 0.8.0](#upgrading-from-039-to-080)
 - [Why](#why)
 - [Install](#install)
 - [Live checks](#live-checks)
@@ -45,8 +45,12 @@ Pass `--dir ./kalibrag-demo` (or `--keep`) to write `config.yaml`, `dataset.json
 - [Contributing](#contributing)
 - [License](#license)
 
-## Upgrading from 0.3.9 to 0.7.0
+## Upgrading from 0.3.9 to 0.8.0
 
+- **`v0.8.0` (branch `dev/v0.8.0`, Production Hardening, Beta Fixes & `1.0` Docs):** Hardens core reliability and completes `BF-024`–`BF-029` while keeping `PROOF_PROMPT_VERSION = "2.5.0"` frozen (latest published TestPyPI release remains `0.7.0`):
+  - **Dependency & security hygiene:** Bumped `pillow==13.1.0` in `constraints.txt`, clearing `CVE-2026-137940` (`ADR-026` superseded; strict `pip-audit` restored in CI). Added weekly `.github/dependabot.yml` monitoring.
+  - **Beta field-audit fixes (`BF-024`–`BF-029`):** Illustrative 3-band `answer_correctness` cutoff example + ERB question-grouped calibration (`BF-024`); promoted `ANSWER_CORRECTNESS_PROMPT_VERSION = "2.0.0"` (`ADR-027`, `12/16` vs `11/16` unseen `Qwen3.5-9B` holdout); persisted `metadata["answer_correctness_reasoning"]` (`BF-026`); added opt-in `verification_retries` (`0` default) on incomplete decoupled verification (`BF-027`); documented Ollama `qwen3.5:9b` `presence_penalty: 0` tip (`BF-028`); audited all 7 `RGB information_integration` misses (`BF-029`).
+  - **Fuzzing, soak & hardening:** Added `hypothesis>=6.100` to `[dev]` (`tests/test_v080_fuzz.py`, fixing `UnicodeDecodeError` in `FileCache.get_entry()` and strict list validation in `to_eval_examples()`), `N=2,000` sync/async + cancellation soak (`tests/test_v080_soak.py`), automated docs link/anchor CI test (`tests/test_docs_links.py`), and [Migration Guide, SemVer Policy, Extension Cookbook & Troubleshooting](docs/MIGRATION_AND_EXTENSIONS.md).
 - **`v0.7.0` (TestPyPI beta, Full Empirical Benchmark & Calibration Refresh):** Refreshes all headline shadow benchmarks, unseen holdout calibration curves, and README SVGs from committed `v0.7.0` JSON artifacts (`PROOF_PROMPT_VERSION = "2.5.0"` frozen, zero prompt tuning):
   - **Reproducible runner & disjoint 24-row unseen holdout:** Added `examples/v070_benchmark_suite.py` (SHA-256 manifest verification, resumable checkpointing, `IsotonicCalibrator` / `ConformalCalibrator` / `ppi_confidence_interval`, isolated framework merging) and `examples/v070_unseen_holdout.jsonl` (`multi_hop` / `abstention` / `temporal`, 8 each, 4/4 label balance).
   - **6-framework shadow benchmark refresh ([`docs/v070-benchmark-results.json`](docs/v070-benchmark-results.json)):** Reran `RAGBench N=60`, `RGB N=60`, and `FRAMES N=50` uncached on Fireworks `deepseek-v4p1-flash` (`temperature=0.0`) across `kalibrag`, `zero_shot`, `ragas 0.4.4`, `trulens 2.17.2`, `deepeval 4.3.7`, plus isolated `ragchecker 0.1.9` on `RAGBench N=60`. Retires the `0.4.0rc2` / prompt `2.4.0` headline numbers.
@@ -1093,7 +1097,7 @@ There is no frozen 1.x compatibility promise yet.
 `v0.7.0` refreshes all headline shadow benchmarks (`docs/v070-benchmark-results.json`, 6 frameworks on prompt `2.5.0`), adds the disjoint 24-row unseen holdout (`examples/v070_unseen_holdout.jsonl`), records the cloud `deepseek-v4p1-flash` vs. local `Qwen3.5-9B` calibration/conformal/PPI/stage-latency matrix (`docs/v070-calibration-results.json`), and regenerates all README SVGs byte-identically from committed JSON artifacts.
 Prompt `2.5.0` ([`ADR-018`](docs/DECISIONS.md#adr-018)): `v0.7.0` 24-row unseen holdout cloud **`24/24`** single-pass and **`23/24`** decoupled, local **`23/24`** `Qwen3.5-9B` in both modes; earlier 8-pair Fireworks holdout **`16/16`** per mode ([JSON](docs/v041-prompt250-unseen-results.json)); local `Qwen3.5-9B` ([JSON](docs/qwen35-9b-250-results.json)) **`8/8`** both modes.
 Per [`ADR-017`](docs/DECISIONS.md#adr-017), `single_pass` remains default for cost/latency and `decoupled` is recommended for small local judges (e.g. 4B) and accuracy-sensitive runs.
-See [VALIDATION_PLAN.md](docs/VALIDATION_PLAN.md#release-evidence-matrix) for versioned CI/TestPyPI/smoke matrix provenance. Next phases (`v0.8.0` → `v1.0.0`) are tracked in [ROADMAP_1_0.md](docs/ROADMAP_1_0.md).
+See [VALIDATION_PLAN.md](docs/VALIDATION_PLAN.md#release-evidence-matrix) for versioned CI/TestPyPI/smoke matrix provenance, and [MIGRATION_AND_EXTENSIONS.md](docs/MIGRATION_AND_EXTENSIONS.md) for the `0.4.x → 1.0.0` upgrade path, SemVer policy, extension cookbook, and troubleshooting table. Next phases (`v0.9.0` → `v1.0.0`) are tracked in [ROADMAP_1_0.md](docs/ROADMAP_1_0.md).
 
 KalibRAG includes six evaluation tracks (`rag`, `graph`,
 `retrieval`, `text_similarity`, `generic`, plus optional `ragas`), three

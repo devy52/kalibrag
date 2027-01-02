@@ -158,7 +158,7 @@ def render() -> str:
     def label(x: int, y: int, text: str, color: str = INK, size: int = 13) -> None:
         svg.append(f'<text x="{x}" y="{y}" font-size="{size}" fill="{color}">{html.escape(text)}</text>')
 
-    label(28, 33, "KALIBRAG 0.7.0  ·  LIVE CHECKS  /  PROMPT 2.5.0, 2.4.0 & 2.3.1", size=15)
+    label(28, 33, "KALIBRAG 0.8.0  ·  LIVE CHECKS  /  PROMPT 2.5.0, 2.4.0 & 2.3.1", size=15)
     label(28, 55, "Cases passing applicable checks (and exact verdicts for local Qwen 2.5.0)", MUTED)
     for i, (title, color) in enumerate([("Single pass", TEAL), ("Decoupled", AMBER)]):
         x = 548 + 145 * i
@@ -170,7 +170,7 @@ def render() -> str:
         svg.append(f'<path d="M{x} 76v677" stroke="#343940" stroke-dasharray="3 4"/>')
         label(x - 10, 769, f"{i * 25}%", MUTED, 11)
 
-    label(28, 86, "PROMPT 2.5.0 (CURRENT — v0.4.1–v0.7.0)", TEAL, 11)
+    label(28, 86, "PROMPT 2.5.0 (CURRENT — v0.4.1–v0.8.0)", TEAL, 11)
     for row, (name, judge, counts) in enumerate(groups_250):
         y = 98 + row * 45
         label(28, y + 13, name, size=13)

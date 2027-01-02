@@ -274,7 +274,7 @@
 - **Status** — Accepted for local testing. Final promotion is pending.
 - **Context** — The 0.3.9 artifacts predate the post-tag abstention fix and the audit changes. Reusing that version would make old and repaired installations indistinguishable.
 - **Decision** — Use 0.4.0rc1 for the candidate. Retain cache v3, explicit errors on incomplete locked verification, nonempty evaluation inputs, zero credit for labeled retrieval misses and stable IDs that exclude measurements. Keep RAGChecker out of the install profiles pending dependency compatibility. Validate threshold mappings before label formatting to match configuration errors.
-- **Consequences** — Follow the [upgrade checklist](../README.md#upgrading-from-039-to-070) and rerun affected baselines. Package identity, test evidence and external sign-off remain separate checks. The prompt-development rerun supplies regression evidence only.
+- **Consequences** — Follow the [upgrade checklist](../README.md#upgrading-from-039-to-080) and rerun affected baselines. Package identity, test evidence and external sign-off remain separate checks. The prompt-development rerun supplies regression evidence only.
 
 ## ADR-015
 

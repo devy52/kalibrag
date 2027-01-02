@@ -117,7 +117,7 @@ flowchart LR
 
 ---
 
-### `v0.8.0` — Production Hardening, Fuzz/Property Testing, Security & Complete `1.0` Docs
+### `v0.8.0` — Production Hardening, Fuzz/Property Testing, Security & Complete `1.0` Docs *(done on branch `dev/v0.8.0` — unpublished)*
 
 - **Target modules:** `tests/`, `docs/`, `README.md`, `SECURITY.md`, `pyproject.toml`, `.github/workflows/`.
 - **Deliverables:**
@@ -130,7 +130,7 @@ flowchart LR
      - ~~`BF-027` (`P2`, code): Opt-in bounded `verification_retries` (`0` default) on incomplete decoupled verification before failing closed.~~
      - ~~`BF-025` (`P2`, prompt — `ADR-027`): Promoted `ANSWER_CORRECTNESS_PROMPT_VERSION = "2.0.0"` (`12/16` vs `11/16` unseen `Qwen3.5-9B` holdout, `out_of_range_numeric 4/4`, zero regressions; `PROOF_PROMPT_VERSION` frozen at `"2.5.0"`).~~
      - ~~`BF-029` (`P3`, audit): Row-by-row audit of 7 `RGB information_integration` misses (`7/7` missing 2nd fact from all 6 context chunks; `ragas 0.4.4` passed at `0.50` via proportional dilution).~~
-  5. **`1.0` Documentation & Migration Guide:** Complete user and contributor docs covering the `0.4.x` → `1.0.0` upgrade path, SemVer compatibility policy, custom `BaseAdapter` / `BaseEvaluator` / `BaseJudgeBackend` / `BaseReporter` extension cookbook, troubleshooting table, and full CLI/SDK reference.
+  5. ~~**`1.0` Documentation & Migration Guide:** Complete user and contributor docs covering the `0.4.x` → `1.0.0` upgrade path, SemVer compatibility policy, custom `BaseAdapter` / `BaseEvaluator` / `BaseJudgeBackend` / `BaseReporter` extension cookbook, troubleshooting table, and full CLI/SDK reference.~~ *(Done in [`docs/MIGRATION_AND_EXTENSIONS.md`](MIGRATION_AND_EXTENSIONS.md).)*
 - **Non-goals:** No new runtime features or dependency additions to core install.
 - **Exit gate:** Core test coverage `>= 92%`; `0` fuzz counterexamples; automated CI verification of all local `docs/*.md` links and runnable README/doc snippets passes.
 

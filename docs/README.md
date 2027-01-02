@@ -30,6 +30,7 @@ See the [validation record](VALIDATION_PLAN.md), [scoring decision](DECISIONS.md
 | [**BETA_FEEDBACK**](BETA_FEEDBACK.md) | Living beta tester issue triage log (`BF-001`–`BF-013`) |
 | [**BETA_FEEDBACK_IMPLEMENTATION**](BETA_FEEDBACK_IMPLEMENTATION.md) | Living phased implementation plan (`v0.3.6` → `v0.4.0` → [Next Phases `v0.4.4`–`v0.5.0+`](BETA_FEEDBACK_IMPLEMENTATION.md#next-phases-v044--v050)) |
 | [**ROADMAP_1_0**](ROADMAP_1_0.md) | Detailed milestone roadmap, API freeze contract, and production PyPI launch plan (`v0.4.5` → `v1.0.0`) |
+| [**MIGRATION_AND_EXTENSIONS**](MIGRATION_AND_EXTENSIONS.md) | `0.4.x → 1.0.0` migration guide, SemVer policy, extension cookbook, and troubleshooting table |
 
 ---
 
