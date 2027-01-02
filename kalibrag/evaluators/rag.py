@@ -202,6 +202,8 @@ Answer:
 Score answer relevancy from 0.0 (does not address the question) to 1.0 (directly \
 and completely addresses it). Respond with a JSON object containing `score` (0.0-1.0) and brief `reasoning`."""
 
+ANSWER_CORRECTNESS_PROMPT_VERSION = "2.0.0"
+
 _ANSWER_CORRECTNESS_PROMPT = """You are grading the factual correctness of a generated answer \
 compared against a ground-truth reference answer.
 
@@ -213,6 +215,13 @@ Ground-truth reference:
 
 Generated answer:
 {answer}
+
+Grading rules:
+- Extra consistent details not mentioned in the ground-truth reference are NOT errors \
+unless they directly contradict the reference or the question.
+- Missing required parts of the question, or numbers, units, percentiles, dates, or \
+thresholds that fall outside the reference's stated range or bounds, ARE factual errors \
+(do not treat out-of-range values as "close enough").
 
 Score answer correctness from 0.0 (completely inaccurate or contradictory to reference) \
 to 1.0 (factually accurate and aligns with the ground-truth reference). \
@@ -917,6 +926,32 @@ def _validate_verification(locked: list[dict[str, str]], proof: dict[str, Any]) 
             raise ValueError("Missing or invalid locked claim verdict")
 
 
+def _verification_retry_prompt(
+    verify_prompt: str, locked_claims: list[dict[str, str]], error: ValueError
+) -> str:
+    """Append validation feedback for a bounded decoupled verification retry.
+
+    Altering the prompt text also prevents ``CachingJudgeBackend`` from
+    replaying the same incomplete cached response on retry.
+    """
+    return (
+        f"{verify_prompt}\n\n"
+        f"RETRY NOTICE: Your previous response failed validation ({error}). "
+        f"Return a JSON object containing EXACTLY {len(locked_claims)} claim entry(ies) — "
+        "one verdict (SUPPORTED, UNGROUNDED, or CONTRADICTED) per locked claim_id listed above."
+    )
+
+
+def _extract_reasoning(proof: Any) -> Optional[str]:
+    """Extract a non-empty judge ``reasoning`` string from a proof payload."""
+    if not isinstance(proof, dict):
+        return None
+    raw = proof.get("reasoning")
+    if isinstance(raw, str) and raw.strip():
+        return raw.strip()
+    return None
+
+
 class RagEvaluator(BaseEvaluator):
     """RAG evaluator: faithfulness, claim_support_ratio, context_precision, context_recall,
     answer_relevancy, answer_correctness, hallucination_rate, hallucination_span_f1,
@@ -992,6 +1027,7 @@ class RagEvaluator(BaseEvaluator):
         faithfulness_mode: str = "strict",
         hallucination_penalty: float = 0.5,
         extraction_mode: str = "single_pass",
+        verification_retries: int = 0,
     ) -> None:
         from kalibrag.judges.litellm_judge import LiteLLMJudge, VALID_FAITHFULNESS_MODES
 
@@ -1003,11 +1039,16 @@ class RagEvaluator(BaseEvaluator):
             raise ValueError(
                 f"extraction_mode must be one of {VALID_EXTRACTION_MODES}; got {extraction_mode!r}"
             )
+        if isinstance(verification_retries, bool) or not isinstance(verification_retries, int) or verification_retries < 0:
+            raise ValueError(
+                f"verification_retries must be a non-negative integer; got {verification_retries!r}"
+            )
         self.judge = judge
         self.metrics = metrics or list(self.DEFAULT_METRICS)
         self.faithfulness_mode = faithfulness_mode
         self.hallucination_penalty = LiteLLMJudge._validate_hallucination_penalty(hallucination_penalty)
         self.extraction_mode = extraction_mode
+        self.verification_retries = verification_retries
         self._last_proof_var: contextvars.ContextVar[Optional[dict[str, Any]]] = contextvars.ContextVar(
             f"kalibrag_rag_last_proof_{id(self)}", default=None
         )
@@ -1355,9 +1396,24 @@ class RagEvaluator(BaseEvaluator):
                 locked_claims = _locked_claims(extract_proof)
                 if locked_claims:
                     verify_prompt = _verification_prompt(example_input, context_text, locked_claims)
-                    with judge_stage_scope("verification"):
-                        faithfulness, proof = self.judge.score_with_proof(verify_prompt)
-                    _validate_verification(locked_claims, proof)
+                    attempt_prompt = verify_prompt
+                    for attempt in range(self.verification_retries + 1):
+                        with judge_stage_scope("verification"):
+                            faithfulness, proof = self.judge.score_with_proof(attempt_prompt)
+                        try:
+                            _validate_verification(locked_claims, proof)
+                        except ValueError as exc:
+                            if (
+                                attempt < self.verification_retries
+                                and str(exc).startswith("Incomplete verification:")
+                            ):
+                                attempt_prompt = _verification_retry_prompt(verify_prompt, locked_claims, exc)
+                                continue
+                            raise
+                        if attempt > 0 and isinstance(proof, dict):
+                            proof["verification_retried"] = True
+                            proof["verification_attempts"] = attempt + 1
+                        break
                     proof["extraction_mode"] = "decoupled"
                 else:
                     faithfulness_prompt = _single_pass_prompt(example_input, context_text, output)
@@ -1417,11 +1473,15 @@ class RagEvaluator(BaseEvaluator):
                 scores["answer_correctness"] = 0.0
             else:
                 with judge_stage_scope("answer_correctness"):
-                    scores["answer_correctness"] = self.judge.score(
+                    corr_score, corr_proof = self.judge.score_with_proof(
                         _ANSWER_CORRECTNESS_PROMPT.format(
                             question=example_input, reference=reference, answer=output
                         )
                     )
+                scores["answer_correctness"] = corr_score
+                corr_reasoning = _extract_reasoning(corr_proof)
+                if corr_reasoning and isinstance(metadata, dict):
+                    metadata["answer_correctness_reasoning"] = corr_reasoning
 
         self._populate_rag_diagnostics(
             metadata,
@@ -1466,9 +1526,24 @@ class RagEvaluator(BaseEvaluator):
                 locked_claims = _locked_claims(extract_proof)
                 if locked_claims:
                     verify_prompt = _verification_prompt(example_input, context_text, locked_claims)
-                    with judge_stage_scope("verification"):
-                        faithfulness, proof = await self.judge.ascore_with_proof(verify_prompt)
-                    _validate_verification(locked_claims, proof)
+                    attempt_prompt = verify_prompt
+                    for attempt in range(self.verification_retries + 1):
+                        with judge_stage_scope("verification"):
+                            faithfulness, proof = await self.judge.ascore_with_proof(attempt_prompt)
+                        try:
+                            _validate_verification(locked_claims, proof)
+                        except ValueError as exc:
+                            if (
+                                attempt < self.verification_retries
+                                and str(exc).startswith("Incomplete verification:")
+                            ):
+                                attempt_prompt = _verification_retry_prompt(verify_prompt, locked_claims, exc)
+                                continue
+                            raise
+                        if attempt > 0 and isinstance(proof, dict):
+                            proof["verification_retried"] = True
+                            proof["verification_attempts"] = attempt + 1
+                        break
                     proof["extraction_mode"] = "decoupled"
                 else:
                     faithfulness_prompt = _single_pass_prompt(example_input, context_text, output)
@@ -1528,11 +1603,15 @@ class RagEvaluator(BaseEvaluator):
                 scores["answer_correctness"] = 0.0
             else:
                 with judge_stage_scope("answer_correctness"):
-                    scores["answer_correctness"] = await self.judge.ascore(
+                    corr_score, corr_proof = await self.judge.ascore_with_proof(
                         _ANSWER_CORRECTNESS_PROMPT.format(
                             question=example_input, reference=reference, answer=output
                         )
                     )
+                scores["answer_correctness"] = corr_score
+                corr_reasoning = _extract_reasoning(corr_proof)
+                if corr_reasoning and isinstance(metadata, dict):
+                    metadata["answer_correctness_reasoning"] = corr_reasoning
 
         self._populate_rag_diagnostics(
             metadata,

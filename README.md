@@ -21,7 +21,7 @@ Pass `--dir ./kalibrag-demo` (or `--keep`) to write `config.yaml`, `dataset.json
 
 ## Contents
 
-- [Upgrading from 0.3.9 to 0.7.0](#upgrading-from-039-to-070)
+- [Upgrading from 0.3.9 to 0.8.0](#upgrading-from-039-to-080)
 - [Why](#why)
 - [Install](#install)
 - [Live checks](#live-checks)
@@ -45,8 +45,12 @@ Pass `--dir ./kalibrag-demo` (or `--keep`) to write `config.yaml`, `dataset.json
 - [Contributing](#contributing)
 - [License](#license)
 
-## Upgrading from 0.3.9 to 0.7.0
+## Upgrading from 0.3.9 to 0.8.0
 
+- **`v0.8.0` (branch `dev/v0.8.0`, Production Hardening, Beta Fixes & `1.0` Docs):** Hardens core reliability and completes `BF-024`–`BF-029` while keeping `PROOF_PROMPT_VERSION = "2.5.0"` frozen (latest published TestPyPI release remains `0.7.0`):
+  - **Dependency & security hygiene:** Bumped `pillow==13.1.0` in `constraints.txt`, clearing `CVE-2026-137940` (`ADR-026` superseded; strict `pip-audit` restored in CI). Added weekly `.github/dependabot.yml` monitoring.
+  - **Beta field-audit fixes (`BF-024`–`BF-029`):** Illustrative 3-band `answer_correctness` cutoff example + ERB question-grouped calibration (`BF-024`); promoted `ANSWER_CORRECTNESS_PROMPT_VERSION = "2.0.0"` (`ADR-027`, `12/16` vs `11/16` unseen `Qwen3.5-9B` holdout); persisted `metadata["answer_correctness_reasoning"]` (`BF-026`); added opt-in `verification_retries` (`0` default) on incomplete decoupled verification (`BF-027`); documented Ollama `qwen3.5:9b` `presence_penalty: 0` tip (`BF-028`); audited all 7 `RGB information_integration` misses (`BF-029`).
+  - **Fuzzing, soak & hardening:** Added `hypothesis>=6.100` to `[dev]` (`tests/test_v080_fuzz.py`, fixing `UnicodeDecodeError` in `FileCache.get_entry()` and strict list validation in `to_eval_examples()`), `N=2,000` sync/async + cancellation soak (`tests/test_v080_soak.py`), automated docs link/anchor CI test (`tests/test_docs_links.py`), and [Migration Guide, SemVer Policy, Extension Cookbook & Troubleshooting](docs/MIGRATION_AND_EXTENSIONS.md).
 - **`v0.7.0` (TestPyPI beta, Full Empirical Benchmark & Calibration Refresh):** Refreshes all headline shadow benchmarks, unseen holdout calibration curves, and README SVGs from committed `v0.7.0` JSON artifacts (`PROOF_PROMPT_VERSION = "2.5.0"` frozen, zero prompt tuning):
   - **Reproducible runner & disjoint 24-row unseen holdout:** Added `examples/v070_benchmark_suite.py` (SHA-256 manifest verification, resumable checkpointing, `IsotonicCalibrator` / `ConformalCalibrator` / `ppi_confidence_interval`, isolated framework merging) and `examples/v070_unseen_holdout.jsonl` (`multi_hop` / `abstention` / `temporal`, 8 each, 4/4 label balance).
   - **6-framework shadow benchmark refresh ([`docs/v070-benchmark-results.json`](docs/v070-benchmark-results.json)):** Reran `RAGBench N=60`, `RGB N=60`, and `FRAMES N=50` uncached on Fireworks `deepseek-v4p1-flash` (`temperature=0.0`) across `kalibrag`, `zero_shot`, `ragas 0.4.4`, `trulens 2.17.2`, `deepeval 4.3.7`, plus isolated `ragchecker 0.1.9` on `RAGBench N=60`. Retires the `0.4.0rc2` / prompt `2.4.0` headline numbers.
@@ -99,7 +103,7 @@ Or install from a local checkout with `python -m pip install .`.
 
 ### Local wheel / constrained Python 3.12 verification profile
 
-The optional RAGAS profile includes Pillow 13.0.0, flagged for `CVE-2026-137940` (no upstream fix on PyPI yet; time-boxed CI exception expires `2027-01-27`, see [ADR-026](docs/DECISIONS.md#adr-026)). Use an isolated environment for [full release testing](docs/TESTS-INSTRUCTIONS.md#release-verification-with-all-optional-tests).
+The optional RAGAS profile pins `pillow==13.1.0` in `constraints.txt`, clearing `CVE-2026-137940` (`ADR-026` resolved `2027-01-02`). Use an isolated environment for [full release testing](docs/TESTS-INSTRUCTIONS.md#release-verification-with-all-optional-tests).
 
 Install `0.7.0` from a checkout containing the locally built wheel. The Ragas and text extras are included in this verification profile for Python 3.12.
 
@@ -571,7 +575,12 @@ where noted as shared).
 | `hallucination_rate` | `context` | shares the `faithfulness` call — free if you also request `faithfulness` |
 | `hallucination_span_f1` | `context` + `metadata.hallucination_spans` | shares `faithfulness` call — **experimental** character-level span F1 |
 
-Set `evaluator_config: {extraction_mode: decoupled}` (`ADR-011`, default `"single_pass"`) to extract atomic claims from the answer without exposing context in Stage 1 and verify locked claims against context in Stage 2 (2× judge calls, higher sensitivity to dropped conditions/modals).
+Set `evaluator_config: {extraction_mode: decoupled}` (`ADR-011`, default `"single_pass"`) to extract atomic claims from the answer without exposing context in Stage 1 and verify locked claims against context in Stage 2 (2× judge calls, higher sensitivity to dropped conditions/modals). Pass `verification_retries: 1` (default `0`, opt-in) to allow one bounded retry with validation feedback if a local/small judge returns an incomplete locked-claim verification before failing closed (`BF-027`).
+
+When `answer_correctness` runs, non-empty judge `reasoning` is saved under `metadata["answer_correctness_reasoning"]` (alongside `metadata["faithfulness_proof"]`) so disagreements can be inspected without subclassing the judge (`BF-026`).
+
+> [!TIP]
+> **Ollama `qwen3.5:9b` local judging (`BF-028`):** Ollama's `qwen3.5:9b` ships with `presence_penalty: 1.5`, which can hurt strict JSON/verdict consistency. Pass `presence_penalty: 0` in `judge_config` (or your Ollama model options) alongside `temperature: 0.0` when using it as a judge.
 
 > [!NOTE]
 > Character offsets and `hallucination_span_f1` are experimental
@@ -585,6 +594,40 @@ Set `evaluator_config: {extraction_mode: decoupled}` (`ADR-011`, default `"singl
 > fit `IsotonicCalibrator` or `ConformalCalibrator` from
 > `kalibrag.core.calibration` on your own labelled data; kalibrag does not
 > silently calibrate the printed score.
+
+#### Illustrative `answer_correctness` cutoffs & 3-band review routing
+
+`kalibrag` has no built-in default cutoff for `answer_correctness` — thresholds
+stay caller-configured in `ThresholdConfig`. Partial answers and wrong values
+can land between `0.50` and `0.85`, so a single `0.50` cutoff trades higher
+recall for more false passes.
+
+As an **illustrative review policy** (not a universal default and not built into
+`ThresholdConfig`), here is how a 3-band split partitions `@mbachaud`'s reported
+counts from [Discussion #1](https://github.com/devy52/kalibrag/discussions/1)
+(`863` scored out of `864` answers across `216` EnterpriseRAG-Bench questions,
+4 retrieval setups, Claude Opus labels, local `qwen3.5:9b`):
+
+| Band | Action | Right | Wrong | Total (`n=863`) | Share |
+|---|---|---:|---:|---:|---:|
+| `< 0.50` | Auto-reject | `7` | `204` | `211` | `24.4%` |
+| `0.50 ≤ score < 0.70` | Send for review | `36` | `54` | `90` | `10.4%` |
+| `≥ 0.70` | Auto-pass | `544` | `18` | `562` | `65.1%` |
+
+- **What this illustrates:** Only `90/863` (`10.4%`) go to review, avoiding
+  auto-rejection of `36` right answers while catching `54/72` false passes at
+  `0.50`.
+- **Caveats:** Calculated from the tester's reported counts (not a CSV rerun
+  and no human grading); the 4 retrieval setups share the same `216` questions;
+  `18` wrong answers still pass `≥ 0.70` (including wrong numeric values like
+  `erb_262`, where `30%` scored `0.85` against a `35–50%` range); and the `1`
+  unscored row (`864 - 863`) must fail closed to **review or reject**, never
+  pass.
+- **Recommended instead of fixed cutoffs:** Split your labelled data **by
+  question** (not row, when multiple retrieval setups share questions) and fit
+  `IsotonicCalibrator` or `ConformalCalibrator` from
+  `kalibrag.core.calibration` to choose cutoffs and an uncertainty band for your
+  own pipeline.
 
 ### `track: ragas` — same four metrics via peer-reviewed Ragas implementations, requires `pip install kalibrag[ragas]`
 
@@ -1054,7 +1097,7 @@ There is no frozen 1.x compatibility promise yet.
 `v0.7.0` refreshes all headline shadow benchmarks (`docs/v070-benchmark-results.json`, 6 frameworks on prompt `2.5.0`), adds the disjoint 24-row unseen holdout (`examples/v070_unseen_holdout.jsonl`), records the cloud `deepseek-v4p1-flash` vs. local `Qwen3.5-9B` calibration/conformal/PPI/stage-latency matrix (`docs/v070-calibration-results.json`), and regenerates all README SVGs byte-identically from committed JSON artifacts.
 Prompt `2.5.0` ([`ADR-018`](docs/DECISIONS.md#adr-018)): `v0.7.0` 24-row unseen holdout cloud **`24/24`** single-pass and **`23/24`** decoupled, local **`23/24`** `Qwen3.5-9B` in both modes; earlier 8-pair Fireworks holdout **`16/16`** per mode ([JSON](docs/v041-prompt250-unseen-results.json)); local `Qwen3.5-9B` ([JSON](docs/qwen35-9b-250-results.json)) **`8/8`** both modes.
 Per [`ADR-017`](docs/DECISIONS.md#adr-017), `single_pass` remains default for cost/latency and `decoupled` is recommended for small local judges (e.g. 4B) and accuracy-sensitive runs.
-See [VALIDATION_PLAN.md](docs/VALIDATION_PLAN.md#release-evidence-matrix) for versioned CI/TestPyPI/smoke matrix provenance. Next phases (`v0.8.0` → `v1.0.0`) are tracked in [ROADMAP_1_0.md](docs/ROADMAP_1_0.md).
+See [VALIDATION_PLAN.md](docs/VALIDATION_PLAN.md#release-evidence-matrix) for versioned CI/TestPyPI/smoke matrix provenance, and [MIGRATION_AND_EXTENSIONS.md](docs/MIGRATION_AND_EXTENSIONS.md) for the `0.4.x → 1.0.0` upgrade path, SemVer policy, extension cookbook, and troubleshooting table. Next phases (`v0.9.0` → `v1.0.0`) are tracked in [ROADMAP_1_0.md](docs/ROADMAP_1_0.md).
 
 KalibRAG includes six evaluation tracks (`rag`, `graph`,
 `retrieval`, `text_similarity`, `generic`, plus optional `ragas`), three

@@ -3,6 +3,15 @@
 All notable changes to `kalibrag` are documented here. The project follows
 semantic versioning, with pre-1.0 behavior changes called out explicitly.
 
+## 0.8.0 (2027-01-02, branch `dev/v0.8.0` — unpublished)
+
+> Note: Latest public TestPyPI release remains `0.7.0`. `PROOF_PROMPT_VERSION` remains frozen at `"2.5.0"` (`ADR-017`). `ANSWER_CORRECTNESS_PROMPT_VERSION` promoted to `"2.0.0"` (`ADR-027`).
+
+- **Pillow `13.1.0` & Dependabot (`a48429b`, `c33738c`):** Added `.github/dependabot.yml` (weekly `pip` and `github-actions`). Upgraded `constraints.txt` `pillow==13.0.0` → `pillow==13.1.0`, clearing `CVE-2026-137940` (`ADR-026` superseded; strict `pip-audit` restored in `.github/workflows/ci.yml`).
+- **Beta field-audit fixes (`BF-024`–`BF-029`):** Added illustrative 3-band `answer_correctness` cutoff example (`5a261fe`, `BF-024`) and question-grouped ERB calibration (`docs/VALIDATION_PLAN.md`); promoted `ANSWER_CORRECTNESS_PROMPT_VERSION = "2.0.0"` (`3b09c8c`, `BF-025`, `ADR-027`); persisted `metadata["answer_correctness_reasoning"]` (`a48429b`, `BF-026`); added opt-in `verification_retries: int = 0` on incomplete decoupled verification (`a48429b`, `BF-027`); documented Ollama `qwen3.5:9b` `presence_penalty: 0` tip (`a48429b`, `BF-028`); recorded `BF-029` row-by-row `RGB information_integration` audit (`3b09c8c`).
+- **Fuzzing, soak & hardening (`03c54f3`):** Added `hypothesis>=6.100` to `[dev]` (`tests/test_v080_fuzz.py`), fixed `UnicodeDecodeError` handling in `FileCache.get_entry()` and strict list-element validation in `to_eval_examples()`/`load_dataset()`, and added `N=2,000` sync/async + cancellation soak tests (`tests/test_v080_soak.py`).
+- **Docs, coverage & media sync:** Added `docs/MIGRATION_AND_EXTENSIONS.md`, `tests/test_docs_links.py`, and `tests/test_v080_coverage.py`; bumped to `0.8.0`; regenerated `docs/assets/kalibrag-validation.svg` and `docs/assets/kalibrag-demo.gif`.
+
 ## 0.7.0 (2026-12-28, TestPyPI beta)
 
 > Note: Published to TestPyPI only (production PyPI deferred until `v1.0.0`). Carries `0.4.4` (yanked on TestPyPI)–`0.6.0`. `PROOF_PROMPT_VERSION` remains frozen at `"2.5.0"` (`ADR-017`). Optional CI tracks `pillow 13.0.0` `CVE-2026-137940` under a time-boxed 30-day exception expiring `2027-01-27` ([ADR-026](docs/DECISIONS.md#adr-026)).

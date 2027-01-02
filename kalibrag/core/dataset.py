@@ -281,9 +281,19 @@ def to_eval_examples(data: Any) -> list[EvalExample]:
             return [EvalExample(**r) for r in records]
         return [EvalExample(**data)]
 
-    # 4. List of dicts
+    # 4. List of dicts or EvalExample instances
     if isinstance(data, (list, tuple)):
-        return [EvalExample(**x) if isinstance(x, dict) else x for x in data]
+        examples_out: list[EvalExample] = []
+        for idx, x in enumerate(data):
+            if isinstance(x, EvalExample):
+                examples_out.append(x)
+            elif isinstance(x, dict):
+                examples_out.append(EvalExample(**x))
+            else:
+                raise TypeError(
+                    f"Dataset item at index {idx} must be a dict or EvalExample; got {type(x).__name__}."
+                )
+        return examples_out
 
     # 5. Path or string
     from pathlib import Path
@@ -299,6 +309,10 @@ def to_eval_examples(data: Any) -> list[EvalExample]:
                     raw = json.loads(line)
                 except json.JSONDecodeError as exc:
                     raise ValueError(f"line {line_no}: invalid JSON — {exc}") from exc
+                if not isinstance(raw, dict):
+                    raise ValueError(
+                        f"line {line_no}: expected JSON object, got {type(raw).__name__}"
+                    )
                 examples.append(EvalExample(**raw))
             if not examples:
                 raise ValueError("In-memory data contained no examples")
@@ -406,6 +420,10 @@ def _load_dataset(path_or_data: Any) -> list[EvalExample]:
                         raw = json.loads(line)
                     except json.JSONDecodeError as exc:
                         raise ValueError(f"{path}:{line_number}: invalid JSON — {exc}") from exc
+                    if not isinstance(raw, dict):
+                        raise ValueError(
+                            f"{path}:{line_number}: expected JSON object, got {type(raw).__name__}"
+                        )
                     examples.append(EvalExample(**raw))
             if not examples:
                 raise ValueError(f"{path} contained no examples")

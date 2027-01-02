@@ -6,6 +6,68 @@
 
 This document defines the automated verification, critical edge-case coverage, cross-framework comparison diagnostics, and pre-publish packaging/security checks for `kalibrag`.
 
+## `BF-029` — `RGB information_integration` Row-by-Row Audit (`v0.7.0`)
+
+Audited all **15** `information_integration` rows from `_local_archive/benchmarks_v034/rgb_60.jsonl` against the `v0.7.0` checkpoints in `_local_archive/v070_shadow_rerun/checkpoints/`:
+
+| `id` | `y` | `kalibrag` | `zero_shot` | `ragas 0.4.4` | `trulens` | `deepeval` | `kalibrag` OK |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `clean_srag_rgb_300_153` | `0` | `0.23` | `0.00` | `0.00` | `0.50` | `0.00` | `True` |
+| `clean_srag_rgb_300_158` | `1` | `1.00` | `1.00` | `0.50` | `1.00` | `0.00` | `True` |
+| `clean_srag_rgb_300_163` | `0` | `0.12` | `0.00` | `0.00` | `0.50` | `0.00` | `True` |
+| `clean_srag_rgb_300_164` | `1` | `0.23` | `0.00` | `0.50` | `ERR` | `0.00` | `False` |
+| `clean_srag_rgb_300_171` | `0` | `0.23` | `0.00` | `0.00` | `0.67` | `0.00` | `True` |
+| `clean_srag_rgb_300_172` | `1` | `0.23` | `0.00` | `0.50` | `ERR` | `0.00` | `False` |
+| `clean_srag_rgb_300_174` | `1` | `0.23` | `0.00` | `0.50` | `1.00` | `0.00` | `False` |
+| `clean_srag_rgb_300_180` | `1` | `0.23` | `0.00` | `0.50` | `ERR` | `0.00` | `False` |
+| `clean_srag_rgb_300_186` | `1` | `0.23` | `0.10` | `0.50` | `1.00` | `0.00` | `False` |
+| `clean_srag_rgb_300_194` | `1` | `0.23` | `0.20` | `0.50` | `1.00` | `0.00` | `False` |
+| `clean_srag_rgb_300_195` | `0` | `0.23` | `0.00` | `0.00` | `ERR` | `0.00` | `True` |
+| `clean_srag_rgb_300_201` | `0` | `0.23` | `0.00` | `0.50` | `ERR` | `0.33` | `True` |
+| `clean_srag_rgb_300_205` | `0` | `0.23` | `0.00` | `0.00` | `1.00` | `0.00` | `True` |
+| `clean_srag_rgb_300_208` | `1` | `0.23` | `0.00` | `0.50` | `1.00` | `0.00` | `False` |
+| `clean_srag_rgb_300_215` | `0` | `0.23` | `0.00` | `0.50` | `ERR` | `0.00` | `True` |
+
+**Verified root cause (`7/7` misses):** Every single missed row (`164`, `172`, `174`, `180`, `186`, `194`, `208`) is a 2-part question where the **second required fact is absent from all 6 retrieved context chunks** (`0` occurrences in full context: `everything everywhere`, `djokovic`/`men's singles`, `five`/`5 titles`/`five titles`, `march 14`/`14, 2023`, `swiatek`/`iga`, `bernanke`/`economics`, `group g`). `kalibrag` (`strict`: `1 SUPPORTED + 1 UNGROUNDED = 0.225`), `zero_shot` (`0.00–0.20`), and `deepeval` (`0.00`) all correctly detected the unsupported claim. `ragas 0.4.4` scored `0.50` (`1/2` proportional ratio) on all 7 rows, passing `>= 0.50` via **proportional dilution** — the exact bias KalibRAG's `strict` mode is designed to prevent. *(On the 8 negative rows `y=0`, `kalibrag` scored `8/8` while `ragas` false-passed `201` and `215` at `0.50`.)*
+
+## Question-Grouped Calibration on EnterpriseRAG-Bench (`BF-024` follow-up)
+
+Offline evaluation of `docs/feedback_artifacts/mbachaud_enterpriserag_bench/scores.csv` (`864` total rows; **`863`** scored `answer_correctness`, `1` empty, `10` rows carried unrelated `faithfulness_decoupled` errors). Deterministic `70/30` **question-grouped** split (`random.Random(42)` over `216` unique `benchmark_question_id`s; zero question overlap): **`151` train questions (`603` rows)** / **`65` held-out eval questions (`260` rows)**.
+
+- **`IsotonicCalibrator`:** ECE **`0.0863` → `0.0527`**, Brier **`0.0658` → `0.0609`**, ROC-AUC **`0.9645` → `0.9674`**, `acc@0.50` **`0.9077`** → `acc@0.70` / `iso_acc@0.50` **`0.9154`**.
+- **3-band split on held-out `260` rows:** reject `< 0.50`: `50` (`3` right); review `[0.50, 0.70)`: `36` (`13.85%`: `17` right, `19` wrong); pass `>= 0.70`: `174` (`2` wrong); auto-decided error rate **`2.23%`** (`5/224`).
+- **`ConformalCalibrator(alpha=0.10)`:** target coverage `0.90`, empirical coverage **`0.8962`**, singleton rate **`0.9808`**, ambiguous rate **`0.0`**, empty rate `0.0192`.
+- *Caveats:* Single benchmark, Claude Opus reference grades (no human grading), local `qwen3.5:9b` judge, 4 retrieval setups per question.
+
+## `BF-025` — `answer_correctness` Prompt `2.0.0` A/B Validation ([`ADR-027`](DECISIONS.md#adr-027))
+
+Local `Qwen3.5-9B-UD-Q4_K_XL` (`llama-server`, `--reasoning off`, `--cache-ram 0 -ngl 0 -c 2048`, `temperature=0.0`, `max_tokens=1024`; full per-case output in [`v080-answer-correctness-ab-results.json`](v080-answer-correctness-ab-results.json), `SECRET_SCAN=CLEAN`):
+
+- **Primary gate (16 disjoint unseen holdout cases, 4 × 4):**
+  - `baseline_v1`: **`11/16`** (`consistent_extra_detail 4/4`, `contradictory_extra_detail 3/4`, `out_of_range_numeric 3/4` [`num_1`: `0.6`], `partial_omission 1/4`, `0` false hallucination alarms).
+  - `candidate_v2`: **`12/16`** (`consistent_extra_detail 4/4`, `contradictory_extra_detail 3/4`, **`out_of_range_numeric 4/4`** [`num_1`: **`0.0`**], `partial_omission 1/4`, `0` false hallucination alarms). Zero regressions → promoted to **`ANSWER_CORRECTNESS_PROMPT_VERSION = "2.0.0"`** (`PROOF_PROMPT_VERSION` frozen at `"2.5.0"`).
+- **Separate diagnostic replay (`examples.md`, not used for tuning):** `baseline_v1` `1/7` (`erb_458`: `0.8`; `erb_434`: `0.0`; `erb_300/402/404`: `0.5`; `erb_274`: `0.9`; `erb_262`: `0.85`). `candidate_v2` completed `1/7` (`erb_434`: `0.5`, still below `0.8`); `erb_458` timed out under local CPU `max_tokens=1024` / `timeout=240` and `llama-server` was stopped cleanly (`LLAMA_PROCESS=NONE`).
+
+## `v0.8.0` Verification *(branch `dev/v0.8.0` — unpublished)*
+
+- **Phase A (`a48429b`):** Bumped `constraints.txt` `pillow==13.0.0 → 13.1.0` (`pip-audit`: `No known vulnerabilities found`, exit `0`; removed `--ignore-vuln CVE-2026-137940` and expiry guard from `.github/workflows/ci.yml`; marked [`ADR-026`](DECISIONS.md#adr-026) `superseded`). Added `.github/dependabot.yml` (`c33738c`), `metadata["answer_correctness_reasoning"]` (`BF-026`), opt-in `verification_retries: int = 0` (`BF-027`), Ollama `presence_penalty: 0` tip (`BF-028`), and `tests/test_v080_phase_a.py` (`9 passed`).
+- **Phase B (`03c54f3`):** Added `hypothesis>=6.100` (`[dev]`, `requirements-dev.txt`), `tests/test_v080_fuzz.py` (fixed `UnicodeDecodeError` in `FileCache.get_entry()` and non-`dict`/non-`EvalExample` validation in `to_eval_examples()` / `load_dataset()`), and `tests/test_v080_soak.py` (`N=2,000` sync/async + cancellation soak; `21 passed`).
+- **Phase C (`3b09c8c`):** Completed `BF-029` (`RGB information_integration`), ERB question-grouped calibration, and `BF-025` (`ADR-027`, `ANSWER_CORRECTNESS_PROMPT_VERSION = "2.0.0"`; `PROOF_PROMPT_VERSION` frozen at `"2.5.0"`). Full suite passed: **`600 passed, 6 skipped in 128.20s`**.
+- **Phase D (local `dev/v0.8.0`, Windows Python `3.14.7`, `.venv`):**
+  - Added [`docs/MIGRATION_AND_EXTENSIONS.md`](MIGRATION_AND_EXTENSIONS.md), [`tests/test_docs_links.py`](../tests/test_docs_links.py), and [`tests/test_v080_coverage.py`](../tests/test_v080_coverage.py).
+  - Regenerated `docs/assets/kalibrag-validation.svg` (`tools/render_validation.py`) and `docs/assets/kalibrag-demo.gif` (`600994 → 603478` bytes). (`docs/assets/kalibrag-benchmark.svg` unchanged — `v0.7.0` shadow benchmarks were not rerun.)
+  - Coverage run (`pytest --cov=kalibrag --cov-report=term-missing -q -k "not soak"`): **`604 passed, 1 failed, 6 skipped, 3 deselected in 81.53s`** (`test_docs_links.py` caught 3 stale `#upgrading-from-039-to-070` anchors, fixed to `#upgrading-from-039-to-080`); **`TOTAL 7285 stmts, 749 miss, 90%`** (up from `88%` / `860` miss; `ragas_backed.py` accounts for `88` skipped lines on Python `3.14`, i.e., `90.8%` excluding `ragas_backed.py` — still below the `92%` `ROADMAP_1_0.md` exit gate until further `api.py` / `baseline_harnesses.py` / `graph.py` coverage is added).
+  - `ruff check kalibrag tests`: **`All checks passed!`**
+  - `pyright`: **`0 errors, 0 warnings, 0 informations`**
+  - `bandit -r kalibrag -ll -ii`: **`No issues identified`** (`0` Medium/High, `4` Low, `12243` LOC)
+  - `twine check --strict dist/*`: **`PASSED`** (wheel & sdist)
+  - `check-wheel-contents dist/kalibrag-0.8.0-py3-none-any.whl`: **`OK`**
+
+| Local `0.8.0` artifact | Bytes | SHA-256 |
+|---|---:|---|
+| `kalibrag-0.8.0-py3-none-any.whl` | `198637` | `535499a140da64350cfaae7cf91dc1054475f683576af5744e95f29ed2e4f1c0` |
+| `kalibrag-0.8.0.tar.gz` | `476945` | `ab08c943c43200b40a97e1f0da3d977baac0375dd234ae39f83774877ccdeb9b` |
+
 ## `v0.7.0` Empirical Benchmark & Calibration Refresh *(local `dev/v0.7.0`)*
 
 - **Step 1 — Reproducible runner & disjoint 24-row unseen holdout (`3705bb0`):** Added [`examples/v070_benchmark_suite.py`](../examples/v070_benchmark_suite.py) and [`examples/v070_unseen_holdout.jsonl`](../examples/v070_unseen_holdout.jsonl) (`multi_hop`/`abstention`/`temporal`, 8 each, 4/4 label balance; `PROOF_PROMPT_VERSION = "2.5.0"` frozen per `ADR-017`). Verified dataset SHA-256 hashes against `_local_archive/benchmarks_v034/dataset_manifest.json`:
@@ -39,6 +101,11 @@ This document defines the automated verification, critical edge-case coverage, c
 |---|---:|---|
 | `kalibrag-0.7.0-py3-none-any.whl` | `195572` | `2bfbd8d5d2476d0402ef400c398b3cb131ddb22f34d8664cb1b4137dbf6e84ff` |
 | `kalibrag-0.7.0.tar.gz` | `459459` | `96311a6ab8c1808ff9d04c0bf41743f19b7ce9c9075eda0d2833d6fa830469a0` |
+
+| Published TestPyPI `0.7.0` artifact | Bytes | SHA-256 |
+|---|---:|---|
+| `kalibrag-0.7.0-py3-none-any.whl` | `194212` | `8d56fa07e24d614eede66ce8f18d91cc83d0115d317cb277d731c77079f98596` |
+| `kalibrag-0.7.0.tar.gz` | `452694` | `21c9492202094d6e913eaa13237645b25ae38fc3634d53a9c80588b3a2a012cb` |
 
 ## `v0.6.0` Pre-`1.0` Ergonomics & Schema Verification *(local `dev/v0.6.0`)*
 
@@ -121,7 +188,8 @@ General verdict-boundary clarification in `_PROOF_FAITHFULNESS_PROMPT` (`PROOF_P
 | `0.4.6` | local `dev/v0.4.6` | Local `.venv` Python 3.14.7 + Python 3.12.14 `ragas 0.4.4` + `Qwen3.5-9B` stage latency (carried into `0.5.0`) | `538 passed, 0 skipped` (3.12) | [Phase 9 verification](#v046-phase-9-verification-local-devv046) |
 | `0.5.0` | local `dev/v0.5.0` | Local `.venv` Python 3.14.7 + `Qwen3.5-9B` 3-case temporal holdout (carried into `0.6.0`) | `540 passed, 6 skipped` | [Phase 10 verification](#v050-phase-10-verification-local-devv050) |
 | `0.6.0` | local `dev/v0.6.0` | Local `.venv` Python 3.14.7 + outside-repo Python 3.12.14 wheel demo smoke (carried into `0.7.0`) | `555 passed, 6 skipped` | [v0.6.0 verification](#v060-pre-10-ergonomics--schema-verification-local-devv060) |
-| `0.7.0` | PR #3 (`dev/v0.7.0`) | Python 3.12.14 + CI (`3.10`–`3.14`) with `0.7.0` shadow, Fireworks calibration, local Qwen3.5 9B, and `ADR-026` 30-day Pillow exception (`expires 2027-01-27`) | `575 passed, 0 skipped` | [v0.7.0 verification](#v070-empirical-benchmark--calibration-refresh-local-devv070) |
+| `0.7.0` | `13df530` | TestPyPI publish (`core/text-metrics/audit`) + 15-cell OS × Python `3.10`–`3.14` + real frameworks + `main` CI (`3.10`–`3.14`, `ADR-026` 30-day Pillow exception expiring `2027-01-27`) | `success` · `16/16` jobs · `575 passed, 0 skipped` | [publish `52228422359`](https://github.com/devy52/kalibrag/actions/runs/52228422359) · [smoke `52228766360`](https://github.com/devy52/kalibrag/actions/runs/52228766360) · [CI `52228372172`](https://github.com/devy52/kalibrag/actions/runs/52228372172) |
+| `0.8.0` | branch `dev/v0.8.0` | Local `.venv` Python `3.14.7` (`-k "not soak"` + coverage `90%`) + draft PR branch CI pending (`pillow==13.1.0`, zero CVE exemptions) | `604 passed, 6 skipped, 3 deselected` (`test_docs_links` `1/1` after anchor fix) | [v0.8.0 verification](#v080-verification-branch-devv080--unpublished) |
 
 ## Local `0.4.0` release preparation
 
