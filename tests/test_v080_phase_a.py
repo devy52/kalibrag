@@ -191,3 +191,18 @@ def test_decoupled_verification_retry_async_and_fail_closed_exhaustion() -> None
             verification_retries=1,
         ).evaluate("Q", "A. B.", None, ["A. B."], {})
     assert len(tamper_judge.prompts) == 2
+
+
+def test_answer_correctness_prompt_v2_contract_keeps_proof_prompt_frozen() -> None:
+    """BF-025 / ADR-027: answer_correctness v2.0.0 rules present while PROOF_PROMPT_VERSION stays 2.5.0."""
+    from kalibrag.evaluators.rag import (
+        ANSWER_CORRECTNESS_PROMPT_VERSION,
+        PROOF_PROMPT_VERSION,
+        _ANSWER_CORRECTNESS_PROMPT,
+    )
+
+    assert ANSWER_CORRECTNESS_PROMPT_VERSION == "2.0.0"
+    assert PROOF_PROMPT_VERSION == "2.5.0"
+    assert "Extra consistent details not mentioned in the ground-truth reference are NOT errors" in _ANSWER_CORRECTNESS_PROMPT
+    assert "outside the reference's stated range or bounds, ARE factual errors" in _ANSWER_CORRECTNESS_PROMPT
+

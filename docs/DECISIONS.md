@@ -511,3 +511,25 @@
 
 - **Decision**: Adopt option 3. Only `CVE-2026-137940` is ignored in `.github/workflows/ci.yml` (`optional-extras-verification`), guarded by a date check that fails CI automatically after `2027-01-27`. During `v0.8.0`, enable weekly Dependabot monitoring for a patched Pillow release. No core dependencies change.
 - **Consequences**: All other security checks (`security-and-package-audit`, `bandit`, `CodeQL`, `SonarCloud`, `GitGuardian`, and every other advisory in `optional-extras-verification`) stay blocking. When Pillow `>13.0.0` ships: (1) bump the pin in `constraints.txt`, (2) remove `--ignore-vuln CVE-2026-137940` and the date guard from `.github/workflows/ci.yml`, (3) rerun all tests and audits, (4) merge only when green. If the exception expires without an upstream fix, reassess risk explicitly instead of extending automatically.
+
+<a id="adr-027"></a>
+## ADR-027 — Promote `answer_correctness` prompt `2.0.0` (`BF-025`)
+
+- **Date**: 2027-01-02
+- **Status**: `accepted`
+- **Context**: In `@mbachaud`'s `n=864` EnterpriseRAG-Bench audit (`BF-025`), `answer_correctness` (`v1.0.0`) flagged extra non-contradictory details as `"hallucinated"`/`"fabricated"`/`"invented"` on `161/587` right answers and accepted out-of-range numeric values (e.g., `erb_262`: `30%` scored `0.85` against `35–50%`). Per `ADR-017`, any prompt edit requires independent unseen validation with `PROOF_PROMPT_VERSION` kept frozen at `"2.5.0"`.
+- **Options Considered**:
+  1. Keep `_ANSWER_CORRECTNESS_PROMPT` `v1.0.0` unchanged.
+  2. Add retrieved context to `answer_correctness` (changes metric contract, token cost, and cache keys).
+  3. Add two concise, general grading rules (`v2.0.0`): non-contradictory extra details are not errors; missing required parts and out-of-range numbers/units/percentiles/dates/thresholds are factual errors.
+- **Trade-off Matrix**:
+
+| Criterion | Keep `v1.0.0` | Pass context into prompt | General rules (`v2.0.0`) |
+|---|---|---|---|
+| Unseen holdout (`Qwen3.5-9B`, `N=16`) | `11/16` | Untested | **`12/16` (zero regressions)** |
+| `out_of_range_numeric` (`N=4`) | `3/4` (`num_1`: `0.6`) | Does not address numeric bounds | **`4/4` (`num_1`: `0.0`)** |
+| Token cost & API contract | Baseline | Higher token cost, breaks reference-only contract | Minimal (~60 tokens), reference-only unchanged |
+| `PROOF_PROMPT_VERSION` | `"2.5.0"` | `"2.5.0"` | `"2.5.0"` (frozen) |
+
+- **Decision**: Adopt option 3 (`ANSWER_CORRECTNESS_PROMPT_VERSION = "2.0.0"`). On the disjoint 16-case unseen holdout ([`v080-answer-correctness-ab-results.json`](v080-answer-correctness-ab-results.json), local `Qwen3.5-9B-UD-Q4_K_XL`, `--reasoning off`, `temperature=0.0`, `max_tokens=1024`), `v2.0.0` improved `11/16` → **`12/16`** with **zero regressions** (`consistent_extra_detail 4/4`, `contradictory_extra_detail 3/4`, `out_of_range_numeric 3/4 → 4/4`, `partial_omission 1/4`, `0` false hallucination alarms in both).
+- **Consequences**: Note honest limitations: `partial_omission` (`par_1/2/4` at `0.5`) and `bad_4` (`0.5`) remain unchanged on `Qwen3.5-9B` — threshold/3-band policies (`BF-024`) and question-grouped calibration remain important. On the separate diagnostic replay (not used for tuning), `baseline_v1` scored `1/7` (`erb_458`: `0.8`); `candidate_v2` scored `erb_434` at `0.5` (up from `0.0`, still below `0.8`) and `erb_458` timed out under local CPU `max_tokens=1024` / `timeout=240`. `FileCache` keys automatically isolate `v2.0.0` because prompts are hashed verbatim.

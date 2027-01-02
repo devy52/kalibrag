@@ -202,6 +202,8 @@ Answer:
 Score answer relevancy from 0.0 (does not address the question) to 1.0 (directly \
 and completely addresses it). Respond with a JSON object containing `score` (0.0-1.0) and brief `reasoning`."""
 
+ANSWER_CORRECTNESS_PROMPT_VERSION = "2.0.0"
+
 _ANSWER_CORRECTNESS_PROMPT = """You are grading the factual correctness of a generated answer \
 compared against a ground-truth reference answer.
 
@@ -213,6 +215,13 @@ Ground-truth reference:
 
 Generated answer:
 {answer}
+
+Grading rules:
+- Extra consistent details not mentioned in the ground-truth reference are NOT errors \
+unless they directly contradict the reference or the question.
+- Missing required parts of the question, or numbers, units, percentiles, dates, or \
+thresholds that fall outside the reference's stated range or bounds, ARE factual errors \
+(do not treat out-of-range values as "close enough").
 
 Score answer correctness from 0.0 (completely inaccurate or contradictory to reference) \
 to 1.0 (factually accurate and aligns with the ground-truth reference). \

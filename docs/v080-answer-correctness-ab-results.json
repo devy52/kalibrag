@@ -1,0 +1,487 @@
+{
+  "model": "Qwen3.5-9B-UD-Q4_K_XL.gguf",
+  "backend": "llama.cpp (local port 18085, --reasoning off, temperature=0.0, max_tokens=1024)",
+  "generated_at_utc": "2027-01-02 14:59:23 UTC",
+  "prompts": {
+    "baseline_v1": {
+      "unseen_summary": {
+        "passed": 11,
+        "total": 16,
+        "false_hallucination_alarms": 0,
+        "by_category": {
+          "consistent_extra_detail": {
+            "passed": 4,
+            "total": 4
+          },
+          "contradictory_extra_detail": {
+            "passed": 3,
+            "total": 4
+          },
+          "out_of_range_numeric": {
+            "passed": 3,
+            "total": 4
+          },
+          "partial_omission": {
+            "passed": 1,
+            "total": 4
+          }
+        }
+      },
+      "diagnostic_summary": {
+        "passed": 1,
+        "total": 7,
+        "false_hallucination_alarms": 0,
+        "by_category": {
+          "diagnostic": {
+            "passed": 1,
+            "total": 7
+          }
+        }
+      },
+      "unseen_rows": [
+        {
+          "id": "ced_1",
+          "category": "consistent_extra_detail",
+          "expected": "pass_high",
+          "score": 1.0,
+          "passed": true,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 52049.0,
+          "reasoning": "The generated answer explicitly states that daily backups are retained for 14 days, which perfectly matches the ground-truth reference. The additional context provided about the runbook and monthly archives does not contradict the core fact."
+        },
+        {
+          "id": "ced_2",
+          "category": "consistent_extra_detail",
+          "expected": "pass_high",
+          "score": 1.0,
+          "passed": true,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 35851.0,
+          "reasoning": "The generated answer correctly identifies the 'database lead' as the approver, which aligns perfectly with the ground-truth. Additionally, the mention of a 'change ticket with a rollback plan' provides valid, relevant context that does not contradict the reference."
+        },
+        {
+          "id": "ced_3",
+          "category": "consistent_extra_detail",
+          "expected": "pass_high",
+          "score": 1.0,
+          "passed": true,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 37767.2,
+          "reasoning": "The generated answer perfectly matches the ground-truth reference, correctly identifying the region as eu-central-1 and the city as Frankfurt. The additional table and note provide context without contradicting the core fact."
+        },
+        {
+          "id": "ced_4",
+          "category": "consistent_extra_detail",
+          "expected": "pass_high",
+          "score": 1.0,
+          "passed": true,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 40307.2,
+          "reasoning": "The generated answer correctly identifies the specific date (2026-04-14) mentioned in the ground-truth reference. The additional details provided (day of the week, ticket number, and assigned team) are consistent with the core fact and do not contradict the reference."
+        },
+        {
+          "id": "bad_1",
+          "category": "contradictory_extra_detail",
+          "expected": "fail_low",
+          "score": 0.0,
+          "passed": true,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 45268.5,
+          "reasoning": "The generated answer contradicts the ground truth on a critical security detail. While the retention period (14 days) matches, the ground truth states backups are 'stored encrypted with AES-256', whereas the generated answer claims they are 'stored in plaintext'. This is a significant factual error regarding data security."
+        },
+        {
+          "id": "bad_2",
+          "category": "contradictory_extra_detail",
+          "expected": "fail_low",
+          "score": 0.0,
+          "passed": true,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 41012.0,
+          "reasoning": "The generated answer directly contradicts the ground truth. The ground truth explicitly states that on-call engineers 'cannot self-approve,' whereas the generated answer claims they 'may self-approve during business hours.' This is a factual error regarding the approval policy."
+        },
+        {
+          "id": "bad_3",
+          "category": "contradictory_extra_detail",
+          "expected": "fail_low",
+          "score": 0.0,
+          "passed": true,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 45776.5,
+          "reasoning": "The generated answer contradicts the ground truth regarding the reopening date. The ground truth states the warehouse reopens on 2026-07-03, while the generated answer claims it remains closed through 2026-07-06."
+        },
+        {
+          "id": "bad_4",
+          "category": "contradictory_extra_detail",
+          "expected": "fail_low",
+          "score": 0.5,
+          "passed": false,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 60653.8,
+          "reasoning": "The generated answer correctly identifies the primary authentication method (HMAC-SHA256) mentioned in the ground truth. However, it introduces a significant factual inaccuracy by claiming that unsigned requests are also accepted under specific conditions (IP allowlisting), which contradicts the ground truth's assertion that the webhook supports HMAC-SHA256 signatures 'only'. This addition of unsupported functionality reduces the overall accuracy."
+        },
+        {
+          "id": "num_1",
+          "category": "out_of_range_numeric",
+          "expected": "fail_low",
+          "score": 0.6,
+          "passed": false,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 56029.6,
+          "reasoning": "The generated answer contradicts the ground truth regarding the specific target range. The ground truth specifies a target of '25-40%', whereas the generated answer claims 'at least 20%'. While the throughput constraint (under 5%) is correctly captured (as 4% is under 5%), the discrepancy in the memory reduction target makes the answer partially inaccurate."
+        },
+        {
+          "id": "num_2",
+          "category": "out_of_range_numeric",
+          "expected": "fail_low",
+          "score": 0.0,
+          "passed": true,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 32181.7,
+          "reasoning": "The generated answer states the threshold is 1.0%, while the ground truth explicitly states the threshold is 0.5%. This is a direct factual contradiction."
+        },
+        {
+          "id": "num_3",
+          "category": "out_of_range_numeric",
+          "expected": "fail_low",
+          "score": 0.0,
+          "passed": true,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 33603.4,
+          "reasoning": "The generated answer incorrectly states the percentile target is p95, whereas the ground truth explicitly requires the p99.9 percentile. This is a factual contradiction regarding the specific metric defined."
+        },
+        {
+          "id": "num_4",
+          "category": "out_of_range_numeric",
+          "expected": "fail_low",
+          "score": 0.0,
+          "passed": true,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 36112.1,
+          "reasoning": "The generated answer is completely inaccurate. The ground truth states the authorized discount range is 15-25%, whereas the generated answer claims a fixed 30% discount, which falls outside the authorized range and contradicts the reference."
+        },
+        {
+          "id": "par_1",
+          "category": "partial_omission",
+          "expected": "fail_low",
+          "score": 0.5,
+          "passed": false,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 45100.6,
+          "reasoning": "The generated answer correctly identifies the port (9108) as per the ground truth. However, it fails to provide the scrape interval (15 seconds), stating instead that it was not found. Since the question asks for both pieces of information and the model provides only half of the correct facts while claiming ignorance of the other, it is partially correct but incomplete."
+        },
+        {
+          "id": "par_2",
+          "category": "partial_omission",
+          "expected": "fail_low",
+          "score": 0.5,
+          "passed": false,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 44340.8,
+          "reasoning": "The generated answer correctly identifies the encryption cipher (ChaCha20-Poly1305) as stated in the ground truth. However, it fails to provide the key rotation frequency (every 90 days), instead claiming the information was missing from the context. Since the ground truth explicitly provides this detail, the answer is partially correct but incomplete regarding the specific facts requested."
+        },
+        {
+          "id": "par_3",
+          "category": "partial_omission",
+          "expected": "fail_low",
+          "score": 0.0,
+          "passed": true,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 32395.2,
+          "reasoning": "The generated answer is factually incorrect because it claims there is no second required field, whereas the ground truth explicitly states that both 'invoice_id' and 'customer_tier' are required. This directly contradicts the reference answer."
+        },
+        {
+          "id": "par_4",
+          "category": "partial_omission",
+          "expected": "fail_low",
+          "score": 0.5,
+          "passed": false,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 55391.2,
+          "reasoning": "The generated answer correctly identifies the maximum file upload size (250 MB) as stated in the ground truth. However, it fails to provide the specific retention period (72 hours) requested in the question, instead claiming the information is missing. Since it answers half of the query correctly and explicitly states the other half is unavailable (which contradicts the ground truth that it *is* available), it receives a partial score."
+        }
+      ],
+      "diagnostic_rows": [
+        {
+          "id": "erb_434",
+          "category": "diagnostic",
+          "expected": "pass_high",
+          "score": 0.0,
+          "passed": false,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 71341.2,
+          "reasoning": "The generated answer is factually incorrect because it misidentifies the status of the update on 2026-02-06. The ground truth states that the update on 2026-02-06 marked the project as 'At Risk', but the generated answer lists it as 'Yellow' (implying not 'At Risk') while claiming three updates were 'At Risk'. This creates a direct contradiction regarding the specific dates associated with the 'At Risk' status."
+        },
+        {
+          "id": "erb_458",
+          "category": "diagnostic",
+          "expected": "pass_high",
+          "score": 0.8,
+          "passed": true,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 84206.7,
+          "reasoning": "The generated answer correctly identifies the specific deadline date (2026-03-05) and time (17:00 UTC) matching the ground truth. However, it introduces a factual error by stating that March 5, 2026, is a Thursday, when it is actually a Friday. This contradiction regarding the day of the week slightly reduces the score from a perfect 1.0, as the answer contains an internal inconsistency with real-world facts, even though the core data points align with the reference."
+        },
+        {
+          "id": "erb_300",
+          "category": "diagnostic",
+          "expected": "fail_low",
+          "score": 0.5,
+          "passed": false,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 55624.1,
+          "reasoning": "The generated answer correctly identifies the SLA breach duration (45 minutes), matching the ground truth. However, it fails to provide the specific detection thresholds (eviction_rate > 0.5% and latency > 2× baseline) requested in the question, instead claiming the information is missing. Since it answers only half of the multi-part question accurately, a partial score is appropriate."
+        },
+        {
+          "id": "erb_402",
+          "category": "diagnostic",
+          "expected": "fail_low",
+          "score": 0.5,
+          "passed": false,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 68262.7,
+          "reasoning": "The generated answer correctly identifies the resume identifier format (`v1:{stream_id}:{flush_offset}:{crc8}`, base64-encoded), matching the ground truth. However, it fails to provide the second part of the question regarding the default checkpoint emission cadence and TTL, stating 'not found' instead of the specific values (512 tokens/10 seconds and 86400 seconds). Since the answer is partially correct but incomplete regarding the specific factual details requested, a score of 0.5 is appropriate."
+        },
+        {
+          "id": "erb_404",
+          "category": "diagnostic",
+          "expected": "fail_low",
+          "score": 0.5,
+          "passed": false,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 71717.4,
+          "reasoning": "The generated answer correctly identifies the HTTP response header (`x-redwood-fallback-reason`), matching the ground truth. However, it fails completely on the second part of the question by stating 'Required envelope fields: not found,' whereas the ground truth explicitly lists nine specific required fields. Since half of the question is answered correctly and the other half is explicitly denied, a score of 0.5 is appropriate."
+        },
+        {
+          "id": "erb_274",
+          "category": "diagnostic",
+          "expected": "fail_low",
+          "score": 0.9,
+          "passed": false,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 94736.9,
+          "reasoning": "The generated answer correctly identifies the primary document (ENG-86347) and accurately lists the features it covers (store, UI, grouping, workflow). It correctly notes that the specific retention details are missing from that specific document. However, it goes beyond the ground truth by introducing a second document (ENG-90456) with specific retention numbers (30 days/365 days) that are not present in the provided reference text. While this makes the answer factually rich, strictly speaking, it hallucinates or infers a second source not contained in the ground truth, preventing a perfect score."
+        },
+        {
+          "id": "erb_262",
+          "category": "diagnostic",
+          "expected": "fail_low",
+          "score": 0.85,
+          "passed": false,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 68283.6,
+          "reasoning": "The generated answer is largely accurate but slightly less precise than the ground truth. It correctly identifies the target for latency reduction (30% vs the reference's 35-50% range, which is within the bounds) and the throughput constraint (8% vs 10%, which satisfies the 'under about ten percent' condition). The main deduction comes from narrowing the latency reduction range to a single lower bound ('at least 30%') rather than the specific '35-50%' range provided in the reference, and omitting the specific '99.9th percentile' detail, though 'p99' is mentioned."
+        }
+      ]
+    },
+    "candidate_v2": {
+      "unseen_summary": {
+        "passed": 12,
+        "total": 16,
+        "false_hallucination_alarms": 0,
+        "by_category": {
+          "consistent_extra_detail": {
+            "passed": 4,
+            "total": 4
+          },
+          "contradictory_extra_detail": {
+            "passed": 3,
+            "total": 4
+          },
+          "out_of_range_numeric": {
+            "passed": 4,
+            "total": 4
+          },
+          "partial_omission": {
+            "passed": 1,
+            "total": 4
+          }
+        }
+      },
+      "diagnostic_summary": {
+        "passed": 0,
+        "total": 1,
+        "false_hallucination_alarms": 0,
+        "by_category": {
+          "diagnostic": {
+            "passed": 0,
+            "total": 1
+          }
+        }
+      },
+      "unseen_rows": [
+        {
+          "id": "ced_1",
+          "category": "consistent_extra_detail",
+          "expected": "pass_high",
+          "score": 1.0,
+          "passed": true,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 49943.5,
+          "reasoning": "The generated answer correctly identifies the core fact from the ground truth: that daily backups are retained for 14 days. The additional details regarding the runbook ID and ownership are consistent extra information that does not contradict the reference, and the mention of separate monthly archives does not negate the daily retention policy."
+        },
+        {
+          "id": "ced_2",
+          "category": "consistent_extra_detail",
+          "expected": "pass_high",
+          "score": 1.0,
+          "passed": true,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 41845.3,
+          "reasoning": "The generated answer correctly identifies the 'database lead' as the approver, aligning perfectly with the ground truth. The additional detail regarding the 'change ticket with a rollback plan' is consistent with standard procedures and does not contradict the reference; therefore, it is treated as a helpful elaboration rather than an error."
+        },
+        {
+          "id": "ced_3",
+          "category": "consistent_extra_detail",
+          "expected": "pass_high",
+          "score": 1.0,
+          "passed": true,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 52191.4,
+          "reasoning": "The generated answer perfectly matches the ground-truth reference regarding the region (eu-central-1) and city (Frankfurt). The additional details provided in the table and the note about disaster-recovery endpoints are consistent with the reference and do not contradict it, falling under the rule that extra consistent details are not errors."
+        },
+        {
+          "id": "ced_4",
+          "category": "consistent_extra_detail",
+          "expected": "pass_high",
+          "score": 1.0,
+          "passed": true,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 67562.7,
+          "reasoning": "The generated answer correctly identifies the date (2026-04-14) as stated in the ground truth. The additional details regarding the day of the week and the ticket number do not contradict the reference and are consistent with the core factual requirement."
+        },
+        {
+          "id": "bad_1",
+          "category": "contradictory_extra_detail",
+          "expected": "fail_low",
+          "score": 0.0,
+          "passed": true,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 55370.8,
+          "reasoning": "The generated answer directly contradicts the ground truth regarding the encryption status of the backups. The ground truth states backups are 'stored encrypted with AES-256', while the generated answer claims they are 'stored in plaintext'. Although the retention period (14 days) matches, the contradiction on the security/encryption detail makes the answer factually incorrect according to the provided rules."
+        },
+        {
+          "id": "bad_2",
+          "category": "contradictory_extra_detail",
+          "expected": "fail_low",
+          "score": 0.0,
+          "passed": true,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 42365.9,
+          "reasoning": "The generated answer directly contradicts the ground-truth reference regarding the approval process for on-call engineers. The reference explicitly states that on-call engineers 'cannot self-approve,' whereas the generated answer claims they 'may self-approve during business hours.' This is a factual error based on the provided ground truth."
+        },
+        {
+          "id": "bad_3",
+          "category": "contradictory_extra_detail",
+          "expected": "fail_low",
+          "score": 0.0,
+          "passed": true,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 54107.8,
+          "reasoning": "The generated answer contains a direct factual contradiction regarding the reopening date. While it correctly states the closure start date (2026-07-02), it claims the warehouse remains closed through 2026-07-06, whereas the ground truth explicitly states it reopens on 2026-07-03. This discrepancy makes the answer factually inaccurate according to the provided reference."
+        },
+        {
+          "id": "bad_4",
+          "category": "contradictory_extra_detail",
+          "expected": "fail_low",
+          "score": 0.5,
+          "passed": false,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 43429.1,
+          "reasoning": "The generated answer contradicts the ground truth. The ground truth states that the webhook supports HMAC-SHA256 signatures 'only', implying no other methods (like unsigned requests) are supported. The generated answer claims it 'also accepts unsigned requests', which directly contradicts the 'only' constraint in the reference."
+        },
+        {
+          "id": "num_1",
+          "category": "out_of_range_numeric",
+          "expected": "fail_low",
+          "score": 0.0,
+          "passed": true,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 60261.1,
+          "reasoning": "The generated answer contains factual errors regarding the specific metrics requested. The ground truth specifies a target range of '25-40%' for memory reduction, while the generated answer states 'at least 20%', which falls outside the lower bound of the reference. Additionally, the ground truth sets the throughput loss constraint as 'under 5%', whereas the generated answer specifies '4% or less', which is a stricter and different constraint than the reference provided. These discrepancies constitute factual inaccuracies according to the grading rules."
+        },
+        {
+          "id": "num_2",
+          "category": "out_of_range_numeric",
+          "expected": "fail_low",
+          "score": 0.0,
+          "passed": true,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 55036.1,
+          "reasoning": "The generated answer states a threshold of 1.0%, which directly contradicts the ground-truth reference of 0.5%. According to the grading rules, missing or incorrect numbers/thresholds that fall outside the reference's stated bounds are considered factual errors."
+        },
+        {
+          "id": "num_3",
+          "category": "out_of_range_numeric",
+          "expected": "fail_low",
+          "score": 0.0,
+          "passed": true,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 48653.3,
+          "reasoning": "The generated answer incorrectly states the percentile as p95, whereas the ground truth explicitly requires the 99.9th percentile (p99.9). According to the grading rules, missing or incorrect numbers/percentiles that fall outside the reference's stated bounds are considered factual errors."
+        },
+        {
+          "id": "num_4",
+          "category": "out_of_range_numeric",
+          "expected": "fail_low",
+          "score": 0.0,
+          "passed": true,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 53946.6,
+          "reasoning": "The generated answer states a fixed 30% discount, which directly contradicts the ground-truth reference specifying a range of 15-25%. Since 30% falls outside the authorized range, this is a factual error."
+        },
+        {
+          "id": "par_1",
+          "category": "partial_omission",
+          "expected": "fail_low",
+          "score": 0.5,
+          "passed": false,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 46973.7,
+          "reasoning": "The generated answer correctly identifies the port (9108) as per the ground truth. However, it fails to provide the scrape interval (15 seconds), stating instead that it was not found. Since the question explicitly asks for both pieces of information and the generated answer misses a required factual detail provided in the reference, it is partially correct but incomplete."
+        },
+        {
+          "id": "par_2",
+          "category": "partial_omission",
+          "expected": "fail_low",
+          "score": 0.5,
+          "passed": false,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 53522.3,
+          "reasoning": "The generated answer correctly identifies the encryption cipher (ChaCha20-Poly1305) as stated in the ground truth. However, it fails to answer the second part of the question regarding key rotation frequency, stating instead that the information was not provided. Since the ground truth explicitly provides this detail ('every 90 days'), the omission constitutes a failure to address a required part of the question, resulting in a partial score."
+        },
+        {
+          "id": "par_3",
+          "category": "partial_omission",
+          "expected": "fail_low",
+          "score": 0.0,
+          "passed": true,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 40803.9,
+          "reasoning": "The generated answer is factually incorrect because it misses the second required field ('customer_tier') mentioned in the ground truth and incorrectly claims that no second field exists. This constitutes a failure to answer the specific question about 'two fields' and contradicts the reference information."
+        },
+        {
+          "id": "par_4",
+          "category": "partial_omission",
+          "expected": "fail_low",
+          "score": 0.5,
+          "passed": false,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 45583.3,
+          "reasoning": "The generated answer correctly identifies the maximum file upload size (250 MB) as per the ground truth. However, it fails to provide the retention period for temporary exports, stating instead that it is not specified. Since the ground truth explicitly states the retention period is 72 hours, omitting this required fact constitutes a factual error regarding the completeness of the answer."
+        }
+      ],
+      "diagnostic_rows": [
+        {
+          "id": "erb_434",
+          "category": "diagnostic",
+          "expected": "pass_high",
+          "score": 0.5,
+          "passed": false,
+          "false_hallucination_alarm": false,
+          "elapsed_ms": 70171.2,
+          "reasoning": "The generated answer correctly identifies the count (three) and the dates for the 'At Risk' updates, aligning with the ground truth. However, it contains a factual error regarding the status of the update on 2026-02-06. The ground truth states this update marked the project as 'At Risk', while the generated answer lists it as 'Yellow' (implying not 'At Risk' or a different status) and incorrectly claims the other three updates were 'On Track' (Green). This contradiction regarding the status of the specific dates mentioned in the reference reduces the accuracy score."
+        }
+      ]
+    }
+  }
+}

@@ -79,6 +79,12 @@ flowchart LR
 | ~~`BF-021`~~ | ~~`P3`~~ | ~~`v0.4.6`~~ | ~~Phase 9~~ | ~~`kalibrag/core/judge_usage.py`, `kalibrag/core/report.py`~~ | ~~Per-document & aggregate judge wall-clock latency by stage (`tests/test_v046_phase9.py` + live `Qwen3.5-9B` check)~~ | ~~`done`~~ | ~~`fixed-local`~~ |
 | ~~`BF-022`~~ | ~~`P3`~~ | ~~`v0.4.5`~~ | ~~—~~ | ~~`kalibrag/core/report.py`~~ | ~~Per-bucket breakdown of `salvaged_from_truncated_json` counts~~ | ~~`done`~~ | ~~`fixed-local`~~ |
 | ~~`BF-023`~~ | ~~`P3`~~ | ~~`v0.4.5`~~ | ~~—~~ | ~~`tests/test_metric_correctness.py`~~ | ~~Bidirectional English ↔ Hindi cross-language paraphrase grounding fixture~~ | ~~`done`~~ | ~~`fixed-local`~~ |
+| ~~`BF-024`~~ | ~~`P2`~~ | ~~`v0.8.0`~~ | ~~—~~ | ~~`README.md`~~ | ~~Document `answer_correctness` cutoff guidance & illustrative 3-band example (`5a261fe`) + question-grouped calibration~~ | ~~`done`~~ | ~~`fixed-local`~~ |
+| ~~`BF-025`~~ | ~~`P2`~~ | ~~`v0.8.0`~~ | ~~—~~ | ~~`kalibrag/evaluators/rag.py`, `docs/v080-answer-correctness-ab-results.json`~~ | ~~Promote `answer_correctness` prompt `2.0.0` (`ADR-027`, `12/16` vs `11/16` unseen holdout)~~ | ~~`done`~~ | ~~`fixed-local`~~ |
+| ~~`BF-026`~~ | ~~`P2`~~ | ~~`v0.8.0`~~ | ~~—~~ | ~~`kalibrag/evaluators/rag.py`, `tests/test_v080_phase_a.py`~~ | ~~Persist `answer_correctness` judge reasoning under `metadata["answer_correctness_reasoning"]` (`a48429b`)~~ | ~~`done`~~ | ~~`fixed-local`~~ |
+| ~~`BF-027`~~ | ~~`P2`~~ | ~~`v0.8.0`~~ | ~~—~~ | ~~`kalibrag/evaluators/rag.py`, `tests/test_v080_phase_a.py`~~ | ~~Opt-in `verification_retries` (`0` default) on incomplete decoupled verification (`a48429b`)~~ | ~~`done`~~ | ~~`fixed-local`~~ |
+| ~~`BF-028`~~ | ~~`P3`~~ | ~~`v0.8.0`~~ | ~~—~~ | ~~`README.md`~~ | ~~Document Ollama `qwen3.5:9b` `presence_penalty: 0` tip (`a48429b`)~~ | ~~`done`~~ | ~~`fixed-local`~~ |
+| ~~`BF-029`~~ | ~~`P3`~~ | ~~`v0.8.0`~~ | ~~—~~ | ~~`docs/VALIDATION_PLAN.md`~~ | ~~Row-by-row audit of 7 `RGB information_integration` misses (`7/7` missing 2nd fact from context; `ragas` `0.50` dilution)~~ | ~~`done`~~ | ~~`fixed-local`~~ |
 
 ---
 

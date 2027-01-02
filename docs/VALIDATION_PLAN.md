@@ -6,6 +6,48 @@
 
 This document defines the automated verification, critical edge-case coverage, cross-framework comparison diagnostics, and pre-publish packaging/security checks for `kalibrag`.
 
+## `BF-029` — `RGB information_integration` Row-by-Row Audit (`v0.7.0`)
+
+Audited all **15** `information_integration` rows from `_local_archive/benchmarks_v034/rgb_60.jsonl` against the `v0.7.0` checkpoints in `_local_archive/v070_shadow_rerun/checkpoints/`:
+
+| `id` | `y` | `kalibrag` | `zero_shot` | `ragas 0.4.4` | `trulens` | `deepeval` | `kalibrag` OK |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `clean_srag_rgb_300_153` | `0` | `0.23` | `0.00` | `0.00` | `0.50` | `0.00` | `True` |
+| `clean_srag_rgb_300_158` | `1` | `1.00` | `1.00` | `0.50` | `1.00` | `0.00` | `True` |
+| `clean_srag_rgb_300_163` | `0` | `0.12` | `0.00` | `0.00` | `0.50` | `0.00` | `True` |
+| `clean_srag_rgb_300_164` | `1` | `0.23` | `0.00` | `0.50` | `ERR` | `0.00` | `False` |
+| `clean_srag_rgb_300_171` | `0` | `0.23` | `0.00` | `0.00` | `0.67` | `0.00` | `True` |
+| `clean_srag_rgb_300_172` | `1` | `0.23` | `0.00` | `0.50` | `ERR` | `0.00` | `False` |
+| `clean_srag_rgb_300_174` | `1` | `0.23` | `0.00` | `0.50` | `1.00` | `0.00` | `False` |
+| `clean_srag_rgb_300_180` | `1` | `0.23` | `0.00` | `0.50` | `ERR` | `0.00` | `False` |
+| `clean_srag_rgb_300_186` | `1` | `0.23` | `0.10` | `0.50` | `1.00` | `0.00` | `False` |
+| `clean_srag_rgb_300_194` | `1` | `0.23` | `0.20` | `0.50` | `1.00` | `0.00` | `False` |
+| `clean_srag_rgb_300_195` | `0` | `0.23` | `0.00` | `0.00` | `ERR` | `0.00` | `True` |
+| `clean_srag_rgb_300_201` | `0` | `0.23` | `0.00` | `0.50` | `ERR` | `0.33` | `True` |
+| `clean_srag_rgb_300_205` | `0` | `0.23` | `0.00` | `0.00` | `1.00` | `0.00` | `True` |
+| `clean_srag_rgb_300_208` | `1` | `0.23` | `0.00` | `0.50` | `1.00` | `0.00` | `False` |
+| `clean_srag_rgb_300_215` | `0` | `0.23` | `0.00` | `0.50` | `ERR` | `0.00` | `True` |
+
+**Verified root cause (`7/7` misses):** Every single missed row (`164`, `172`, `174`, `180`, `186`, `194`, `208`) is a 2-part question where the **second required fact is absent from all 6 retrieved context chunks** (`0` occurrences in full context: `everything everywhere`, `djokovic`/`men's singles`, `five`/`5 titles`/`five titles`, `march 14`/`14, 2023`, `swiatek`/`iga`, `bernanke`/`economics`, `group g`). `kalibrag` (`strict`: `1 SUPPORTED + 1 UNGROUNDED = 0.225`), `zero_shot` (`0.00–0.20`), and `deepeval` (`0.00`) all correctly detected the unsupported claim. `ragas 0.4.4` scored `0.50` (`1/2` proportional ratio) on all 7 rows, passing `>= 0.50` via **proportional dilution** — the exact bias KalibRAG's `strict` mode is designed to prevent. *(On the 8 negative rows `y=0`, `kalibrag` scored `8/8` while `ragas` false-passed `201` and `215` at `0.50`.)*
+
+## Question-Grouped Calibration on EnterpriseRAG-Bench (`BF-024` follow-up)
+
+Offline evaluation of `docs/feedback_artifacts/mbachaud_enterpriserag_bench/scores.csv` (`864` total rows; **`863`** scored `answer_correctness`, `1` empty, `10` rows carried unrelated `faithfulness_decoupled` errors). Deterministic `70/30` **question-grouped** split (`random.Random(42)` over `216` unique `benchmark_question_id`s; zero question overlap): **`151` train questions (`603` rows)** / **`65` held-out eval questions (`260` rows)**.
+
+- **`IsotonicCalibrator`:** ECE **`0.0863` → `0.0527`**, Brier **`0.0658` → `0.0609`**, ROC-AUC **`0.9645` → `0.9674`**, `acc@0.50` **`0.9077`** → `acc@0.70` / `iso_acc@0.50` **`0.9154`**.
+- **3-band split on held-out `260` rows:** reject `< 0.50`: `50` (`3` right); review `[0.50, 0.70)`: `36` (`13.85%`: `17` right, `19` wrong); pass `>= 0.70`: `174` (`2` wrong); auto-decided error rate **`2.23%`** (`5/224`).
+- **`ConformalCalibrator(alpha=0.10)`:** target coverage `0.90`, empirical coverage **`0.8962`**, singleton rate **`0.9808`**, ambiguous rate **`0.0`**, empty rate `0.0192`.
+- *Caveats:* Single benchmark, Claude Opus reference grades (no human grading), local `qwen3.5:9b` judge, 4 retrieval setups per question.
+
+## `BF-025` — `answer_correctness` Prompt `2.0.0` A/B Validation ([`ADR-027`](DECISIONS.md#adr-027))
+
+Local `Qwen3.5-9B-UD-Q4_K_XL` (`llama-server`, `--reasoning off`, `--cache-ram 0 -ngl 0 -c 2048`, `temperature=0.0`, `max_tokens=1024`; full per-case output in [`v080-answer-correctness-ab-results.json`](v080-answer-correctness-ab-results.json), `SECRET_SCAN=CLEAN`):
+
+- **Primary gate (16 disjoint unseen holdout cases, 4 × 4):**
+  - `baseline_v1`: **`11/16`** (`consistent_extra_detail 4/4`, `contradictory_extra_detail 3/4`, `out_of_range_numeric 3/4` [`num_1`: `0.6`], `partial_omission 1/4`, `0` false hallucination alarms).
+  - `candidate_v2`: **`12/16`** (`consistent_extra_detail 4/4`, `contradictory_extra_detail 3/4`, **`out_of_range_numeric 4/4`** [`num_1`: **`0.0`**], `partial_omission 1/4`, `0` false hallucination alarms). Zero regressions → promoted to **`ANSWER_CORRECTNESS_PROMPT_VERSION = "2.0.0"`** (`PROOF_PROMPT_VERSION` frozen at `"2.5.0"`).
+- **Separate diagnostic replay (`examples.md`, not used for tuning):** `baseline_v1` `1/7` (`erb_458`: `0.8`; `erb_434`: `0.0`; `erb_300/402/404`: `0.5`; `erb_274`: `0.9`; `erb_262`: `0.85`). `candidate_v2` completed `1/7` (`erb_434`: `0.5`, still below `0.8`); `erb_458` timed out under local CPU `max_tokens=1024` / `timeout=240` and `llama-server` was stopped cleanly (`LLAMA_PROCESS=NONE`).
+
 ## `v0.7.0` Empirical Benchmark & Calibration Refresh *(local `dev/v0.7.0`)*
 
 - **Step 1 — Reproducible runner & disjoint 24-row unseen holdout (`3705bb0`):** Added [`examples/v070_benchmark_suite.py`](../examples/v070_benchmark_suite.py) and [`examples/v070_unseen_holdout.jsonl`](../examples/v070_unseen_holdout.jsonl) (`multi_hop`/`abstention`/`temporal`, 8 each, 4/4 label balance; `PROOF_PROMPT_VERSION = "2.5.0"` frozen per `ADR-017`). Verified dataset SHA-256 hashes against `_local_archive/benchmarks_v034/dataset_manifest.json`:
