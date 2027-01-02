@@ -51,7 +51,7 @@ class FileCache:
             if isinstance(data, dict):
                 return data
             return None
-        except (json.JSONDecodeError, OSError):
+        except (json.JSONDecodeError, UnicodeDecodeError, OSError):
             return None
 
     def get(self, key: str) -> Optional[float]:
