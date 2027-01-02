@@ -14,6 +14,8 @@ from __future__ import annotations
 from pathlib import Path
 import re
 
+import pytest
+
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _LINK_RE = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$", re.M)
@@ -48,9 +50,12 @@ def _collect_anchors(md_path: Path, cache: dict[Path, set[str]]) -> set[str]:
 
 def test_all_local_markdown_links_and_anchors_resolve() -> None:
     """Every local Markdown file link and ``#fragment`` anchor must exist."""
-    md_files = [_REPO_ROOT / "README.md", _REPO_ROOT / "CHANGELOG.md"] + sorted(
-        (_REPO_ROOT / "docs").glob("*.md")
-    )
+    docs_md = sorted((_REPO_ROOT / "docs").glob("*.md"))
+    if not docs_md:
+        # Source distributions intentionally omit docs/*.md (see MANIFEST.in);
+        # this validator runs in full repository checkouts and CI.
+        pytest.skip("docs/*.md not present in extracted source distribution")
+    md_files = [_REPO_ROOT / "README.md", _REPO_ROOT / "CHANGELOG.md"] + docs_md
     anchor_cache: dict[Path, set[str]] = {}
     missing_files: list[tuple[str, str]] = []
     bad_anchors: list[tuple[str, str]] = []
