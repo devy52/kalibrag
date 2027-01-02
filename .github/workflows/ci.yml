@@ -80,15 +80,12 @@ jobs:
           pytest tests/ -rs -q --junitxml=/tmp/optional-extras-junit.xml
           python -c "import xml.etree.ElementTree as ET; root = ET.parse('/tmp/optional-extras-junit.xml').getroot(); suites = [root] if root.tag == 'testsuite' else list(root); tests = sum(int(s.attrib.get('tests', 0)) for s in suites); skipped = sum(int(s.attrib.get('skipped', 0)) for s in suites); failures = sum(int(s.attrib.get('failures', 0)) for s in suites); errors = sum(int(s.attrib.get('errors', 0)) for s in suites); print(f'tests={tests} skipped={skipped} failures={failures} errors={errors}'); assert tests > 0 and skipped == 0 and failures == 0 and errors == 0"
 
-      # Time-boxed optional-profile exception (ADR-026): expires 2027-01-27 (30 days from 2026-12-28).
-      # Only CVE-2026-137940 (ragas 0.4.4 -> pillow 13.0.0, no upstream fix yet) is ignored.
-      # CI fails automatically after expiry; upgrade pillow in constraints.txt and remove once patched.
+      # Pillow 13.1.0 cleared CVE-2026-137940 (ADR-026 resolved 2027-01-02); keep audit strictly blocking.
       - name: Audit resolved optional dependencies
         if: "!cancelled() && steps.profile.outcome == 'success'"
         run: |
-          python -c "import datetime, sys; exp = datetime.date(2027, 1, 27); today = datetime.date.today(); sys.exit(f'CVE-2026-137940 exception expired on {exp} (today: {today}). Upgrade pillow in constraints.txt or reassess explicitly per ADR-026.') if today > exp else print(f'CVE-2026-137940 exception active until {exp} (today: {today})')"
           python -m pip freeze --exclude-editable > /tmp/kalibrag-optional.txt
-          pipx run pip-audit --no-deps --disable-pip --ignore-vuln CVE-2026-137940 -r /tmp/kalibrag-optional.txt
+          pipx run pip-audit --no-deps --disable-pip -r /tmp/kalibrag-optional.txt
 
   security-and-package-audit:
     runs-on: ubuntu-latest

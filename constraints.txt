@@ -85,7 +85,7 @@ openai==3.74.1
 ormsgpack==1.13.1
 packaging==26.4
 pandas==3.1.2
-pillow==13.0.0
+pillow==13.1.0
 pluggy==1.7.0
 portalocker==4.5.0
 propcache==0.5.4

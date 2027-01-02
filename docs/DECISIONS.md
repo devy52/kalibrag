@@ -495,7 +495,7 @@
 ## ADR-026 — Time-boxed optional CI exception for Pillow `CVE-2026-137940`
 
 - **Date**: 2026-12-28
-- **Status**: `accepted` (expires `2027-01-27`)
+- **Status**: `superseded` (resolved `2027-01-02` by `pillow==13.1.0`; exception removed from `.github/workflows/ci.yml`)
 - **Context**: Optional `ragas==0.4.4` requires `pillow>=10.4.0`, resolving `pillow==13.0.0` (latest release on PyPI). `pillow 13.0.0` matches `CVE-2026-137940` / `GHSA-rr9w-vmjp-9cg9` (`ImageMath` integer division/modulo exception, `CWE-190`, `MODERATE`, `last_affected: 13.0.0`, published `2026-12-22`), with no upstream fix available. `kalibrag` core does not depend on or invoke Pillow, and core `pip-audit` passes with `0` advisories.
 - **Options Considered**:
   1. Block `v0.7.0` release indefinitely until Pillow publishes `>13.0.0`.

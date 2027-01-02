@@ -99,7 +99,7 @@ Or install from a local checkout with `python -m pip install .`.
 
 ### Local wheel / constrained Python 3.12 verification profile
 
-The optional RAGAS profile includes Pillow 13.0.0, flagged for `CVE-2026-137940` (no upstream fix on PyPI yet; time-boxed CI exception expires `2027-01-27`, see [ADR-026](docs/DECISIONS.md#adr-026)). Use an isolated environment for [full release testing](docs/TESTS-INSTRUCTIONS.md#release-verification-with-all-optional-tests).
+The optional RAGAS profile pins `pillow==13.1.0` in `constraints.txt`, clearing `CVE-2026-137940` (`ADR-026` resolved `2027-01-02`). Use an isolated environment for [full release testing](docs/TESTS-INSTRUCTIONS.md#release-verification-with-all-optional-tests).
 
 Install `0.7.0` from a checkout containing the locally built wheel. The Ragas and text extras are included in this verification profile for Python 3.12.
 
@@ -571,7 +571,12 @@ where noted as shared).
 | `hallucination_rate` | `context` | shares the `faithfulness` call — free if you also request `faithfulness` |
 | `hallucination_span_f1` | `context` + `metadata.hallucination_spans` | shares `faithfulness` call — **experimental** character-level span F1 |
 
-Set `evaluator_config: {extraction_mode: decoupled}` (`ADR-011`, default `"single_pass"`) to extract atomic claims from the answer without exposing context in Stage 1 and verify locked claims against context in Stage 2 (2× judge calls, higher sensitivity to dropped conditions/modals).
+Set `evaluator_config: {extraction_mode: decoupled}` (`ADR-011`, default `"single_pass"`) to extract atomic claims from the answer without exposing context in Stage 1 and verify locked claims against context in Stage 2 (2× judge calls, higher sensitivity to dropped conditions/modals). Pass `verification_retries: 1` (default `0`, opt-in) to allow one bounded retry with validation feedback if a local/small judge returns an incomplete locked-claim verification before failing closed (`BF-027`).
+
+When `answer_correctness` runs, non-empty judge `reasoning` is saved under `metadata["answer_correctness_reasoning"]` (alongside `metadata["faithfulness_proof"]`) so disagreements can be inspected without subclassing the judge (`BF-026`).
+
+> [!TIP]
+> **Ollama `qwen3.5:9b` local judging (`BF-028`):** Ollama's `qwen3.5:9b` ships with `presence_penalty: 1.5`, which can hurt strict JSON/verdict consistency. Pass `presence_penalty: 0` in `judge_config` (or your Ollama model options) alongside `temperature: 0.0` when using it as a judge.
 
 > [!NOTE]
 > Character offsets and `hallucination_span_f1` are experimental
